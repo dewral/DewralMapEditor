@@ -1,3 +1,4 @@
+#include "creaturefilter.h"
 #include "creaturestore.h"
 
 #include <QCoreApplication>
@@ -79,6 +80,21 @@ int main(int argc, char **argv)
     itemNpc = reloaded.byNameAndType(QStringLiteral("Item NPC"), true);
     passed = passed && monster && monster->lookType == 0 && monster->lookItem == 5710
         && itemNpc && itemNpc->lookItem == 5710 && reloaded.count() == 3;
+
+    CreatureFilter filter;
+    filter.setSourceModel(&reloaded);
+    filter.setTypeFilter(QStringLiteral("collection"));
+    filter.setCollectionMonsters({QStringLiteral("item monster"), QStringLiteral("Item NPC")});
+    passed = passed && filter.rowCount() == 1
+        && filter.rowForCreature(QStringLiteral("Item Monster"), false) == 0
+        && filter.rowForCreature(QStringLiteral("Item NPC"), true) == -1;
+    filter.setSearchText(QStringLiteral("Alice"));
+    passed = passed && filter.rowCount() == 0;
+    filter.setSearchText({});
+    filter.setCollectionMonsters({});
+    passed = passed && filter.rowCount() == 0;
+    filter.setTypeFilter(QStringLiteral("monster"));
+    passed = passed && filter.rowCount() == 1;
 
     QDir(profileDirectory).removeRecursively();
     return passed ? EXIT_SUCCESS : EXIT_FAILURE;

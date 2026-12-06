@@ -13,7 +13,9 @@ Column {
     required property var mapCtrl
     required property string searchText
     required property string filterMode
+    property list<string> collectionMonsters: []
     readonly property int count: creatureGrid.count
+    signal monsterContextMenuRequested(string name)
 
     spacing: 4
 
@@ -30,6 +32,7 @@ Column {
         sourceModel: Backend.creatureStore
         searchText: root.searchText
         typeFilter: root.filterMode
+        collectionMonsters: root.collectionMonsters
     }
 
     onVisibleChanged: {
@@ -98,6 +101,7 @@ Column {
 
         GridView {
             id: creatureGrid
+            objectName: "creatureGrid"
             anchors.left: parent.left
             anchors.top: parent.top
             anchors.bottom: parent.bottom
@@ -171,6 +175,7 @@ Column {
                     id: creatureMouseArea
                     anchors.fill: parent
                     hoverEnabled: true
+                    acceptedButtons: creatureDelegate.isNpc ? Qt.LeftButton : Qt.LeftButton | Qt.RightButton
                     cursorShape: Qt.PointingHandCursor
                     ToolTip.visible: containsMouse
                     ToolTip.delay: 550
@@ -184,8 +189,10 @@ Column {
                                  + (creatureDelegate.isNpc ? "  (NPC)" : "")
                     }
 
-                    onClicked: {
-                        if (creatureDelegate.isBrush)
+                    onClicked: mouse => {
+                        if (mouse.button === Qt.RightButton)
+                            root.monsterContextMenuRequested(creatureDelegate.name);
+                        else if (creatureDelegate.isBrush)
                             root.mapCtrl.selectCreatureBrush("", false);
                         else
                             root.mapCtrl.selectCreatureBrush(

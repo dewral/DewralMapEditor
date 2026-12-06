@@ -68,6 +68,7 @@ struct ClientPreparedState {
         decltype(std::declval<TilesetStore>().m_path) m_path;
         decltype(std::declval<TilesetStore>().m_names) m_names;
         decltype(std::declval<TilesetStore>().m_items) m_items;
+        decltype(std::declval<TilesetStore>().m_collectionMonsters) m_collectionMonsters;
         decltype(std::declval<TilesetStore>().m_rawOthers) m_rawOthers;
         decltype(std::declval<TilesetStore>().m_rawOtherIds) m_rawOtherIds;
         decltype(std::declval<TilesetStore>().m_errorString) m_errorString;
@@ -411,6 +412,7 @@ std::shared_ptr<ClientPreparedState> ClientLoadService::prepare(const QString &k
         state->tiles.m_path = std::move(tiles.m_path);
         state->tiles.m_names = std::move(tiles.m_names);
         state->tiles.m_items = std::move(tiles.m_items);
+        state->tiles.m_collectionMonsters = std::move(tiles.m_collectionMonsters);
         state->tiles.m_rawOthers = std::move(tiles.m_rawOthers);
         state->tiles.m_rawOtherIds = std::move(tiles.m_rawOtherIds);
         state->tiles.m_errorString = std::move(tiles.m_errorString);
@@ -532,6 +534,7 @@ void ClientLoadService::publish(quint64 id, const std::shared_ptr<ClientPrepared
     tiles.m_path = std::move(state->tiles.m_path);
     tiles.m_names = std::move(state->tiles.m_names);
     tiles.m_items = std::move(state->tiles.m_items);
+    tiles.m_collectionMonsters = std::move(state->tiles.m_collectionMonsters);
     tiles.m_rawOthers = std::move(state->tiles.m_rawOthers);
     tiles.m_rawOtherIds = std::move(state->tiles.m_rawOtherIds);
     tiles.m_errorString = std::move(state->tiles.m_errorString);

@@ -201,13 +201,36 @@ int main(int argc, char **argv)
                  && savedCollections.loadForDir(directory.path())
                  && savedCollections.itemsFor("collection", "Cave") == QVariantList{1000},
                  "Collections and individual removals must persist across reloads")) return 1;
+    if (!require(savedCollections.newMonsterCollection("  Hunts  ", "Rat")
+                 && !savedCollections.newMonsterCollection("Cave", "Orc")
+                 && !savedCollections.addMonsterToCollection("Absent", "Rat")
+                 && savedCollections.addMonsterToCollection("Cave", "Dragon")
+                 && savedCollections.addMonsterToCollection("Cave", "dragon")
+                 && savedCollections.renameTileset("collection", "Cave", "Dragon Cave")
+                 && savedCollections.loadForDir(directory.path())
+                 && savedCollections.itemsFor("collection", "Dragon Cave") == QVariantList{1000}
+                 && savedCollections.monstersFor("Dragon Cave") == QStringList{"Dragon"}
+                 && savedCollections.itemsFor("collection", "Hunts").isEmpty()
+                 && savedCollections.monstersFor("Hunts") == QStringList{"Rat"},
+                 "Monster-only and mixed collections must save without duplicate monsters")) return 1;
+    if (!require(savedCollections.removeMonsterFromCollection("Dragon Cave", "Dragon")
+                 && savedCollections.deleteTileset("collection", "Hunts")
+                 && savedCollections.newTileset("collection", "Hunts")
+                 && savedCollections.loadForDir(directory.path())
+                 && savedCollections.itemsFor("collection", "Dragon Cave") == QVariantList{1000}
+                 && savedCollections.monstersFor("Dragon Cave").isEmpty()
+                 && savedCollections.monstersFor("Hunts").isEmpty(),
+                 "Removing a monster or deleting a collection must clear its saved membership")) return 1;
+    tilesets.loadForDir(directory.path());
     QTemporaryDir blockedProfile;
     TilesetStore blockedCollections;
     blockedCollections.loadForDir(blockedProfile.path());
     QDir().mkpath(blockedProfile.filePath("tilesets.json"));
     if (!require(!blockedCollections.newTileset("collection", "Unsaved", {1001})
+                 && !blockedCollections.newMonsterCollection("Unsaved", "Rat")
                  && blockedCollections.namesFor("collection").isEmpty()
-                 && blockedCollections.itemsFor("collection", "Unsaved").isEmpty(),
+                 && blockedCollections.itemsFor("collection", "Unsaved").isEmpty()
+                 && blockedCollections.monstersFor("Unsaved").isEmpty(),
                  "Failed saves must not leave a partial collection")) return 1;
 
     const QString furnitureOtbPath = directory.filePath(QStringLiteral("furniture.otb"));

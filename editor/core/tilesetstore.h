@@ -48,6 +48,10 @@ public:
                               const QVariantList &serverIds);
 
     Q_INVOKABLE bool removeItem(const QString &category, const QString &name, int serverId);
+    Q_INVOKABLE QStringList monstersFor(const QString &name) const;
+    Q_INVOKABLE bool newMonsterCollection(const QString &name, const QString &monster);
+    Q_INVOKABLE bool addMonsterToCollection(const QString &name, const QString &monster);
+    Q_INVOKABLE bool removeMonsterFromCollection(const QString &name, const QString &monster);
 
 signals:
     void tilesetsChanged();
@@ -56,10 +60,11 @@ signals:
 private:
     friend class ClientLoadService;
     friend struct ClientPreparedState;
-    static bool loadJsonInto(const QString &path,
-                              QHash<QString, QStringList> &names,
-                              QHash<QString, QHash<QString, QVariantList>> &items);
+    bool loadJson();
     bool saveJson();
+    bool createTileset(const QString &category, const QString &name,
+                       const QVariantList &serverIds, const QString &monster);
+    bool saveMonsters(const QString &name, const QStringList &monsters);
     void setErrorString(const QString &message);
     void bump();
     void rebuildRawOthers();
@@ -74,6 +79,7 @@ private:
 
     QHash<QString, QStringList> m_names;
     QHash<QString, QHash<QString, QVariantList>> m_items;
+    QHash<QString, QStringList> m_collectionMonsters;
 };
 
 #endif

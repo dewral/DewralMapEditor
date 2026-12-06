@@ -5,7 +5,7 @@ cmake_minimum_required(VERSION 3.24)
 set(QT_CREATOR_SKIP_VCPKG_SETUP ON CACHE BOOL
     "Disable Qt Creator package-manager auto setup" FORCE)
 
-project(DewralMapEditor VERSION 1.1.57 LANGUAGES C CXX)
+project(DewralMapEditor VERSION 1.1.58 LANGUAGES C CXX)
 
 set(DME_RELEASE_REPOSITORY "dewral/DewralMapEditor" CACHE STRING
     "GitHub repository hosting the stable update packages")
@@ -804,6 +804,7 @@ if(BUILD_TESTING)
     endif()
     add_executable(creature_store_test EXCLUDE_FROM_ALL
         tests/creature_store_test.cpp
+        editor/core/creaturefilter.cpp
         editor/core/creaturestore.cpp)
     target_include_directories(creature_store_test PRIVATE
         libs/otformats editor/core)

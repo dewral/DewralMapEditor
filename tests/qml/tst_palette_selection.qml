@@ -103,6 +103,8 @@ Item {
         property var saved: ({Walls: []})
         property var rawNames: ["Others"]
         property var collectionNames: []
+        property var savedMonsters: ({})
+        property string errorString: ""
         property var rawOnlyNames: []
         function namesFor(category) {
             return category === "raw" ? rawNames : (category === "terrain" || category === "doodad")
@@ -123,6 +125,26 @@ Item {
         }
         function tilesetForItem(category, id) {
             return namesFor(category).find(name => itemsFor(category, name).indexOf(id) >= 0) || "";
+        }
+        function monstersFor(name) { return savedMonsters[name] || []; }
+        function newMonsterCollection(name, monster) {
+            if (!name || collectionNames.includes(name)) {
+                errorString = "Enter a unique collection name.";
+                return false;
+            }
+            collectionNames = collectionNames.concat(name);
+            return addMonsterToCollection(name, monster);
+        }
+        function addMonsterToCollection(name, monster) {
+            savedMonsters = Object.assign({}, savedMonsters, {[name]: monstersFor(name).concat(monster)});
+            ++revision;
+            return true;
+        }
+        function removeMonsterFromCollection(name, monster) {
+            const monsters = monstersFor(name).filter(entry => entry !== monster);
+            savedMonsters = Object.assign({}, savedMonsters, {[name]: monsters});
+            ++revision;
+            return true;
         }
         function isCustomOnly(category, name) { return true; }
         function newTileset(category, name) {
@@ -180,10 +202,12 @@ Item {
         when: windowShown
         property var oldReader
         property var oldTilesets
+        property var oldCreatures
 
         function init() {
             oldReader = Backend.otbReader;
             oldTilesets = Backend.tilesetStore;
+            oldCreatures = Backend.creatureStore;
             Backend.otbReader = items;
             Backend.tilesetStore = tilesets;
             Backend.uiTheme.style = "fluent-dark";
@@ -202,6 +226,7 @@ Item {
             tilesets.saved = ({Walls: []});
             tilesets.rawNames = ["Others"];
             tilesets.collectionNames = [];
+            tilesets.savedMonsters = ({});
             tilesets.rawOnlyNames = [];
             ++tilesets.revision;
             items.clear();
@@ -213,6 +238,7 @@ Item {
             mockApp.settings = prefs;
             Backend.otbReader = oldReader;
             Backend.tilesetStore = oldTilesets;
+            Backend.creatureStore = oldCreatures;
         }
         function clickRow(panel, row, modifiers, button) {
             const grid = findChild(panel, "paletteGrid");
@@ -793,6 +819,95 @@ Item {
             tryCompare(itemGrid, "count", 2);
             compare(items.count, 80, "Collection removal must retain the source catalogue");
             menu.close();
+        }
+        function test_monsterCollections_data() {
+            return [{tag: "fluent", theme: "fluent-dark"}, {tag: "tibia", theme: "tibia-ui"}];
+        }
+        function test_monsterCollections(data) {
+            Backend.uiTheme.style = data.theme;
+            Backend.creatureStore = [
+                {name: "Rat", isNpc: false, lookType: 1, lookItem: 0},
+                {name: "Orc", isNpc: false, lookType: 2, lookItem: 0},
+                {name: "Guide", isNpc: true, lookType: 3, lookItem: 0}
+            ];
+            tilesets.saved = ({Cave: [500]});
+            tilesets.collectionNames = ["Cave"];
+            ++tilesets.revision;
+
+            const panel = createTemporaryObject(panelComponent, testRoot);
+            verify(panel);
+            panel.selectKind("Creature Palette");
+            const creatures = findChild(panel, "creatureGrid");
+            tryCompare(creatures, "count", 3);
+            tryVerify(() => creatures.itemAtIndex(0) && creatures.itemAtIndex(1) && creatures.itemAtIndex(2));
+            const menu = findChild(panel, "monsterCollectionMenu");
+            mouseClick(creatures.itemAtIndex(2), 8, 8, Qt.RightButton);
+            verify(!menu.visible);
+            mouseClick(creatures.itemAtIndex(0), 8, 8, Qt.RightButton);
+            tryCompare(menu, "opened", true);
+            compare(mockMap.creatureBrush, "");
+            const submenuEntry = menuItem(menu, "Add to Collection");
+            mouseClick(submenuEntry);
+            const submenu = submenuEntry.subMenu;
+            tryCompare(submenu, "opened", true);
+            mouseClick(menuItem(submenu, "Cave"));
+            tryCompare(menu, "visible", false);
+            compare(tilesets.monstersFor("Cave"), ["Rat"]);
+
+            mouseClick(creatures.itemAtIndex(1), 8, 8, Qt.RightButton);
+            tryCompare(menu, "opened", true);
+            mouseClick(submenuEntry);
+            tryCompare(submenu, "opened", true);
+            mouseClick(menuItem(submenu, "New collection..."));
+            const dialog = findChild(panel, "newPaletteDialog");
+            tryCompare(dialog, "opened", true);
+            const field = findChild(panel, "newPaletteName");
+            keyClick(Qt.Key_Return);
+            compare(dialog.errorText, "Enter a unique collection name.");
+            keyClick(Qt.Key_Escape);
+            tryCompare(dialog, "visible", false);
+            compare(tilesets.collectionNames, ["Cave"]);
+
+            mouseClick(creatures.itemAtIndex(1), 8, 8, Qt.RightButton);
+            tryCompare(menu, "opened", true);
+            mouseClick(submenuEntry);
+            tryCompare(submenu, "opened", true);
+            mouseClick(menuItem(submenu, "New collection..."));
+            tryCompare(dialog, "opened", true);
+            field.text = "Orc Hunts";
+            keyClick(Qt.Key_Return);
+            tryCompare(dialog, "visible", false);
+            compare(panel.currentKind, "Collection Palette");
+            compare(tilesets.monstersFor("Orc Hunts"), ["Orc"]);
+            const collectionPicker = findChild(panel, "paletteTilesetCombo");
+            tryCompare(collectionPicker, "currentText", "Orc Hunts");
+            tryCompare(creatures, "count", 1);
+            tryVerify(() => creatures.itemAtIndex(0)?.name === "Orc");
+            mouseClick(creatures.itemAtIndex(0), 8, 8);
+            compare(mockMap.creatureBrush, "Orc");
+
+            panel.showItemLocation("collection", "Cave", 500);
+            const itemsTab = findChild(panel, "collectionItemsTab");
+            const monstersTab = findChild(panel, "collectionMonstersTab");
+            tryCompare(collectionPicker, "currentText", "Cave");
+            tryCompare(itemsTab, "checked", true);
+            tryVerify(() => monstersTab.visible);
+            panel.width = 225;
+            tryCompare(monstersTab, "x", itemsTab.width + monstersTab.parent.spacing);
+            mouseClick(monstersTab);
+            tryCompare(monstersTab, "checked", true);
+            tryCompare(creatures, "visible", true);
+            tryCompare(creatures, "count", 1);
+            tryVerify(() => creatures.itemAtIndex(0)?.name === "Rat");
+            mouseClick(creatures.itemAtIndex(0), 8, 8, Qt.RightButton);
+            tryCompare(menu, "opened", true);
+            const removeAction = menuItem(menu, "Remove from Collection");
+            verify(removeAction.visible);
+            removeAction.triggered();
+            menu.close();
+            tryCompare(creatures, "visible", false);
+            compare(tilesets.monstersFor("Cave"), []);
+            compare(tilesets.saved.Cave, [500]);
         }
         function test_bulkFavoritesAndRemoval() {
             const panel = createTemporaryObject(panelComponent, testRoot);

@@ -233,9 +233,11 @@ QtObject {
         function namesFor(kind) { return kind === "doodad" ? ["Structures"] : [] }
         function isCustomOnly(kind, name) { return false }
         function itemsFor(kind, name) { return [] }
+        function monstersFor(name) { return [] }
         function newTileset(kind, name) { return true }
         function deleteTileset(kind, name) { return true }
     }
+    property var creatureStore: []
     property QtObject otbReader: QtObject {
         property bool generatorPreviewMetadata: false
         property bool loaded: true
@@ -249,6 +251,7 @@ QtObject {
         property int outfitCount:0
         property bool previewSprites: false
         function outfitFramePreview(type,dir,walking,tick) { return {ids:previewSprites ? [1] : [],width:1,height:1}; }
+        function outfitPreview(type) { return {ids: []}; }
     }
     property QtObject sprReader: QtObject {
         property bool generatorPreviewSprites: false

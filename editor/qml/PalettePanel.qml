@@ -303,9 +303,19 @@ Rectangle {
         property var kinds: ["Recent", "Favorites", "Terrain Palette", "Doodad Palette", "Collection Palette", "Door Palette", "Item Palette", "RAW Palette", "Creature Palette", "House Palette", "My Palettes"]
         property bool creatureMode: currentKind === "Creature Palette"
         property string creatureFilterType: "all"
+        property bool collectionMonstersSelected: false
+        readonly property var collectionMonsters: {
+            const revision = Backend.tilesetStore.revision;
+            return currentCategory === "collection" && currentSubName !== ""
+                    ? Backend.tilesetStore.monstersFor(currentSubName) : [];
+        }
+        readonly property bool mixedCollection: collectionMonsters.length > 0 && !!currentIds && currentIds.length > 0
+        readonly property bool showingCollectionMonsters: collectionMonsters.length > 0
+                && (collectionMonstersSelected || !mixedCollection)
+        readonly property bool showingCreatures: creatureMode || showingCollectionMonsters
         property bool houseMode: currentKind === "House Palette"
         property string currentKind: kindCombo.currentText
-        property int displayedCount: creatureMode ? creatureList.count
+        property int displayedCount: showingCreatures ? creatureList.count
                                                   : (houseMode ? houseCol.houses.length
                                                                : (currentKind === "Doodad Palette"
                                                                   ? doodadGrid.count : grid.count))
@@ -342,6 +352,7 @@ Rectangle {
                                && !creatureMode && !houseMode
         property string currentSubName: (subCombo.currentIndex >= 0 && subCombo.currentIndex < subNames.length) ? subNames[subCombo.currentIndex] : ""
         onCurrentSubNameChanged: {
+            collectionMonstersSelected = false;
             grid.clearSelection();
             doodadGrid.clearSelection();
         }
@@ -433,7 +444,7 @@ Rectangle {
             }
         }
 
-        function selectCategoryTileset(category, name) {
+        function selectCategoryTileset(category, name, showMonsters) {
             const kindName = {
                 terrain: "Terrain Palette",
                 doodad: "Doodad Palette",
@@ -445,8 +456,10 @@ Rectangle {
             selectKind(kindName);
             Qt.callLater(function () {
                 var idx = paletteCol.subNames.indexOf(name);
-                if (idx >= 0)
+                if (idx >= 0) {
                     paletteCol.selectSubIndex(idx);
+                    paletteCol.collectionMonstersSelected = showMonsters === true;
+                }
             });
         }
 
@@ -579,7 +592,7 @@ Rectangle {
                     id: palSearch
                     width: (parent.width - 36)
                     height: 29
-                    placeholderText: "Search items or ID…"
+                    placeholderText: paletteCol.showingCreatures ? "Search creatures…" : "Search items or ID…"
                     onTextChanged: paletteCol.queueSearch(text)
                 }
                 ToolButton {
@@ -623,6 +636,26 @@ Rectangle {
                 }
             }
 
+            Row {
+                width: parent.width
+                spacing: 4
+                visible: paletteCol.mixedCollection
+
+                DmeButton {
+                    objectName: "collectionItemsTab"
+                    width: (parent.width - parent.spacing) / 2
+                    text: "Items"
+                    checked: !paletteCol.showingCollectionMonsters
+                    onClicked: paletteCol.collectionMonstersSelected = false
+                }
+                DmeButton {
+                    objectName: "collectionMonstersTab"
+                    width: (parent.width - parent.spacing) / 2
+                    text: "Monsters"
+                    checked: paletteCol.showingCollectionMonsters
+                    onClicked: paletteCol.collectionMonstersSelected = true
+                }
+            }
 
             Text {
                 text: (paletteCol.showSub && paletteCol.currentSubName !== "" ? paletteCol.currentSubName : paletteCol.currentKind) + "  (" + paletteCol.displayedCount + ")"
@@ -677,7 +710,7 @@ Rectangle {
                 id: grid
                 objectName: "paletteItemGrid"
                 anchors.fill: parent
-                visible: !paletteCol.creatureMode && !paletteCol.houseMode
+                visible: !paletteCol.showingCreatures && !paletteCol.houseMode
                          && paletteCol.currentKind !== "Doodad Palette"
                 app: paletteRoot.app
                 mapCtrl: paletteRoot.mapCtrl
@@ -695,11 +728,18 @@ Rectangle {
                 id: creatureList
                 objectName: "creaturePaletteView"
                 anchors.fill: parent
-                visible: paletteCol.creatureMode
+                visible: paletteCol.showingCreatures
                 app: paletteRoot.app
                 mapCtrl: paletteRoot.mapCtrl
                 searchText: paletteFilter.searchText
-                filterMode: paletteCol.creatureFilterType
+                filterMode: paletteCol.creatureMode ? paletteCol.creatureFilterType : "collection"
+                collectionMonsters: paletteCol.collectionMonsters
+                onMonsterContextMenuRequested: name => {
+                    monsterMenu.monster = name;
+                    monsterMenu.sourceCollection = paletteCol.showingCollectionMonsters
+                            ? paletteCol.currentSubName : "";
+                    monsterMenu.popup();
+                }
             }
 
             HousePaletteView {
@@ -824,6 +864,68 @@ Rectangle {
         id: obdExportError
         title: "Export item failed"
         buttons: Dialogs.MessageDialog.Ok
+    }
+
+    Dialogs.MessageDialog {
+        id: collectionError
+        title: "Could not update collection"
+        buttons: Dialogs.MessageDialog.Ok
+    }
+
+    DmeMenu {
+        id: monsterMenu
+        objectName: "monsterCollectionMenu"
+        property string monster: ""
+        property string sourceCollection: ""
+
+        function showError() {
+            collectionError.text = Backend.tilesetStore.errorString;
+            collectionError.open();
+        }
+
+        DmeMenu {
+            id: addMonsterMenu
+            title: "Add to Collection"
+            readonly property var collections: {
+                const revision = Backend.tilesetStore.revision;
+                return Backend.tilesetStore.namesFor("collection");
+            }
+
+            Instantiator {
+                model: addMonsterMenu.collections
+                delegate: DmeMenuItem {
+                    required property string modelData
+                    text: modelData
+                    enabled: modelData !== monsterMenu.sourceCollection
+                    onTriggered: {
+                        if (!Backend.tilesetStore.addMonsterToCollection(modelData, monsterMenu.monster))
+                            monsterMenu.showError();
+                    }
+                }
+                onObjectAdded: (index, object) => addMonsterMenu.insertItem(index, object)
+                onObjectRemoved: (index, object) => addMonsterMenu.removeItem(object)
+            }
+            MenuSeparator {
+                visible: addMonsterMenu.collections.length > 0
+            }
+            DmeMenuItem {
+                text: "New collection..."
+                onTriggered: {
+                    newPaletteDialog.pendingMonster = monsterMenu.monster;
+                    newPaletteDialog.open();
+                }
+            }
+        }
+
+        DmeMenuItem {
+            text: "Remove from Collection"
+            visible: monsterMenu.sourceCollection !== ""
+            height: visible ? implicitHeight : 0
+            onTriggered: {
+                if (!Backend.tilesetStore.removeMonsterFromCollection(monsterMenu.sourceCollection, monsterMenu.monster))
+                    monsterMenu.showError();
+            }
+        }
     }
 
     DmeMenu {
@@ -999,10 +1101,23 @@ Rectangle {
         objectName: "newPaletteDialog"
         property var pendingServerIds: []
         property string targetCategory: ""
-        title: targetCategory === "" ? "New palette" : "New tileset"
+        property string pendingMonster: ""
+        property string errorText: ""
+        title: pendingMonster !== "" ? "New collection"
+               : targetCategory === "" ? "New palette" : "New tileset"
 
         function commit() {
             var name = newPaletteField.text.trim();
+            if (pendingMonster !== "") {
+                if (!Backend.tilesetStore.newMonsterCollection(name, pendingMonster)) {
+                    errorText = Backend.tilesetStore.errorString;
+                    return;
+                }
+                paletteRoot.clearPaletteSearch();
+                paletteCol.selectCategoryTileset("collection", name, true);
+                close();
+                return;
+            }
             if (name === "")
                 return;
             if (targetCategory === "") {
@@ -1020,8 +1135,10 @@ Rectangle {
 
         onOpened: {
             newPaletteField.text = "";
-            newPaletteField.forceActiveFocus();
+            errorText = "";
+            newPaletteField.focusEditor();
         }
+        onClosed: pendingMonster = ""
 
         contentItem: Column {
             spacing: 10
@@ -1029,8 +1146,16 @@ Rectangle {
                 id: newPaletteField
                 objectName: "newPaletteName"
                 width: 220
-                placeholderText: newPaletteDialog.targetCategory === "" ? "Palette name" : "Tileset name"
+                placeholderText: newPaletteDialog.pendingMonster !== "" ? "Collection name"
+                                 : newPaletteDialog.targetCategory === "" ? "Palette name" : "Tileset name"
                 onAccepted: newPaletteDialog.commit()
+            }
+            Text {
+                visible: text !== ""
+                width: newPaletteField.width
+                wrapMode: Text.Wrap
+                color: "#F85149"
+                text: newPaletteDialog.errorText
             }
             Row {
                 spacing: 6

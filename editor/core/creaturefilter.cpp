@@ -19,12 +19,25 @@ void CreatureFilter::setSearchText(const QString &text)
 void CreatureFilter::setTypeFilter(const QString &type)
 {
     const QString normalized = type == QLatin1String("npc")
-        || type == QLatin1String("monster") ? type : QStringLiteral("all");
+        || type == QLatin1String("monster")
+        || type == QLatin1String("collection") ? type : QStringLiteral("all");
     if (m_typeFilter == normalized) return;
     beginFilterChange();
     m_typeFilter = normalized;
     endFilterChange(Direction::Rows);
     emit typeFilterChanged();
+}
+
+void CreatureFilter::setCollectionMonsters(const QStringList &monsters)
+{
+    if (m_collectionMonsters == monsters) return;
+    beginFilterChange();
+    m_collectionMonsters = monsters;
+    m_collectionMonsterKeys.clear();
+    for (const QString &monster : monsters)
+        m_collectionMonsterKeys.insert(monster.toCaseFolded());
+    endFilterChange(Direction::Rows);
+    emit collectionMonstersChanged();
 }
 
 int CreatureFilter::rowForCreature(const QString &name, bool isNpc) const
@@ -55,7 +68,12 @@ bool CreatureFilter::filterAcceptsRow(int sourceRow,
     if (m_typeFilter == QLatin1String("npc") && !isNpc) return false;
     if (m_typeFilter == QLatin1String("monster") && isNpc) return false;
 
-    return m_searchText.isEmpty()
-        || index.data(CreatureStore::NameRole).toString().contains(
-            m_searchText, Qt::CaseInsensitive);
+    if (m_typeFilter != QLatin1String("collection") && m_searchText.isEmpty())
+        return true;
+
+    const QString name = index.data(CreatureStore::NameRole).toString();
+    if (m_typeFilter == QLatin1String("collection")
+        && (isNpc || !m_collectionMonsterKeys.contains(name.toCaseFolded())))
+        return false;
+    return name.contains(m_searchText, Qt::CaseInsensitive);
 }

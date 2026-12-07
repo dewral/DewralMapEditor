@@ -530,6 +530,8 @@ void OtbmReader::reset()
     m_spawnFile.clear();
     m_houseFile.clear();
     m_canary = OtbmCanarySidecars{};
+    m_zoneNames.clear();
+    m_zoneNamesLoaded = false;
     m_spawnsXmlLoaded = false;
     m_housesXmlLoaded = false;
     m_spawnsModified = false;
@@ -707,11 +709,9 @@ bool OtbmReader::loadFile(const QString &path)
     reportLoadingProgress(68, QStringLiteral("Loading spawn data..."));
     if (loadCancelled()) return abortLoad(QStringLiteral("Loading cancelled"));
     loadSpawnsXml(path);
-    if (isCanaryFormat()) {
-        reportLoadingProgress(69, QStringLiteral("Loading NPC and zone data..."));
-        loadNpcXml(path);
-        loadZonesXml(path);
-    }
+    reportLoadingProgress(69, QStringLiteral("Loading zone data..."));
+    if (isCanaryFormat()) loadNpcXml(path);
+    loadZonesXml(path);
     reportLoadingProgress(70, QStringLiteral("Loading house data..."));
     loadHousesXml(path);
 
@@ -801,6 +801,8 @@ bool OtbmReader::adoptLoadedState(OtbmReader &source)
     swap(m_spawnFile, source.m_spawnFile);
     swap(m_houseFile, source.m_houseFile);
     swap(m_canary, source.m_canary);
+    swap(m_zoneNames, source.m_zoneNames);
+    swap(m_zoneNamesLoaded, source.m_zoneNamesLoaded);
     swap(m_spawnsXmlLoaded, source.m_spawnsXmlLoaded);
     swap(m_housesXmlLoaded, source.m_housesXmlLoaded);
     swap(m_spawnsModified, source.m_spawnsModified);
@@ -911,8 +913,8 @@ bool OtbmReader::newMap(int width, int height, int clientVersion,
                                               ? OtbmVersion::V5 : OtbmVersion::V3);
     if (canary) {
         m_canary.npcXmlLoaded = true;
-        m_canary.zonesXmlLoaded = true;
     }
+    m_zoneNamesLoaded = true;
     applyClientVersions(clientVersion, otbMajor, otbMinor);
     m_description = QStringLiteral("Saved with Dewral Map Editor");
     m_spawnsXmlLoaded = true;
@@ -2166,17 +2168,28 @@ bool OtbmReader::buildNpcXml(const QString &mapPath, QString &targetPath, QByteA
     return true;
 }
 
-// Canary -zones.xml: <zones><zone name="..." zoneid="N"/></zones>.
+static QString numberedZoneNamesFile(const QString &mapPath)
+{
+    const QFileInfo file(mapPath);
+    return file.dir().filePath(file.completeBaseName() + QStringLiteral(".zones.xml"));
+}
+
+// Both formats use <zones><zone name="..." zoneid="N"/></zones>.
 bool OtbmReader::loadZonesXml(const QString &mapPath)
 {
-    m_canary.zoneNames.clear();
-    m_canary.zonesXmlLoaded = m_canary.zoneFile.isEmpty();
-    if (m_canary.zoneFile.isEmpty()) return true;
-    const QString path = QFileInfo(mapPath).dir().filePath(m_canary.zoneFile);
+    m_zoneNames.clear();
+    m_zoneNamesLoaded = false;
+    const bool canary = isCanaryFormat();
+    if (canary && m_canary.zoneFile.isEmpty()) {
+        m_zoneNamesLoaded = true;
+        return true;
+    }
+    const QString path = canary ? QFileInfo(mapPath).dir().filePath(m_canary.zoneFile)
+                                : numberedZoneNamesFile(mapPath);
     QFile f(path);
     if (!f.open(QIODevice::ReadOnly)) {
-        m_canary.zonesXmlLoaded = !QFileInfo::exists(path);
-        if (m_canary.zonesXmlLoaded) return true;
+        m_zoneNamesLoaded = !QFileInfo::exists(path);
+        if (m_zoneNamesLoaded) return true;
         setError(m_errorString + (m_errorString.isEmpty() ? QString() : QStringLiteral("\n"))
                  + QStringLiteral("Cannot read XML file: %1 (%2)").arg(path, f.errorString()));
         return false;
@@ -2196,13 +2209,13 @@ bool OtbmReader::loadZonesXml(const QString &mapPath)
         }
         xml.skipCurrentElement();
     }
+    while (!xml.atEnd()) xml.readNext();
     if (xml.hasError()) {
         setError(QStringLiteral("Cannot load %1: %2").arg(path, xml.errorString()));
         return false;
     }
-    for (auto it = names.cbegin(); it != names.cend(); ++it) reserveZoneId(it.key());
-    m_canary.zoneNames = std::move(names);
-    m_canary.zonesXmlLoaded = true;
+    m_zoneNames = std::move(names);
+    m_zoneNamesLoaded = true;
     return true;
 }
 
@@ -2210,15 +2223,21 @@ bool OtbmReader::buildZonesXml(const QString &mapPath, QString &targetPath, QByt
 {
     targetPath.clear();
     data.clear();
-    if (!m_canary.zonesXmlLoaded) return true; // keep an unread file untouched
-    QMap<int, QString> names = m_canary.zoneNames;
-    for (const OtbmTile &tile : m_tiles)
-        for (uint16_t id : tile.zone_ids.values())
-            if (!names.contains(id)) names.insert(id, QStringLiteral("zone.%1").arg(id));
-    if (m_canary.zoneFile.isEmpty() && names.isEmpty()) return true;
-    if (m_canary.zoneFile.isEmpty())
-        m_canary.zoneFile = QFileInfo(mapPath).completeBaseName() + QStringLiteral("-zones.xml");
-    targetPath = QFileInfo(mapPath).dir().filePath(m_canary.zoneFile);
+    if (!m_zoneNamesLoaded) return true; // keep an unread file untouched
+    QMap<int, QString> names = m_zoneNames;
+    if (isCanaryFormat()) {
+        for (const OtbmTile &tile : m_tiles)
+            for (uint16_t id : tile.zone_ids.values())
+                if (!names.contains(id)) names.insert(id, QStringLiteral("zone.%1").arg(id));
+        if (m_canary.zoneFile.isEmpty() && names.isEmpty()) return true;
+        if (m_canary.zoneFile.isEmpty())
+            m_canary.zoneFile = QFileInfo(mapPath).completeBaseName() + QStringLiteral("-zones.xml");
+        targetPath = QFileInfo(mapPath).dir().filePath(m_canary.zoneFile);
+    } else {
+        const QString path = numberedZoneNamesFile(mapPath);
+        if (names.isEmpty() && !QFileInfo::exists(path)) return true;
+        targetPath = path;
+    }
     QBuffer buffer(&data);
     if (!buffer.open(QIODevice::WriteOnly)) {
         setError(QStringLiteral("Cannot prepare zone data"));
@@ -2957,6 +2976,34 @@ void OtbmReader::setNumberedZonesEnabled(bool enabled)
     emit mapChanged();
 }
 
+QString OtbmReader::zoneName(int id) const
+{
+    const QString name = m_zoneNames.value(id);
+    if (isCanaryFormat() && name == QStringLiteral("zone.%1").arg(id)) return {};
+    return name;
+}
+
+bool OtbmReader::setZoneName(int id, const QString &name)
+{
+    if (!canNameZones() || id < 1 || id > 65535) return false;
+    const QString trimmed = name.trimmed();
+    if (zoneName(id) == trimmed) return true;
+    if (trimmed.isEmpty())
+        m_zoneNames.remove(id);
+    else
+        m_zoneNames.insert(id, trimmed);
+    setDirty(true);
+    emit zoneNamesChanged();
+    return true;
+}
+
+QString OtbmReader::zoneDisplayName(int id) const
+{
+    const QString name = zoneName(id);
+    return name.isEmpty() ? QStringLiteral("Zone %1").arg(id)
+                          : name + QStringLiteral(" (#%1)").arg(id);
+}
+
 bool OtbmReader::setTileZoneIds(int x, int y, int z, const TileZoneIds &ids)
 {
     if (!m_loaded || x < 0 || x > 65535 || y < 0 || y > 65535 || z < 0 || z > 15) return false;
@@ -3627,6 +3674,7 @@ QVariantMap OtbmReader::importFile(const QString &path, int offsetX, int offsetY
     };
 
     QVariantMap zoneMapping;QSet<int> used=m_reservedZoneIds;
+    for (auto it = m_zoneNames.cbegin(); it != m_zoneNames.cend(); ++it) used.insert(it.key());
     for(const auto &id:zoneIds())used.insert(id.toInt());
     for(const auto &id:source.zoneIds()){
         const int from=id.toInt();int to=from;
@@ -3741,6 +3789,20 @@ QVariantMap OtbmReader::importFile(const QString &path, int offsetX, int offsetY
     result.insert(QStringLiteral("discardedTiles"), discardedTiles);
     result.insert(QStringLiteral("mergedTiles"), mergedTiles);
     if(!zoneMapping.isEmpty())m_numberedZonesEnabled=true;
+    if (canNameZones()) {
+        bool namesImported = false;
+        for (auto it = zoneMapping.cbegin(); it != zoneMapping.cend(); ++it) {
+            const QString name = source.zoneName(it.key().toInt());
+            const int id = it.value().toInt();
+            if (name.isEmpty() || zoneAreas(id).isEmpty()) continue;
+            m_zoneNames.insert(id, name);
+            namesImported = true;
+        }
+        if (namesImported) {
+            setDirty(true);
+            emit zoneNamesChanged();
+        }
+    }
     result["zoneIdMapping"]=zoneMapping;emit zonesImported(path,zoneMapping);
     result.insert(QStringLiteral("towns"), static_cast<int>(townIds.size()));
     result.insert(QStringLiteral("houses"), static_cast<int>(houseIds.size()));
@@ -3937,6 +3999,8 @@ struct OtbmReader::RecoverySnapshot {
     decltype(OtbmReader::m_spawnFileOriginal) spawnFileOriginal;
     decltype(OtbmReader::m_houseFileOriginal) houseFileOriginal;
     decltype(OtbmReader::m_canary) canary;
+    QMap<int, QString> zoneNames;
+    bool zoneNamesLoaded;
     decltype(OtbmReader::m_spawnsXmlLoaded) spawnsXmlLoaded;
     decltype(OtbmReader::m_housesXmlLoaded) housesXmlLoaded;
     decltype(OtbmReader::m_spawnsModified) spawnsModified;
@@ -3976,6 +4040,8 @@ std::shared_ptr<OtbmReader::RecoverySnapshot> OtbmReader::createRecoverySnapshot
     snapshot->spawnFileOriginal = m_spawnFileOriginal;
     snapshot->houseFileOriginal = m_houseFileOriginal;
     snapshot->canary = m_canary;
+    snapshot->zoneNames = m_zoneNames;
+    snapshot->zoneNamesLoaded = m_zoneNamesLoaded;
     snapshot->spawnsXmlLoaded = m_spawnsXmlLoaded;
     snapshot->housesXmlLoaded = m_housesXmlLoaded;
     snapshot->spawnsModified = m_spawnsModified;
@@ -4008,6 +4074,8 @@ QString OtbmReader::writeRecoverySnapshot(std::shared_ptr<RecoverySnapshot> snap
     writer.m_spawnFileOriginal = std::move(snapshot->spawnFileOriginal);
     writer.m_houseFileOriginal = std::move(snapshot->houseFileOriginal);
     writer.m_canary = std::move(snapshot->canary);
+    writer.m_zoneNames = std::move(snapshot->zoneNames);
+    writer.m_zoneNamesLoaded = snapshot->zoneNamesLoaded;
     writer.m_spawnsXmlLoaded = std::move(snapshot->spawnsXmlLoaded);
     writer.m_housesXmlLoaded = std::move(snapshot->housesXmlLoaded);
     writer.m_spawnsModified = std::move(snapshot->spawnsModified);
@@ -4046,7 +4114,6 @@ bool OtbmReader::saveRecoveryFile(const QString &path)
         m_canary.zoneFile = base + QStringLiteral(".zones.xml");
         m_canary.zoneFileOriginal.clear();
         m_canary.npcXmlLoaded = true;
-        m_canary.zonesXmlLoaded = true;
     }
     m_spawnsXmlLoaded = true;
     m_housesXmlLoaded = true;
@@ -4144,7 +4211,7 @@ bool OtbmReader::saveFileInternal(const QString &path, bool recoveryMode)
     if (!buildSpawnsXml(path, spawnTarget, spawnData)
         || !buildHousesXml(path, houseTarget, houseData)
         || (canary && !buildNpcXml(path, npcTarget, npcData))
-        || (canary && !buildZonesXml(path, zoneTarget, zoneData))) {
+        || !buildZonesXml(path, zoneTarget, zoneData)) {
         const QString error = m_errorString;
         restoreDocumentMetadata();
         setError(error);
@@ -4468,7 +4535,6 @@ bool OtbmReader::saveFileInternal(const QString &path, bool recoveryMode)
             m_canary.npcXmlLoaded = true;
             m_canary.npcModified = false;
         }
-        if (!zoneTarget.isEmpty() || m_canary.zoneFile.isEmpty()) m_canary.zonesXmlLoaded = true;
     }
 
     if (!recoveryMode && m_filePath != path) {
@@ -4705,14 +4771,29 @@ QVariantList OtbmReader::zoneIds() const
 }
 int OtbmReader::nextZoneId() const
 {
-    ensureZoneIndex();for(int i=1;i<=65535;++i)if(!m_reservedZoneIds.contains(i) && !m_zoneGeometry.contains(i))return i;return 0;
+    ensureZoneIndex();
+    for (int id = 1; id <= 65535; ++id)
+        if (!m_reservedZoneIds.contains(id) && !m_zoneNames.contains(id) && !m_zoneGeometry.contains(id))
+            return id;
+    return 0;
 }
+
 QVariantList OtbmReader::zoneAreas(int id) const
 {
-    if(m_undoGrouping)return m_zoneAreas.value(id);
-    ensureZoneIndex();if(m_zoneAreas.contains(id))return m_zoneAreas.value(id);
+    if (m_undoGrouping) return m_zoneAreas.value(id);
+    ensureZoneIndex();
+    const auto cached = m_zoneAreas.constFind(id);
+    if (cached != m_zoneAreas.cend()) return cached.value();
+    const auto floors = m_zoneGeometry.constFind(id);
+    if (floors == m_zoneGeometry.cend()) return {};
+    const auto areas = connectedZoneAreas(floors.value());
+    m_zoneAreas.insert(id, areas);
+    return areas;
+}
+
+QVariantList OtbmReader::connectedZoneAreas(const QMap<int, QRegion> &floors)
+{
     QVariantList result;
-    const auto floors=m_zoneGeometry.value(id);
     for(auto f=floors.cbegin();f!=floors.cend();++f){
         std::vector<QRect> rects;for(const auto &rect:f.value())rects.push_back(rect);
         std::vector<int> parent(rects.size());for(size_t i=0;i<parent.size();++i)parent[i]=int(i);
@@ -4726,5 +4807,5 @@ QVariantList OtbmReader::zoneAreas(int id) const
         for(const auto &g:groups)result.append(g);
     }
     std::sort(result.begin(),result.end(),[](const QVariant &a,const QVariant &b){const auto x=a.toMap(),y=b.toMap();if(x.value("tiles")!=y.value("tiles"))return x.value("tiles").toLongLong()>y.value("tiles").toLongLong();if(x.value("floor")!=y.value("floor"))return x.value("floor").toInt()<y.value("floor").toInt();if(x.value("y")!=y.value("y"))return x.value("y").toInt()<y.value("y").toInt();return x.value("x").toInt()<y.value("x").toInt();});
-    m_zoneAreas.insert(id,result);return result;
+    return result;
 }

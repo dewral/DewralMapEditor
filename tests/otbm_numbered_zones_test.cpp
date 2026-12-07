@@ -43,6 +43,50 @@ bool checkWire(const QString &path, bool extended) {
     CHECK(tile.bytesRemaining() == 0 && tile.children().size() == 1);
     return true;
 }
+bool namedZones(const QTemporaryDir &dir) {
+    const auto source = dir.filePath("named.otbm");
+    const auto names = dir.filePath("named.zones.xml");
+    const auto copy = dir.filePath("named-copy.otbm");
+    const auto recovery = dir.filePath("named-recovery.otbm");
+    OtbmReader map;
+    CHECK(put(source, fixture()) && map.loadFile(source));
+    CHECK(map.canNameZones() && map.zoneName(7).isEmpty());
+    CHECK(!map.setZoneName(0, "Invalid") && !map.setZoneName(65536, "Invalid"));
+    CHECK(map.setZoneName(7, "Arena %2") && map.zoneDisplayName(7) == "Arena %2 (#7)");
+    CHECK(map.setZoneName(7, QStringLiteral(" Arena & <Gate> ")) && map.isDirty());
+    CHECK(map.setZoneName(1, "Reserved") && map.nextZoneId() == 2);
+    CHECK(map.saveFile(source) && checkWire(source, true) && QFile::exists(names));
+    CHECK(map.saveFile(copy) && QFile::exists(dir.filePath("named-copy.zones.xml")));
+    OtbmReader loaded;
+    CHECK(loaded.loadFile(source) && loaded.zoneName(7) == "Arena & <Gate>");
+    CHECK(loaded.loadFile(copy) && loaded.zoneName(7) == "Arena & <Gate>" && has(loaded, 7));
+    CHECK(OtbmReader::writeRecoverySnapshot(map.createRecoverySnapshot(), recovery).isEmpty());
+    OtbmReader recovered;
+    CHECK(recovered.loadFile(recovery) && recovered.zoneName(1) == "Reserved");
+    CHECK(loaded.adoptLoadedState(recovered) && loaded.zoneName(7) == "Arena & <Gate>");
+    const auto imported = loaded.importFile(source, 10, 0, 0, false, false, 2);
+    CHECK(imported.value("success").toBool());
+    const int remapped = imported.value("zoneIdMapping").toMap().value("7").toInt();
+    CHECK(remapped == 2 && loaded.zoneName(remapped) == "Arena & <Gate>" && has(loaded, remapped, 110));
+    CHECK(map.setZoneName(7, {}) && map.setZoneName(1, {}) && map.saveFile(source));
+    CHECK(QFile::exists(names + ".bak"));
+    CHECK(loaded.loadFile(source) && loaded.zoneName(7).isEmpty() && has(loaded, 7));
+    CHECK(put(names, "<zones>") && loaded.loadFile(source) && !loaded.canNameZones());
+    CHECK(!loaded.setZoneName(7, "Replacement") && loaded.saveFile(source));
+    QFile unread(names);
+    CHECK(unread.open(QIODevice::ReadOnly) && unread.readAll() == "<zones>");
+
+    const auto canary = dir.filePath("named-canary.otbm");
+    CHECK(map.newMap(512, 512, 1511, 4, 4, 1));
+    map.setNumberedZonesEnabled(true);
+    CHECK(map.editNumberedZone(100, 100, 7, 7) && map.setZoneName(7, "Canary Arena"));
+    CHECK(map.saveFile(canary) && QFile::exists(dir.filePath("named-canary-zones.xml")));
+    CHECK(loaded.loadFile(canary) && loaded.zoneName(7) == "Canary Arena" && has(loaded, 7));
+    CHECK(loaded.setZoneName(7, {}) && loaded.saveFile(canary));
+    CHECK(map.loadFile(canary) && map.zoneName(7).isEmpty() && has(map, 7));
+    return true;
+}
+
 bool tests(const QTemporaryDir &dir) {
     const auto input = dir.filePath("rme.otbm"), output = dir.filePath("out.otbm");
     OtbmReader map;
@@ -97,4 +141,4 @@ bool tests(const QTemporaryDir &dir) {
 }
 }
 int main(int argc, char **argv) { QCoreApplication app(argc,argv); QTemporaryDir dir;
-    return dir.isValid() && tests(dir) ? 0 : 1; }
+    return dir.isValid() && tests(dir) && namedZones(dir) ? 0 : 1; }

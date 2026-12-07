@@ -453,6 +453,7 @@ void MapView::setOtbm(OtbmReader *reader)
     m_optionalBorderTiles.clear();
     m_optionalBorderOverrides.clear();
     if (m_otbm) connect(m_otbm, &OtbmReader::loadedChanged, this, &MapView::onMapLoaded);
+    if (m_otbm) connect(m_otbm, &OtbmReader::zoneNamesChanged, this, &MapView::contentUpdated);
     if (m_otbm) connect(m_otbm, &OtbmReader::mapChanged, this, &MapView::invalidateGeneration);
     if (m_otbm) connect(m_otbm, &OtbmReader::mapChanged, this,
         [this, enabled = m_otbm->numberedZonesEnabled()]() mutable {

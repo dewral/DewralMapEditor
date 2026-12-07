@@ -15,9 +15,15 @@ outer outline without shared edges inside the same zone. The active ID has a thi
 outline. Labels use the same ID color and remain visible independently of PZ/PvP
 visibility, including the classic renderer. Numbered overlays draw above PZ/house
 fills so their boundaries remain legible. Connected labels show IDs.
-Hovering a tile also lists its IDs in the position status. Find zones searches the
-whole map or selection; ID 0 finds all IDs. Click a result to jump to it. Results are
-limited to the first 1000 tiles, with the full match count displayed.
+Hovering a tile also lists its IDs in the position status. Fill in **Zone name**
+for a numeric ID and click **Apply name**. Clear the name and apply to restore the
+default label. Names appear in search results and on-map labels.
+
+**Find areas** lists one result for each connected group of tiles sharing an ID
+on the same floor. Tiles touching by an edge or corner are connected. Click a
+row to center on one of its tiles. The list opens with **All zone IDs** selected.
+Clear that option to filter by the current ID, or use **Selection only** to group
+just the selected tiles.
 
 ## Compatibility
 
@@ -26,6 +32,11 @@ The implementation follows the wire layout in
 TileFlags bit `0x40`, followed immediately by little-endian `uint16_t` zone IDs and a
 zero `uint16_t` terminator. IDs are unique and sorted. Ordinary tile flags, house tiles,
 items and the OTBM version are preserved. Truncated lists fail loading safely.
+
+Saving a named RME-ZONES map writes a companion file beside the map, for example
+`midhem.zones.xml` for `midhem.otbm`. Keep both files together to retain the
+names in the editor. The server reads the numeric IDs from the map file.
+Canary maps use their existing zone XML file.
 
 With the setting disabled, normal Save / Save As writes **neither the extension bit
 nor the zone list**. This produces ordinary TFS-compatible tile metadata. Existing

@@ -176,15 +176,15 @@ bool testNumberedZoneOverlays()
     if (!require(!batches[42%8].empty() && !batches[7].empty(), "Overlapping zones need visible color batches")) return false;
     const auto labels=view.visibleZoneLabels();
     if (!require(labels.size()==1 && labels[0].toMap()["name"].toString()=="Zone 7, 42", "A single numbered tile must show its IDs")) return false;
-    if (!require(view.findNumberedZones(42)["total"].toInt()==1
-        && view.findNumberedZones(9)["total"].toInt()==0
-        && view.findNumberedZones(0,true)["total"].toInt()==0, "Zone search must filter IDs and selection")) return false;
+    if (!require(view.findNumberedZoneAreas(42).size() == 1
+        && view.findNumberedZoneAreas(9).isEmpty()
+        && view.findNumberedZoneAreas(0,true).isEmpty(), "Zone search must filter IDs and selection")) return false;
     stroke(Qt::ControlModifier);
     if (!require(!map.tileAt(100,100,7)->zone_ids.contains(7) && map.tileAt(100,100,7)->zone_ids.contains(42), "Ctrl must erase only the chosen ID")) return false;
     view.undo();
     if (!require(map.tileAt(100,100,7)->zone_ids.contains(7), "Undo must restore zone IDs")) return false;
     view.setSelectionMode(true); stroke(Qt::ShiftModifier);
-    if (!require(view.findNumberedZones(42,true)["total"].toInt()==1, "Selection search must include selected zone tiles")) return false;
+    if (!require(view.findNumberedZoneAreas(42,true).size() == 1, "Selection search must include selected zone tiles")) return false;
     view.copySelection(); view.startPasting();
     const QPointF paste = point + QPointF(64,0);
     QMouseEvent pastePress(QEvent::MouseButtonPress,paste,paste,Qt::LeftButton,Qt::LeftButton,Qt::NoModifier);
@@ -251,6 +251,23 @@ bool testNumberedZoneBoundaries()
     labels=view.visibleZoneLabels();
     if (!require(labels.size()==1 && labels[0].toMap()["name"]=="Zone 42",
         "Numbered labels must also work with the classic zone renderer")) return false;
+    if (!require(map.setZoneName(42, "Arena") && map.editNumberedZone(120,100,7,42)
+        && map.editNumberedZone(100,100,8,42) && map.editNumberedZone(100,100,7,11),
+        "Could not create named, overlapping and disconnected areas")) return false;
+    labels = view.visibleZoneLabels();
+    if (!require(labels.size() == 1 && labels.first().toMap().value("name").toString().contains("Arena (#42)"),
+                 "The map label must show the name alongside overlapping zone IDs")) return false;
+    const auto areas = view.findNumberedZoneAreas(42);
+    if (!require(areas.size() == 3 && view.findNumberedZoneAreas().size() == 4,
+                 "Zone search must group adjacent tiles and separate gaps and floors per ID")) return false;
+    const auto firstArea = areas.first().toMap();
+    if (!require(firstArea.value("name") == "Arena (#42)" && firstArea.value("tiles").toInt() == 2,
+                 "A zone area must show its name and tile count")) return false;
+    for (const auto &entry : areas) {
+        const auto area = entry.toMap();
+        const auto *tile = map.tileAt(area.value("x").toInt(), area.value("y").toInt(), area.value("z").toInt());
+        if (!require(tile && tile->zone_ids.contains(42), "Area navigation must land on an actual member tile")) return false;
+    }
     view.setShowNumberedZones(false);
     view.renderCollectNumberedZones(fills,&borders);
     for (const auto &batch:borders) if (!require(batch.empty(),"Hiding numbered zones must also hide their outlines")) return false;

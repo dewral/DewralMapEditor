@@ -319,9 +319,7 @@ struct OtbmCanarySidecars {
     QString zoneFile;
     QByteArray zoneFileOriginal;
     QHash<quint64, int> npcSpawnRadius; // NPC spawn areas by center position
-    QMap<int, QString> zoneNames;       // zoneid -> name from -zones.xml
     bool npcXmlLoaded = false;
-    bool zonesXmlLoaded = false;
     bool npcModified = false;
     bool tileZoneNodes = false;         // zones stored as OTBM_TILE_ZONE nodes
 };
@@ -476,8 +474,13 @@ public:
     bool moveItemAt(int x, int y, int z, int index, int targetIndex);
 
     bool numberedZonesEnabled() const { return m_numberedZonesEnabled; }
+    Q_INVOKABLE bool canNameZones() const { return m_loaded && m_zoneNamesLoaded; }
+    Q_INVOKABLE QString zoneName(int id) const;
+    Q_INVOKABLE bool setZoneName(int id, const QString &name);
+    QString zoneDisplayName(int id) const;
     Q_INVOKABLE QVariantList zoneIds() const;
     Q_INVOKABLE QVariantList zoneAreas(int id) const;
+    static QVariantList connectedZoneAreas(const QMap<int, QRegion> &floors);
     QRegion zoneGeometry(int id, int floor) const;
     quint64 zoneRevision() const { return m_zoneRevision; }
     int nextZoneId() const;
@@ -567,6 +570,7 @@ public:
 
 signals:
     void zonesChanged();
+    void zoneNamesChanged();
     void zonesImported(const QString &source, const QVariantMap &mapping);
     void loadedChanged();
     void errorChanged();
@@ -707,6 +711,8 @@ private:
     QByteArray m_spawnFileOriginal;
     QByteArray m_houseFileOriginal;
     OtbmCanarySidecars m_canary;
+    QMap<int, QString> m_zoneNames;
+    bool m_zoneNamesLoaded = false;
 
     bool m_spawnsXmlLoaded = false;
     bool m_housesXmlLoaded = false;

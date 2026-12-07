@@ -1037,20 +1037,38 @@ QVariantList MapView::previewMonsterLabels(int centerX, int centerY, int z, int 
     return result;
 }
 
-QVariantMap MapView::findNumberedZones(int id, bool selectionOnly) const
+QVariantList MapView::findNumberedZoneAreas(int id, bool selectionOnly) const
 {
     std::lock_guard<std::recursive_mutex> lock(m_dataMutex);
     QVariantList results;
-    int total = 0;
-    if (m_otbm && id >= 0 && id <= 65535) for (const auto &tile : m_otbm->tiles()) {
-        if (tile.zone_ids.empty() || (id && !tile.zone_ids.contains(uint16_t(id)))) continue;
-        if (selectionOnly && !m_selectionController.selected().contains(selKey(tile.x, tile.y, tile.z))) continue;
-        ++total;
-        if (results.size() >= 1000) continue;
-        QStringList ids;
-        for (auto zone : tile.zone_ids.values()) ids.append(QString::number(zone));
-        results.append(QVariantMap{{"x",tile.x},{"y",tile.y},{"z",tile.z},
-            {"zones",ids.join(QStringLiteral(", "))}});
+    if (m_otbm && id >= 0 && id <= 65535) {
+        const auto appendAreas = [&](int zone, const QVariantList &areas) {
+            const QString name = m_otbm->zoneDisplayName(zone);
+            for (const auto &entry : areas) {
+                auto area = entry.toMap();
+                area.insert(QStringLiteral("name"), name);
+                area.insert(QStringLiteral("z"), area.take(QStringLiteral("floor")));
+                results.append(area);
+            }
+        };
+        if (selectionOnly) {
+            QMap<int, QMap<int, QRegion>> selectedZones;
+            for (auto key : m_selectionController.selected()) {
+                const auto *tile = m_otbm->tileAt(selX(key), selY(key), selZ(key));
+                if (!tile) continue;
+                for (auto zone : tile->zone_ids.values()) {
+                    if (id == 0 || zone == id)
+                        selectedZones[zone][tile->z] |= QRect(tile->x, tile->y, 1, 1);
+                }
+            }
+            for (auto it = selectedZones.cbegin(); it != selectedZones.cend(); ++it)
+                appendAreas(it.key(), OtbmReader::connectedZoneAreas(it.value()));
+        } else if (id != 0) {
+            appendAreas(id, m_otbm->zoneAreas(id));
+        } else {
+            for (const auto &zone : m_otbm->zoneIds())
+                appendAreas(zone.toInt(), m_otbm->zoneAreas(zone.toInt()));
+        }
     }
-    return {{"results",results},{"total",total},{"truncated",total > results.size()}};
+    return results;
 }

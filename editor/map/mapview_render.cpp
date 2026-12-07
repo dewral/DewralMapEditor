@@ -744,15 +744,33 @@ QVariantList MapView::visibleZoneLabels() const
     auto addLabel = [&](double x, double y, const QString &name, const QString &color, uint32_t flags = 0, const QString &zoneIds = QString()) {
         if (labels.size() < 64) labels.append(QVariantMap{{"x", (x + .5 - ox) * ts}, {"y", (y + .5 - oy) * ts}, {"name",name}, {"color",color}, {"flags",flags}, {"worldX",x + .5}, {"worldY",y + .5}, {"zoneIds",zoneIds}});
     };
-    // Numbered areas share the document's cached geometry, independent of flags.
-    if (showIds) for (const auto &value : m_otbm->zoneIds()) {
-        const int id=value.toInt();
-        for (const auto &entry : m_otbm->zoneAreas(id)) {
-            const auto area=entry.toMap();
-            if (area.value("floor").toInt()!=m_navigationController.floor()) continue;
-            const int x=area.value("x").toInt(), y=area.value("y").toInt();
-            if (x<x0 || x>x1 || y<y0 || y>y1) continue;
-            addLabel(x,y,QStringLiteral("Zone %1").arg(id),numberedZoneColor(id).name(),0,QString::number(id));
+    if (showIds) {
+        // Combine areas with the same label position so overlapping names remain readable.
+        QMap<quint64, QList<int>> numberedAnchors;
+        for (const auto &value : m_otbm->zoneIds()) {
+            const int id = value.toInt();
+            for (const auto &entry : m_otbm->zoneAreas(id)) {
+                const auto area = entry.toMap();
+                if (area.value("floor").toInt() != m_navigationController.floor()) continue;
+                const int x = area.value("x").toInt(), y = area.value("y").toInt();
+                if (x < x0 || x > x1 || y < y0 || y > y1) continue;
+                numberedAnchors[key(x, y)].append(id);
+            }
+        }
+        for (auto it = numberedAnchors.cbegin(); it != numberedAnchors.cend(); ++it) {
+            QStringList ids, unnamed, names;
+            for (int id : it.value()) {
+                const QString number = QString::number(id);
+                ids.append(number);
+                if (m_otbm->zoneName(id).isEmpty())
+                    unnamed.append(number);
+                else
+                    names.append(m_otbm->zoneDisplayName(id));
+            }
+            if (!unnamed.isEmpty())
+                names.append(QStringLiteral("Zone ") + unnamed.join(QStringLiteral(", ")));
+            addLabel(int(it.key() >> 32), int(uint32_t(it.key())), names.join(QStringLiteral(" · ")),
+                     numberedZoneColor(it.value().first()).name(), 0, ids.join(QLatin1Char(',')));
         }
     }
     if (!showFlags) return labels;

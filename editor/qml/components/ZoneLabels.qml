@@ -63,6 +63,7 @@ Item {
                 id: caption
                 x: 21; anchors.verticalCenter: parent.verticalCenter
                 text: label.modelData.name
+                textFormat: Text.PlainText
                 color: Colors.c("text")
                 font { family: Colors.family(); pixelSize: 12 }
             }

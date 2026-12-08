@@ -34,14 +34,16 @@ void MapView::paintZoneAt(int cx, int cy)
             const int tx = cx + dx, ty = cy + dy;
             if (m_editController.activeZone() == 64) {
 
-                if (m_otbm->editNumberedZone(tx, ty, m_navigationController.floor(),
-                        m_numberedZoneId, m_brushController.eraseStroke())) {
-                    onTileEdited(tx, ty, m_navigationController.floor()); any = true;
+                if (m_otbm->editNumberedZone(tx, ty, m_navigationController.floor(), m_numberedZoneId,
+                        m_brushController.eraseStroke())) {
+                    onTileEdited(tx, ty, m_navigationController.floor());
+                    any = true;
                 }
                 continue;
             }
             const uint32_t cur = m_otbm->tileFlags(tx, ty, m_navigationController.floor());
-            const uint32_t next = m_brushController.eraseStroke() ? (cur & ~m_editController.activeZone()) : (cur | m_editController.activeZone());
+            const uint32_t next = m_brushController.eraseStroke() ? (cur & ~m_editController.activeZone())
+                                                                  : (cur | m_editController.activeZone());
             if (m_otbm->setTileFlags(tx, ty, m_navigationController.floor(), next)) {
                 onTileEdited(tx, ty, m_navigationController.floor());
                 any = true;
@@ -58,7 +60,7 @@ void MapView::eraseAt(int cx, int cy)
     std::vector<std::pair<int, int>> footprint;
     for (int dy = -m_brushController.size(); dy <= m_brushController.size(); ++dy)
         for (int dx = -m_brushController.size(); dx <= m_brushController.size(); ++dx)
-            if (brushCovers(dx, dy)) footprint.push_back({ cx + dx, cy + dy });
+            if (brushCovers(dx, dy)) footprint.push_back({cx + dx, cy + dy});
     if (footprint.empty()) return;
 
     // Ctrl with a RAW item erases that exact server ID throughout the footprint.
@@ -96,7 +98,10 @@ void MapView::eraseAt(int cx, int cy)
 
         bool clearedSpawn = false;
         if (m_otbm->clearCreatureAt(p.first, p.second, m_navigationController.floor())) clearedSpawn = true;
-        if (m_otbm->clearSpawnAt(p.first, p.second, m_navigationController.floor())) { clearedSpawn = true; invalidateSpawnIndex(); }
+        if (m_otbm->clearSpawnAt(p.first, p.second, m_navigationController.floor())) {
+            clearedSpawn = true;
+            invalidateSpawnIndex();
+        }
         if (clearedSpawn) onTileEdited(p.first, p.second, m_navigationController.floor());
         const OtbmTile *t = currentFloorTileAt(p.first, p.second);
         if (!t || t->items.empty()) continue;
@@ -117,8 +122,7 @@ void MapView::eraseAt(int cx, int cy)
     QSet<quint64> around;
     for (const auto &p : footprint)
         for (int dy = -1; dy <= 1; ++dy)
-            for (int dx = -1; dx <= 1; ++dx)
-                around.insert(posKey(p.first + dx, p.second + dy));
+            for (int dx = -1; dx <= 1; ++dx) around.insert(posKey(p.first + dx, p.second + dy));
 
     if (touchedGround && m_brushController.store() && m_brushController.store()->hasData())
         m_brushController.borderTiles().unite(around);
@@ -128,12 +132,10 @@ void MapView::eraseAt(int cx, int cy)
             recomputeWallAt(static_cast<int>(a >> 32), static_cast<int>(a & 0xffffffffu), wn);
     for (const QString &cn : touchedCarpets)
         for (quint64 a : around)
-            recomputeCarpetAt(static_cast<int>(a >> 32),
-                              static_cast<int>(a & 0xffffffffu), cn);
+            recomputeCarpetAt(static_cast<int>(a >> 32), static_cast<int>(a & 0xffffffffu), cn);
     for (const QString &tn : touchedTables)
         for (quint64 a : around)
-            recomputeTableAt(static_cast<int>(a >> 32),
-                             static_cast<int>(a & 0xffffffffu), tn);
+            recomputeTableAt(static_cast<int>(a >> 32), static_cast<int>(a & 0xffffffffu), tn);
 
     m_placeEffect = savedFx;
     m_brushController.bulkEdit() = savedBulk;
@@ -175,17 +177,20 @@ void MapView::paintFootprint(int x, int y)
         return;
     }
 
-    if (!m_brushController.groundBrush().isEmpty() && m_brushController.store() && m_brushController.store()->hasData()) {
+    if (!m_brushController.groundBrush().isEmpty() && m_brushController.store()
+        && m_brushController.store()->hasData()) {
         paintGroundBrushAt(x, y);
         return;
     }
 
-    if (!m_brushController.wallBrush().isEmpty() && m_brushController.store() && m_brushController.store()->hasWallData()) {
+    if (!m_brushController.wallBrush().isEmpty() && m_brushController.store()
+        && m_brushController.store()->hasWallData()) {
         paintWallBrushAt(x, y);
         return;
     }
 
-    if (!m_brushController.doodadBrush().isEmpty() && m_brushController.store() && m_brushController.store()->hasDoodadData()) {
+    if (!m_brushController.doodadBrush().isEmpty() && m_brushController.store()
+        && m_brushController.store()->hasDoodadData()) {
         paintDoodadBrushAt(x, y);
         return;
     }
@@ -222,8 +227,7 @@ void MapView::setCreatureBrush(const QString &name)
 {
     bool isNpc = false;
     if (!name.isEmpty() && m_creatureStore) {
-        if (const auto *creature = m_creatureStore->byName(name))
-            isNpc = creature->isNpc;
+        if (const auto *creature = m_creatureStore->byName(name)) isNpc = creature->isNpc;
     }
     selectCreatureBrush(name, isNpc);
 }
@@ -247,8 +251,14 @@ void MapView::selectCreatureBrush(const QString &name, bool isNpc)
 
         applyBrushServerId(0, false);
         m_brushController.spawnBrush() = false;
-        if (m_editController.selectionMode()) { m_editController.selectionMode() = false; emit selectionModeChanged(); }
-        if (m_editController.activeZone() != 0) { m_editController.activeZone() = 0; emit activeZoneChanged(); }
+        if (m_editController.selectionMode()) {
+            m_editController.selectionMode() = false;
+            emit selectionModeChanged();
+        }
+        if (m_editController.activeZone() != 0) {
+            m_editController.activeZone() = 0;
+            emit activeZoneChanged();
+        }
 
         if (m_creatureStore && m_dat) {
             if (const auto *ct = m_creatureStore->byNameAndType(name, isNpc)) {
@@ -261,7 +271,8 @@ void MapView::selectCreatureBrush(const QString &name, bool isNpc)
         setCursor(Qt::ArrowCursor);
     }
     emit brushChanged();
-    emit contentUpdated(); update();
+    emit contentUpdated();
+    update();
 }
 
 void MapView::setSpawnBrush(bool on)
@@ -277,14 +288,21 @@ void MapView::setSpawnBrush(bool on)
         }
         applyBrushServerId(0, false);
         m_brushController.creatureBrush().clear();
-        if (m_editController.selectionMode()) { m_editController.selectionMode() = false; emit selectionModeChanged(); }
-        if (m_editController.activeZone() != 0) { m_editController.activeZone() = 0; emit activeZoneChanged(); }
+        if (m_editController.selectionMode()) {
+            m_editController.selectionMode() = false;
+            emit selectionModeChanged();
+        }
+        if (m_editController.activeZone() != 0) {
+            m_editController.activeZone() = 0;
+            emit activeZoneChanged();
+        }
         setCursor(Qt::CrossCursor);
     } else if (m_brushController.serverId() <= 0 && m_brushController.creatureBrush().isEmpty()) {
         setCursor(Qt::ArrowCursor);
     }
     emit brushChanged();
-    emit contentUpdated(); update();
+    emit contentUpdated();
+    update();
 }
 
 void MapView::setHouseBrush(int id)
@@ -306,14 +324,22 @@ void MapView::setHouseBrush(int id)
         m_brushController.creatureBrush().clear();
         m_brushController.spawnBrush() = false;
         m_brushController.houseExitMode() = false;
-        if (m_editController.selectionMode()) { m_editController.selectionMode() = false; emit selectionModeChanged(); }
-        if (m_editController.activeZone() != 0) { m_editController.activeZone() = 0; emit activeZoneChanged(); }
+        if (m_editController.selectionMode()) {
+            m_editController.selectionMode() = false;
+            emit selectionModeChanged();
+        }
+        if (m_editController.activeZone() != 0) {
+            m_editController.activeZone() = 0;
+            emit activeZoneChanged();
+        }
         setCursor(Qt::CrossCursor);
-    } else if (m_brushController.serverId() <= 0 && m_brushController.creatureBrush().isEmpty() && !m_brushController.spawnBrush()) {
+    } else if (m_brushController.serverId() <= 0 && m_brushController.creatureBrush().isEmpty()
+        && !m_brushController.spawnBrush()) {
         setCursor(Qt::ArrowCursor);
     }
     emit brushChanged();
-    emit contentUpdated(); update();
+    emit contentUpdated();
+    update();
 }
 
 void MapView::setHouseExitMode(bool on)
@@ -326,12 +352,19 @@ void MapView::setHouseExitMode(bool on)
         applyBrushServerId(0, false);
         m_brushController.creatureBrush().clear();
         m_brushController.spawnBrush() = false;
-        if (m_editController.selectionMode()) { m_editController.selectionMode() = false; emit selectionModeChanged(); }
-        if (m_editController.activeZone() != 0) { m_editController.activeZone() = 0; emit activeZoneChanged(); }
+        if (m_editController.selectionMode()) {
+            m_editController.selectionMode() = false;
+            emit selectionModeChanged();
+        }
+        if (m_editController.activeZone() != 0) {
+            m_editController.activeZone() = 0;
+            emit activeZoneChanged();
+        }
         setCursor(Qt::CrossCursor);
     }
     emit brushChanged();
-    emit contentUpdated(); update();
+    emit contentUpdated();
+    update();
 }
 
 bool MapView::isHouseDoorItem(uint16_t serverId) const
@@ -346,8 +379,7 @@ QSet<int> MapView::collectHouseDoorIds(uint32_t houseId, const OtbmMapItem *excl
     for (const OtbmTile &tile : m_otbm->tiles()) {
         if (!tile.is_house || tile.house_id != houseId) continue;
         for (const OtbmMapItem &item : tile.items)
-            if (&item != excluded && isHouseDoorItem(item.server_id)
-                && item.extra && item.extra->door_id > 0)
+            if (&item != excluded && isHouseDoorItem(item.server_id) && item.extra && item.extra->door_id > 0)
                 ids.insert(item.extra->door_id);
     }
     return ids;
@@ -355,20 +387,23 @@ QSet<int> MapView::collectHouseDoorIds(uint32_t houseId, const OtbmMapItem *excl
 
 bool MapView::canSetHouseExitAt(int x, int y, int z) const
 {
-    if (!m_otbm || m_brushController.houseBrush() <= 0
-        || x < 0 || x > 65535 || y < 0 || y > 65535 || z < 0 || z > 15
-        || (x == 0 && y == 0 && z == 0)) return false;
+    if (!m_otbm || m_brushController.houseBrush() <= 0 || x < 0 || x > 65535 || y < 0 || y > 65535 || z < 0
+        || z > 15 || (x == 0 && y == 0 && z == 0))
+        return false;
     std::lock_guard<std::recursive_mutex> lock(m_dataMutex);
     const OtbmTile *tile = m_otbm->tileAt(x, y, z);
     if (!tile || tile->is_house) return false;
     if (std::none_of(m_otbm->houses().begin(), m_otbm->houses().end(), [this](const OtbmHouse &house) {
             return house.id == static_cast<uint32_t>(m_brushController.houseBrush());
-        })) return false;
+        }))
+        return false;
     bool hasGround = false;
     for (const OtbmMapItem &item : tile->items) {
         hasGround = hasGround || item.is_ground || itemCategory(item.server_id) == 0;
-        if (m_otb && (m_otb->isUnpassableForServerId(item.server_id)
-                      || m_otb->isClientUnpassableForServerId(item.server_id))) return false;
+        if (m_otb
+            && (m_otb->isUnpassableForServerId(item.server_id)
+                || m_otb->isClientUnpassableForServerId(item.server_id)))
+            return false;
     }
     if (!hasGround) return false;
     return true;
@@ -410,8 +445,8 @@ void MapView::placeHouseAt(int x, int y)
             if (m_brushController.placed().contains(pk)) continue;
             m_brushController.placed().insert(pk);
             const OtbmTile *previousTile = m_otbm->tileAt(tx, ty, m_navigationController.floor());
-            const bool alreadyInHouse = previousTile && previousTile->is_house
-                                      && previousTile->house_id == houseId;
+            const bool alreadyInHouse
+                = previousTile && previousTile->is_house && previousTile->house_id == houseId;
             QSet<int> nextUsedDoorIds = usedDoorIds;
             std::vector<std::pair<int, int>> assignments;
             bool hasAvailableIds = true;
@@ -425,7 +460,10 @@ void MapView::placeHouseAt(int x, int y)
                         continue;
                     }
                     const int id = MapBrushController::firstFreeHouseDoorId(nextUsedDoorIds);
-                    if (id == 0) { hasAvailableIds = false; break; }
+                    if (id == 0) {
+                        hasAvailableIds = false;
+                        break;
+                    }
                     nextUsedDoorIds.insert(id);
                     assignments.emplace_back(index, id);
                 }
@@ -434,14 +472,14 @@ void MapView::placeHouseAt(int x, int y)
                 qWarning() << "Cannot assign house tile: all door IDs 1-255 are in use";
                 continue;
             }
-            const bool ok = m_brushController.eraseStroke() ? m_otbm->clearHouseTileAt(tx, ty, m_navigationController.floor())
-                                          : m_otbm->setHouseTileAt(tx, ty, m_navigationController.floor(),
-                                                houseId);
+            const bool ok = m_brushController.eraseStroke()
+                ? m_otbm->clearHouseTileAt(tx, ty, m_navigationController.floor())
+                : m_otbm->setHouseTileAt(tx, ty, m_navigationController.floor(), houseId);
             if (ok && !m_brushController.eraseStroke()) {
                 usedDoorIds = std::move(nextUsedDoorIds);
                 for (const auto &[index, id] : assignments)
-                    m_otbm->setItemDoorIdAt(tx, ty, m_navigationController.floor(),
-                                           index, static_cast<uint8_t>(id));
+                    m_otbm->setItemDoorIdAt(
+                        tx, ty, m_navigationController.floor(), index, static_cast<uint8_t>(id));
             }
             if (ok && m_brushController.eraseStroke()) {
                 const OtbmTile *tile = m_otbm->tileAt(tx, ty, m_navigationController.floor());
@@ -498,8 +536,7 @@ void MapView::placeCreatureBrushAt(int x, int y)
 {
     if (!m_creatureStore) return;
     const CreatureStore::CreatureType *ct = m_creatureStore->byNameAndType(
-        m_brushController.creatureBrush(),
-        m_brushController.creatureBrushIsNpc());
+        m_brushController.creatureBrush(), m_brushController.creatureBrushIsNpc());
     if (!ct) return;
 
     const quint64 pk = posKey(x, y);
@@ -513,7 +550,8 @@ void MapView::placeCreatureBrushAt(int x, int y)
             ++m_metadataOverlayVersion;
         }
     }
-    if (m_otbm->setCreatureAt(x, y, m_navigationController.floor(), ct->name, m_brushController.creatureSpawntime(), ct->isNpc)) {
+    if (m_otbm->setCreatureAt(x, y, m_navigationController.floor(), ct->name,
+            m_brushController.creatureSpawntime(), ct->isNpc)) {
         onTileEdited(x, y, m_navigationController.floor());
         if (!m_editController.batching()) flushEditedChunksLocked();
         if (!m_brushController.bulkEdit()) refreshAfterEdit(0);
@@ -528,8 +566,10 @@ bool MapView::brushCanDrag() const
     if (m_brushController.houseBrush() > 0) return !m_brushController.houseExitMode();
     if (!m_brushController.doodadBrush().isEmpty() || m_brushController.doorBrushId() > 0) return false;
     if (m_editController.activeZone() != 0 || m_editController.eraseMode()
-        || m_brushController.optionalBorderBrush()) return true;
-    return m_brushController.serverId() > 0 || !m_brushController.groundBrush().isEmpty() || !m_brushController.wallBrush().isEmpty();
+        || m_brushController.optionalBorderBrush())
+        return true;
+    return m_brushController.serverId() > 0 || !m_brushController.groundBrush().isEmpty()
+        || !m_brushController.wallBrush().isEmpty();
 }
 
 void MapView::cleanManagedBordersAt(int x, int y)
@@ -538,8 +578,7 @@ void MapView::cleanManagedBordersAt(int x, int y)
     if (!t || t->items.empty()) return;
     std::vector<uint16_t> ids;
     for (const OtbmMapItem &it : t->items)
-        if (m_brushController.store()->isManagedBorderItem(it.server_id))
-            ids.push_back(it.server_id);
+        if (m_brushController.store()->isManagedBorderItem(it.server_id)) ids.push_back(it.server_id);
     if (ids.empty()) return;
     if (m_otbm->removeItemsById(x, y, m_navigationController.floor(), ids) > 0)
         onTileEdited(x, y, m_navigationController.floor());
@@ -567,11 +606,11 @@ void MapView::drawDragRect(int x0, int y0, int x1, int y1)
     m_brushController.placed().reserve(m_brushController.placed().size() + area);
 
     const bool groundFill = !m_brushController.groundBrush().isEmpty() && m_brushController.store()
-                            && m_brushController.store()->hasData() && !m_editController.eraseMode() && m_editController.activeZone() == 0;
+        && m_brushController.store()->hasData() && !m_editController.eraseMode()
+        && m_editController.activeZone() == 0;
     m_dragFillActive = groundFill;
     for (int y = y0; y <= y1; ++y)
-        for (int x = x0; x <= x1; ++x)
-            paintFootprint(x, y);
+        for (int x = x0; x <= x1; ++x) paintFootprint(x, y);
     m_dragFillActive = false;
 
     if (groundFill && m_brushController.automagic()) {
@@ -579,13 +618,11 @@ void MapView::drawDragRect(int x0, int y0, int x1, int y1)
         m_groundNameCacheOn = true;
         for (int y = y0 - 1; y <= y1 + 1; ++y)
             for (int x = x0 - 1; x <= x1 + 1; ++x)
-                if (x <= x0 || x >= x1 || y <= y0 || y >= y1)
-                    recomputeBordersAt(x, y);
+                if (x <= x0 || x >= x1 || y <= y0 || y >= y1) recomputeBordersAt(x, y);
         m_groundNameCacheOn = false;
         m_groundNameCache.clear();
         for (int y = y0 + 1; y <= y1 - 1; ++y)
-            for (int x = x0 + 1; x <= x1 - 1; ++x)
-                cleanManagedBordersAt(x, y);
+            for (int x = x0 + 1; x <= x1 - 1; ++x) cleanManagedBordersAt(x, y);
         m_brushController.borderTiles().clear();
     } else if (!m_brushController.borderTiles().isEmpty()) {
 
@@ -609,10 +646,12 @@ void MapView::drawDragRect(int x0, int y0, int x1, int y1)
 void MapView::paintAt(int x, int y)
 {
 
-    if (!m_otbm || (m_brushController.serverId() <= 0 && m_editController.activeZone() == 0 && !m_editController.eraseMode()
-                    && !m_brushController.optionalBorderBrush()
-                    && !m_brushController.spawnBrush() && m_brushController.creatureBrush().isEmpty()
-                    && m_brushController.houseBrush() <= 0)) return;
+    if (!m_otbm
+        || (m_brushController.serverId() <= 0 && m_editController.activeZone() == 0
+            && !m_editController.eraseMode() && !m_brushController.optionalBorderBrush()
+            && !m_brushController.spawnBrush() && m_brushController.creatureBrush().isEmpty()
+            && m_brushController.houseBrush() <= 0))
+        return;
     if (x == m_brushController.lastX() && y == m_brushController.lastY()) return;
 
     beginEditBatch();
@@ -629,8 +668,14 @@ void MapView::paintAt(int x, int y)
         int err = dx - dy, cx = x0, cy = y0;
         while (cx != x || cy != y) {
             const int e2 = 2 * err;
-            if (e2 > -dy) { err -= dy; cx += sx; }
-            if (e2 <  dx) { err += dx; cy += sy; }
+            if (e2 > -dy) {
+                err -= dy;
+                cx += sx;
+            }
+            if (e2 < dx) {
+                err += dx;
+                cy += sy;
+            }
             paintFootprint(cx, cy);
         }
     } else {

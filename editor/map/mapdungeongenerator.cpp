@@ -13,20 +13,17 @@ namespace {
 
 quint64 pointKey(int x, int y)
 {
-    return (static_cast<quint64>(static_cast<quint32>(x)) << 32)
-         | static_cast<quint32>(y);
+    return (static_cast<quint64>(static_cast<quint32>(x)) << 32) | static_cast<quint32>(y);
 }
 
 QPoint keyPoint(quint64 key)
 {
-    return {static_cast<qint32>(key >> 32),
-            static_cast<qint32>(key & 0xffffffffu)};
+    return {static_cast<qint32>(key >> 32), static_cast<qint32>(key & 0xffffffffu)};
 }
 
 quint32 hashPoint(int x, int y, quint32 seed)
 {
-    quint32 value = seed ^ static_cast<quint32>(x) * 0x9e3779b9u
-                         ^ static_cast<quint32>(y) * 0x85ebca6bu;
+    quint32 value = seed ^ static_cast<quint32>(x) * 0x9e3779b9u ^ static_cast<quint32>(y) * 0x85ebca6bu;
     value ^= value >> 16;
     value *= 0x7feb352du;
     value ^= value >> 15;
@@ -48,8 +45,7 @@ bool roomContains(const MapDungeonGenerator::Room &room, int x, int y)
     const double ry = std::max(1.0, room.bounds.height() * 0.5);
     const double nx = (x - room.bounds.center().x()) / rx;
     const double ny = (y - room.bounds.center().y()) / ry;
-    if (room.shape == MapDungeonGenerator::RoomShape::Ellipse)
-        return nx * nx + ny * ny <= 1.0;
+    if (room.shape == MapDungeonGenerator::RoomShape::Ellipse) return nx * nx + ny * ny <= 1.0;
     if (room.shape == MapDungeonGenerator::RoomShape::Cross) {
         const int armW = std::max(2, room.bounds.width() / 3);
         const int armH = std::max(2, room.bounds.height() / 3);
@@ -67,25 +63,26 @@ bool sameConnection(const MapDungeonGenerator::Connection &connection, int a, in
         || (connection.first == b && connection.second == a);
 }
 
-QVector<QPoint> findPath(const QPoint &start, const QPoint &goal,
-                         const QSet<quint64> &allowed,
-                         const QVector<MapDungeonGenerator::Room> &rooms,
-                         int sourceRoom, int targetRoom,
-                         const QSet<quint64> &existingCorridors,
-                         quint32 seed, int winding)
+QVector<QPoint> findPath(const QPoint &start, const QPoint &goal, const QSet<quint64> &allowed,
+    const QVector<MapDungeonGenerator::Room> &rooms, int sourceRoom, int targetRoom,
+    const QSet<quint64> &existingCorridors, quint32 seed, int winding)
 {
-    struct Node { int f = 0, g = 0, x = 0, y = 0; };
-    struct Greater { bool operator()(const Node &a, const Node &b) const {
-        return a.f != b.f ? a.f > b.f : a.g > b.g;
-    }};
+    struct Node {
+        int f = 0, g = 0, x = 0, y = 0;
+    };
+
+    struct Greater {
+        bool operator()(const Node &a, const Node &b) const { return a.f != b.f ? a.f > b.f : a.g > b.g; }
+    };
+
     std::priority_queue<Node, std::vector<Node>, Greater> open;
     QHash<quint64, int> costs;
     QHash<quint64, quint64> parents;
     const quint64 startKey = pointKey(start.x(), start.y());
     const quint64 goalKey = pointKey(goal.x(), goal.y());
     costs.insert(startKey, 0);
-    open.push({(std::abs(start.x() - goal.x()) + std::abs(start.y() - goal.y())) * 8,
-               0, start.x(), start.y()});
+    open.push(
+        {(std::abs(start.x() - goal.x()) + std::abs(start.y() - goal.y())) * 8, 0, start.x(), start.y()});
     static constexpr int dx[4] = {1, -1, 0, 0};
     static constexpr int dy[4] = {0, 0, 1, -1};
     int visited = 0;
@@ -117,11 +114,13 @@ QVector<QPoint> findPath(const QPoint &start, const QPoint &goal,
             int step = existingCorridors.contains(nextKey) ? 8 : 10;
             for (int roomIndex = 0; roomIndex < rooms.size(); ++roomIndex) {
                 if (roomIndex == sourceRoom || roomIndex == targetRoom) continue;
-                if (roomContains(rooms[roomIndex], nx, ny)) { step += 65; break; }
+                if (roomContains(rooms[roomIndex], nx, ny)) {
+                    step += 65;
+                    break;
+                }
             }
             if (winding > 0)
-                step += static_cast<int>(hashPoint(nx, ny, seed) %
-                                          static_cast<quint32>(1 + winding / 8));
+                step += static_cast<int>(hashPoint(nx, ny, seed) % static_cast<quint32>(1 + winding / 8));
             const int nextCost = current.g + step;
             if (nextCost >= costs.value(nextKey, std::numeric_limits<int>::max())) continue;
             costs.insert(nextKey, nextCost);
@@ -162,8 +161,10 @@ MapDungeonGenerator::Result MapDungeonGenerator::generate(
     QSet<quint64> allowed;
     allowed.reserve(selection.size());
     for (const QPoint &point : selection) {
-        minX = std::min(minX, point.x()); maxX = std::max(maxX, point.x());
-        minY = std::min(minY, point.y()); maxY = std::max(maxY, point.y());
+        minX = std::min(minX, point.x());
+        maxX = std::max(maxX, point.x());
+        minY = std::min(minY, point.y());
+        maxY = std::max(maxY, point.y());
         allowed.insert(pointKey(point.x(), point.y()));
     }
 
@@ -174,14 +175,14 @@ MapDungeonGenerator::Result MapDungeonGenerator::generate(
         static constexpr int neighborDy[8] = {-1, -1, -1, 0, 0, 1, 1, 1};
         auto hasSelectionBorder = [&](const QPoint &point) {
             for (int i = 0; i < 8; ++i)
-                if (!allowed.contains(pointKey(point.x() + neighborDx[i],
-                                               point.y() + neighborDy[i]))) return true;
+                if (!allowed.contains(pointKey(point.x() + neighborDx[i], point.y() + neighborDy[i])))
+                    return true;
             return false;
         };
         for (const QPoint &point : selection) {
             if (!hasSelectionBorder(point)
                 && static_cast<int>(hashPoint(point.x(), point.y(), settings.seed) % 100u)
-                       < settings.caveDensity)
+                    < settings.caveDensity)
                 floorTiles.insert(pointKey(point.x(), point.y()));
         }
         for (int step = 0; step < settings.caveSmoothSteps; ++step) {
@@ -191,11 +192,10 @@ MapDungeonGenerator::Result MapDungeonGenerator::generate(
                 if (hasSelectionBorder(point)) continue;
                 int neighbors = 0;
                 for (int i = 0; i < 8; ++i)
-                    if (floorTiles.contains(pointKey(point.x() + neighborDx[i],
-                                                     point.y() + neighborDy[i]))) ++neighbors;
+                    if (floorTiles.contains(pointKey(point.x() + neighborDx[i], point.y() + neighborDy[i])))
+                        ++neighbors;
                 const bool wasFloor = floorTiles.contains(pointKey(point.x(), point.y()));
-                if (neighbors >= (wasFloor ? 4 : 5))
-                    next.insert(pointKey(point.x(), point.y()));
+                if (neighbors >= (wasFloor ? 4 : 5)) next.insert(pointKey(point.x(), point.y()));
             }
             floorTiles = std::move(next);
         }
@@ -211,8 +211,7 @@ MapDungeonGenerator::Result MapDungeonGenerator::generate(
             for (qsizetype index = 0; index < region.size(); ++index) {
                 const QPoint point = keyPoint(region[index]);
                 touchesBoundary |= hasSelectionBorder(point);
-                for (const QPoint offset : {QPoint(1, 0), QPoint(-1, 0),
-                                             QPoint(0, 1), QPoint(0, -1)}) {
+                for (const QPoint offset : {QPoint(1, 0), QPoint(-1, 0), QPoint(0, 1), QPoint(0, -1)}) {
                     const quint64 key = pointKey(point.x() + offset.x(), point.y() + offset.y());
                     if (rockRemaining.remove(key)) region.push_back(key);
                 }
@@ -239,16 +238,14 @@ MapDungeonGenerator::Result MapDungeonGenerator::generate(
             while (!queue.isEmpty()) {
                 const QPoint point = keyPoint(queue.dequeue());
                 for (int i = 0; i < 4; ++i) {
-                    const quint64 key = pointKey(point.x() + orthoDx[i],
-                                                 point.y() + orthoDy[i]);
+                    const quint64 key = pointKey(point.x() + orthoDx[i], point.y() + orthoDy[i]);
                     if (unvisited.remove(key)) {
                         component.insert(key);
                         queue.enqueue(key);
                     }
                 }
             }
-            if (component.size() >= minimumRegionSize)
-                components.push_back(std::move(component));
+            if (component.size() >= minimumRegionSize) components.push_back(std::move(component));
         }
         if (components.isEmpty()) return result;
         auto smallestKey = [](const QSet<quint64> &component) {
@@ -257,9 +254,8 @@ MapDungeonGenerator::Result MapDungeonGenerator::generate(
             return key;
         };
         std::sort(components.begin(), components.end(), [&](const auto &left, const auto &right) {
-            return left.size() != right.size()
-                ? left.size() > right.size()
-                : smallestKey(left) < smallestKey(right);
+            return left.size() != right.size() ? left.size() > right.size()
+                                               : smallestKey(left) < smallestKey(right);
         });
 
         QSet<quint64> largest = components.front();
@@ -294,16 +290,15 @@ MapDungeonGenerator::Result MapDungeonGenerator::generate(
                 const quint64 currentKey = frontier.dequeue();
                 const QPoint current = keyPoint(currentKey);
                 for (int direction = 0; direction < 4; ++direction) {
-                    const QPoint next(current.x() + orthoDx[direction],
-                                      current.y() + orthoDy[direction]);
+                    const QPoint next(current.x() + orthoDx[direction], current.y() + orthoDy[direction]);
                     const quint64 nextKey = pointKey(next.x(), next.y());
                     if (largest.contains(nextKey)) {
                         meeting = currentKey;
                         found = true;
                         break;
                     }
-                    if (!allowed.contains(nextKey) || hasSelectionBorder(next)
-                        || parents.contains(nextKey)) continue;
+                    if (!allowed.contains(nextKey) || hasSelectionBorder(next) || parents.contains(nextKey))
+                        continue;
                     parents.insert(nextKey, currentKey);
                     frontier.enqueue(nextKey);
                 }
@@ -325,10 +320,9 @@ MapDungeonGenerator::Result MapDungeonGenerator::generate(
         int entranceScore = std::numeric_limits<int>::max();
         for (quint64 key : largest) {
             const QPoint point = keyPoint(key);
-            const int edgeDistance = std::min({point.x() - minX, maxX - point.x(),
-                                               point.y() - minY, maxY - point.y()});
-            if (edgeDistance < entranceScore
-                || (edgeDistance == entranceScore && key < entranceKey)) {
+            const int edgeDistance
+                = std::min({point.x() - minX, maxX - point.x(), point.y() - minY, maxY - point.y()});
+            if (edgeDistance < entranceScore || (edgeDistance == entranceScore && key < entranceKey)) {
                 entranceScore = edgeDistance;
                 entranceKey = key;
             }
@@ -344,8 +338,7 @@ MapDungeonGenerator::Result MapDungeonGenerator::generate(
             const QPoint point = keyPoint(key);
             if (distance.value(key) > distance.value(bossKey)) bossKey = key;
             for (int i = 0; i < 4; ++i) {
-                const quint64 adjacent = pointKey(point.x() + orthoDx[i],
-                                                  point.y() + orthoDy[i]);
+                const quint64 adjacent = pointKey(point.x() + orthoDx[i], point.y() + orthoDy[i]);
                 if (largest.contains(adjacent) && !distance.contains(adjacent)) {
                     distance.insert(adjacent, distance.value(key) + 1);
                     queue.enqueue(adjacent);
@@ -357,19 +350,20 @@ MapDungeonGenerator::Result MapDungeonGenerator::generate(
         for (quint64 key : largest) {
             const QPoint point = keyPoint(key);
             TileKind kind = TileKind::Room;
-            if (key == entranceKey) kind = TileKind::Entrance;
-            else if (key == bossKey) kind = TileKind::Boss;
+            if (key == entranceKey)
+                kind = TileKind::Entrance;
+            else if (key == bossKey)
+                kind = TileKind::Boss;
             result.tiles.push_back({point.x(), point.y(), kind});
         }
-        std::sort(result.tiles.begin(), result.tiles.end(), [](const Tile &a, const Tile &b) {
-            return a.y != b.y ? a.y < b.y : a.x < b.x;
-        });
+        std::sort(result.tiles.begin(), result.tiles.end(),
+            [](const Tile &a, const Tile &b) { return a.y != b.y ? a.y < b.y : a.x < b.x; });
         const QPoint entrance = keyPoint(entranceKey);
         const QPoint boss = keyPoint(bossKey);
-        result.rooms.push_back({QRect(entrance, QSize(1, 1)), TileKind::Entrance,
-                                RoomShape::Irregular, settings.seed});
-        result.rooms.push_back({QRect(boss, QSize(1, 1)), TileKind::Boss,
-                                RoomShape::Irregular, settings.seed ^ 0x9e3779b9u});
+        result.rooms.push_back(
+            {QRect(entrance, QSize(1, 1)), TileKind::Entrance, RoomShape::Irregular, settings.seed});
+        result.rooms.push_back(
+            {QRect(boss, QSize(1, 1)), TileKind::Boss, RoomShape::Irregular, settings.seed ^ 0x9e3779b9u});
         result.connections.push_back({0, 1});
         result.corridorLength = distance.value(bossKey);
         result.fullyConnected = distance.size() == largest.size();
@@ -378,37 +372,36 @@ MapDungeonGenerator::Result MapDungeonGenerator::generate(
 
     QRandomGenerator random(raw.seed == 0 ? 1 : raw.seed);
     auto randomBetween = [&](int low, int high) {
-        return high <= low ? low : low + static_cast<int>(random.bounded(
-            static_cast<quint32>(high - low + 1)));
+        return high <= low ? low
+                           : low + static_cast<int>(random.bounded(static_cast<quint32>(high - low + 1)));
     };
     auto chooseShape = [&]() {
         const int roll = static_cast<int>(random.bounded(100u));
-        if (settings.style == Style::Tomb)
-            return roll < 78 ? RoomShape::Rectangle : RoomShape::Cross;
-        if (settings.style == Style::Cave)
-            return roll < 62 ? RoomShape::Irregular : RoomShape::Ellipse;
+        if (settings.style == Style::Tomb) return roll < 78 ? RoomShape::Rectangle : RoomShape::Cross;
+        if (settings.style == Style::Cave) return roll < 62 ? RoomShape::Irregular : RoomShape::Ellipse;
         if (roll < 42) return RoomShape::Rectangle;
         if (roll < 68) return RoomShape::Ellipse;
         if (roll < 84) return RoomShape::Cross;
         return RoomShape::Irregular;
     };
     auto roomAllowed = [&](const QRect &room) {
-        if (room.left() < minX || room.right() > maxX
-            || room.top() < minY || room.bottom() > maxY) return false;
+        if (room.left() < minX || room.right() > maxX || room.top() < minY || room.bottom() > maxY)
+            return false;
         for (int y = room.top(); y <= room.bottom(); ++y)
             for (int x = room.left(); x <= room.right(); ++x)
                 if (!allowed.contains(pointKey(x, y))) return false;
         for (const Room &existing : result.rooms)
-            if (existing.bounds.adjusted(-settings.spacing, -settings.spacing,
-                                         settings.spacing, settings.spacing).intersects(room))
+            if (existing.bounds
+                    .adjusted(-settings.spacing, -settings.spacing, settings.spacing, settings.spacing)
+                    .intersects(room))
                 return false;
         return true;
     };
 
     QVector<QPoint> candidates = selection;
     std::shuffle(candidates.begin(), candidates.end(), random);
-    const int attempts = std::min(static_cast<int>(candidates.size()),
-                                  std::max(1000, settings.roomCount * 500));
+    const int attempts
+        = std::min(static_cast<int>(candidates.size()), std::max(1000, settings.roomCount * 500));
     for (int attempt = 0; attempt < attempts && result.rooms.size() < settings.roomCount; ++attempt) {
         const QPoint center = candidates[attempt];
         const int width = randomBetween(settings.minWidth, settings.maxWidth);
@@ -423,9 +416,12 @@ MapDungeonGenerator::Result MapDungeonGenerator::generate(
     int entranceScore = std::numeric_limits<int>::max();
     for (int i = 0; i < result.rooms.size(); ++i) {
         const QPoint center = result.rooms[i].bounds.center();
-        const int edgeDistance = std::min({center.x() - minX, maxX - center.x(),
-                                           center.y() - minY, maxY - center.y()});
-        if (edgeDistance < entranceScore) { entranceScore = edgeDistance; entranceIndex = i; }
+        const int edgeDistance
+            = std::min({center.x() - minX, maxX - center.x(), center.y() - minY, maxY - center.y()});
+        if (edgeDistance < entranceScore) {
+            entranceScore = edgeDistance;
+            entranceIndex = i;
+        }
     }
 
     QVector<bool> inTree(result.rooms.size(), false);
@@ -437,10 +433,12 @@ MapDungeonGenerator::Result MapDungeonGenerator::generate(
             if (!inTree[first]) continue;
             for (int second = 0; second < result.rooms.size(); ++second) {
                 if (inTree[second]) continue;
-                const int distance = distanceSquared(result.rooms[first].bounds.center(),
-                                                     result.rooms[second].bounds.center());
+                const int distance = distanceSquared(
+                    result.rooms[first].bounds.center(), result.rooms[second].bounds.center());
                 if (distance < bestDistance) {
-                    bestDistance = distance; bestFirst = first; bestSecond = second;
+                    bestDistance = distance;
+                    bestFirst = first;
+                    bestSecond = second;
                 }
             }
         }
@@ -451,19 +449,30 @@ MapDungeonGenerator::Result MapDungeonGenerator::generate(
 
     QVector<int> degree(result.rooms.size(), 0);
     for (const Connection &connection : result.connections) {
-        ++degree[connection.first]; ++degree[connection.second];
+        ++degree[connection.first];
+        ++degree[connection.second];
     }
-    struct Extra { Connection connection; int distance = 0; quint32 tie = 0; };
+
+    struct Extra {
+        Connection connection;
+        int distance = 0;
+        quint32 tie = 0;
+    };
+
     QVector<Extra> extras;
     for (int first = 0; first < result.rooms.size(); ++first)
         for (int second = first + 1; second < result.rooms.size(); ++second) {
             bool exists = false;
             for (const Connection &connection : result.connections)
-                if (sameConnection(connection, first, second)) { exists = true; break; }
+                if (sameConnection(connection, first, second)) {
+                    exists = true;
+                    break;
+                }
             if (!exists)
                 extras.push_back({{first, second},
-                    distanceSquared(result.rooms[first].bounds.center(),
-                                    result.rooms[second].bounds.center()), random.generate()});
+                    distanceSquared(
+                        result.rooms[first].bounds.center(), result.rooms[second].bounds.center()),
+                    random.generate()});
         }
     std::sort(extras.begin(), extras.end(), [](const auto &a, const auto &b) {
         return a.distance != b.distance ? a.distance < b.distance : a.tie < b.tie;
@@ -475,7 +484,9 @@ MapDungeonGenerator::Result MapDungeonGenerator::generate(
         const int a = candidate.connection.first, b = candidate.connection.second;
         if (degree[a] >= settings.maxRoomDegree || degree[b] >= settings.maxRoomDegree) continue;
         result.connections.push_back(candidate.connection);
-        ++degree[a]; ++degree[b]; ++loops;
+        ++degree[a];
+        ++degree[b];
+        ++loops;
     }
 
     QHash<quint64, TileKind> generated;
@@ -484,8 +495,7 @@ MapDungeonGenerator::Result MapDungeonGenerator::generate(
         const quint64 key = pointKey(x, y);
         if (!allowed.contains(key)) return;
         const auto existing = generated.constFind(key);
-        if (existing == generated.cend() || kind != TileKind::Corridor)
-            generated.insert(key, kind);
+        if (existing == generated.cend() || kind != TileKind::Corridor) generated.insert(key, kind);
     };
     auto corridorPoint = [&](int x, int y) {
         const int before = (settings.corridorWidth - 1) / 2;
@@ -502,11 +512,10 @@ MapDungeonGenerator::Result MapDungeonGenerator::generate(
     QSet<quint64> doorwayKeys;
     for (int connectionIndex = 0; connectionIndex < result.connections.size(); ++connectionIndex) {
         const Connection connection = result.connections[connectionIndex];
-        const QVector<QPoint> path = findPath(
-            result.rooms[connection.first].bounds.center(),
-            result.rooms[connection.second].bounds.center(), allowed, result.rooms,
-            connection.first, connection.second, corridorKeys,
-            settings.seed + connectionIndex * 0x9e3779b9u, settings.corridorWinding);
+        const QVector<QPoint> path = findPath(result.rooms[connection.first].bounds.center(),
+            result.rooms[connection.second].bounds.center(), allowed, result.rooms, connection.first,
+            connection.second, corridorKeys, settings.seed + connectionIndex * 0x9e3779b9u,
+            settings.corridorWinding);
         if (path.isEmpty()) continue;
         validConnections.push_back(connection);
         result.corridorLength += path.size();
@@ -542,7 +551,8 @@ MapDungeonGenerator::Result MapDungeonGenerator::generate(
         const int room = roomQueue.dequeue();
         for (const Connection &connection : result.connections) {
             const int other = connection.first == room ? connection.second
-                            : connection.second == room ? connection.first : -1;
+                : connection.second == room            ? connection.first
+                                                       : -1;
             if (other >= 0 && graphDistance[other] < 0) {
                 graphDistance[other] = graphDistance[room] + 1;
                 roomQueue.enqueue(other);
@@ -566,14 +576,14 @@ MapDungeonGenerator::Result MapDungeonGenerator::generate(
         const QPoint point = keyPoint(it.key());
         result.tiles.push_back({point.x(), point.y(), it.value()});
     }
-    std::sort(result.tiles.begin(), result.tiles.end(), [](const Tile &a, const Tile &b) {
-        return a.y != b.y ? a.y < b.y : a.x < b.x;
-    });
+    std::sort(result.tiles.begin(), result.tiles.end(),
+        [](const Tile &a, const Tile &b) { return a.y != b.y ? a.y < b.y : a.x < b.x; });
     for (quint64 key : doorwayKeys) result.doorways.push_back(keyPoint(key));
 
     degree.fill(0);
     for (const Connection &connection : result.connections) {
-        ++degree[connection.first]; ++degree[connection.second];
+        ++degree[connection.first];
+        ++degree[connection.second];
     }
     result.deadEnds = static_cast<int>(std::count(degree.cbegin(), degree.cend(), 1));
 
@@ -581,7 +591,8 @@ MapDungeonGenerator::Result MapDungeonGenerator::generate(
         QSet<quint64> reached;
         QQueue<quint64> queue;
         const quint64 first = generated.cbegin().key();
-        reached.insert(first); queue.enqueue(first);
+        reached.insert(first);
+        queue.enqueue(first);
         static constexpr int dx[4] = {1, -1, 0, 0};
         static constexpr int dy[4] = {0, 0, 1, -1};
         while (!queue.isEmpty()) {
@@ -589,13 +600,14 @@ MapDungeonGenerator::Result MapDungeonGenerator::generate(
             for (int i = 0; i < 4; ++i) {
                 const quint64 key = pointKey(point.x() + dx[i], point.y() + dy[i]);
                 if (generated.contains(key) && !reached.contains(key)) {
-                    reached.insert(key); queue.enqueue(key);
+                    reached.insert(key);
+                    queue.enqueue(key);
                 }
             }
         }
         result.fullyConnected = reached.size() == generated.size()
-                             && std::none_of(graphDistance.cbegin(), graphDistance.cend(),
-                                             [](int distance) { return distance < 0; });
+            && std::none_of(
+                graphDistance.cbegin(), graphDistance.cend(), [](int distance) { return distance < 0; });
     }
     return result;
 }

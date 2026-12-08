@@ -34,17 +34,14 @@ void MapView::buildStaticIndex()
         const int cy = floorDiv(tile.y, kChunkTiles);
         tileIndex[tile.z][chunkKey(cx, cy)].push_back(&tile);
         auto &floorSpawns = spawnCenters[tile.z];
-        if (tile.spawn_radius > 0)
-            floorSpawns.push_back({tile.x, tile.y, tile.spawn_radius});
+        if (tile.spawn_radius > 0) floorSpawns.push_back({tile.x, tile.y, tile.spawn_radius});
     }
-    for (auto floorIt = tileIndex.begin(); floorIt != tileIndex.end();
-         ++floorIt) {
+    for (auto floorIt = tileIndex.begin(); floorIt != tileIndex.end(); ++floorIt) {
         for (auto chunkIt = floorIt->begin(); chunkIt != floorIt->end(); ++chunkIt) {
             auto &tiles = chunkIt.value();
-            std::sort(tiles.begin(), tiles.end(),
-                      [](const OtbmTile *a, const OtbmTile *b) {
-                          return a->y != b->y ? a->y < b->y : a->x < b->x;
-                      });
+            std::sort(tiles.begin(), tiles.end(), [](const OtbmTile *a, const OtbmTile *b) {
+                return a->y != b->y ? a->y < b->y : a->x < b->x;
+            });
         }
     }
     m_spawnIndex.setPrebuilt(std::move(spawnCenters));
@@ -71,8 +68,10 @@ void MapView::updateCurrentFloor()
             }
         }
     }
-    m_minTileX = bounds.minX; m_minTileY = bounds.minY;
-    m_maxTileX = bounds.maxX; m_maxTileY = bounds.maxY;
+    m_minTileX = bounds.minX;
+    m_minTileY = bounds.minY;
+    m_maxTileX = bounds.maxX;
+    m_maxTileY = bounds.maxY;
 }
 
 void MapView::rebuildFloorIndex()
@@ -87,8 +86,7 @@ void MapView::rebuildFloorIndex()
     m_minimapService.invalidate();
 }
 
-void MapView::appendItemQuads(const OtbmTile *tile, std::vector<QuadRef> &out,
-                              bool *animated) const
+void MapView::appendItemQuads(const OtbmTile *tile, std::vector<QuadRef> &out, bool *animated) const
 {
     // Metadata overlays may be edited before the client assets are available.
     if (!tile || !m_otb || !m_dat) return;
@@ -98,7 +96,10 @@ void MapView::appendItemQuads(const OtbmTile *tile, std::vector<QuadRef> &out,
         const int cid = m_otb->clientIdForServerId(tile->items[static_cast<size_t>(i)].server_id);
         if (cid <= 0) continue;
         const ClientItem *c = m_dat->itemByClientId(static_cast<uint16_t>(cid));
-        if (c && !c->sprite_ids.empty()) { topIdx = i; break; }
+        if (c && !c->sprite_ids.empty()) {
+            topIdx = i;
+            break;
+        }
     }
 
     int elevation = 0;
@@ -114,8 +115,7 @@ void MapView::appendItemQuads(const OtbmTile *tile, std::vector<QuadRef> &out,
         const int w = std::max<int>(1, ci->width);
         const int h = std::max<int>(1, ci->height);
         const int layers = std::max<int>(1, ci->layers);
-        const bool isGround = item.is_ground
-                           || m_otb->isClientGroundForServerId(item.server_id);
+        const bool isGround = item.is_ground || m_otb->isClientGroundForServerId(item.server_id);
 
         const bool isTop = (idx == topIdx) && tile->creature_name.isEmpty();
 
@@ -130,20 +130,19 @@ void MapView::appendItemQuads(const OtbmTile *tile, std::vector<QuadRef> &out,
         for (int l = 0; l < layers; ++l)
             for (int hh = 0; hh < h; ++hh)
                 for (int ww = 0; ww < w; ++ww) {
-                    const uint32_t sid = cellSpriteId(ci, ww, hh, l, w, h, tile->x, tile->y,
-                                                      tile->z, item.count, fr, hookPattern);
+                    const uint32_t sid = cellSpriteId(
+                        ci, ww, hh, l, w, h, tile->x, tile->y, tile->z, item.count, fr, hookPattern);
                     if (sid == 0) continue;
                     const int as = atlasSlotForSprite(sid);
                     if (as < 0) continue;
 
-                    out.push_back(QuadRef{
-                        (tile->x - ww) * kSprite - ox - elevation,
-                        (tile->y - hh) * kSprite - oy - elevation,
-                        as, isGround, tile->x, tile->y, isTop,
+                    out.push_back(QuadRef{(tile->x - ww) * kSprite - ox - elevation,
+                        (tile->y - hh) * kSprite - oy - elevation, as, isGround, tile->x, tile->y, isTop,
 
                         idx == 0 ? ((m_showZones && !m_modernZones ? static_cast<int>(tile->flags) : 0)
-                                   | ((m_showHouses && !m_modernZones && tile->is_house) ? 64 : 0))
-                                 : 0, idx });
+                                       | ((m_showHouses && !m_modernZones && tile->is_house) ? 64 : 0))
+                                 : 0,
+                        idx});
                 }
 
         if (ci->has(ClientProperty::Elevation)) elevation += ci->elevation;
@@ -155,8 +154,8 @@ void MapView::appendItemQuads(const OtbmTile *tile, std::vector<QuadRef> &out,
         const ClientItem *of = isOutfit
             ? m_dat->outfitByLookType(static_cast<uint16_t>(ct->lookType))
             : (ct && ct->lookItem > 0 && m_otb
-                ? m_dat->itemByClientId(static_cast<uint16_t>(
-                    m_otb->clientIdForServerId(ct->lookItem))) : nullptr);
+                      ? m_dat->itemByClientId(static_cast<uint16_t>(m_otb->clientIdForServerId(ct->lookItem)))
+                      : nullptr);
         if (of && !of->sprite_ids.empty()) {
             const int w = std::max<int>(1, of->width);
             const int h = std::max<int>(1, of->height);
@@ -173,10 +172,9 @@ void MapView::appendItemQuads(const OtbmTile *tile, std::vector<QuadRef> &out,
                         if (sid == 0) continue;
                         const int as = atlasSlotForSprite(sid);
                         if (as < 0) continue;
-                        out.push_back(QuadRef{
-                            (tile->x - ww) * kSprite - elevation,
-                            (tile->y - hh) * kSprite - elevation,
-                            as, false, tile->x, tile->y, /*topItem=*/true, 0, -2 });
+                        out.push_back(QuadRef{(tile->x - ww) * kSprite - elevation,
+                            (tile->y - hh) * kSprite - elevation, as, false, tile->x, tile->y,
+                            /*topItem=*/true, 0, -2});
                     }
         }
     }
@@ -211,24 +209,21 @@ void MapView::appendTopItemQuads(const OtbmTile *tile, std::vector<QuadRef> &out
         for (int l = 0; l < layers; ++l)
             for (int hh = 0; hh < h; ++hh)
                 for (int ww = 0; ww < w; ++ww) {
-                    const uint32_t sid = cellSpriteId(ci, ww, hh, l, w, h, tile->x, tile->y,
-                                                      tile->z, item.count, fr, hookPattern);
+                    const uint32_t sid = cellSpriteId(
+                        ci, ww, hh, l, w, h, tile->x, tile->y, tile->z, item.count, fr, hookPattern);
                     if (sid == 0) continue;
                     const int as = atlasSlotForSprite(sid);
                     if (as < 0) continue;
-                    topQuads.push_back(QuadRef{
-                        (tile->x - ww) * kSprite - ox - elev,
-                        (tile->y - hh) * kSprite - oy - elev,
-                        as, item.is_ground
-                            || m_otb->isClientGroundForServerId(item.server_id) });
+                    topQuads.push_back(
+                        QuadRef{(tile->x - ww) * kSprite - ox - elev, (tile->y - hh) * kSprite - oy - elev,
+                            as, item.is_ground || m_otb->isClientGroundForServerId(item.server_id)});
                 }
     }
 
     for (const QuadRef &q : topQuads) out.push_back(q);
 }
 
-void MapView::collectFloorChunkQuads(int z, quint64 key, std::vector<QuadRef> &out,
-                                     bool *animated)
+void MapView::collectFloorChunkQuads(int z, quint64 key, std::vector<QuadRef> &out, bool *animated)
 {
     auto &tileIndex = m_chunkStore.tiles();
     auto zit = tileIndex.find(z);
@@ -236,8 +231,7 @@ void MapView::collectFloorChunkQuads(int z, quint64 key, std::vector<QuadRef> &o
     auto cit = zit->find(key);
     if (cit == zit->end()) return;
 
-    for (const OtbmTile *tile : cit.value())
-        appendItemQuads(tile, out, animated);
+    for (const OtbmTile *tile : cit.value()) appendItemQuads(tile, out, animated);
 }
 
 void MapView::startWorker()
@@ -255,10 +249,13 @@ void MapView::startWorker()
             return true;
         },
         [this] {
-            QMetaObject::invokeMethod(this, [this] {
-                emit contentUpdated();
-                update();
-            }, Qt::QueuedConnection);
+            QMetaObject::invokeMethod(
+                this,
+                [this] {
+                    emit contentUpdated();
+                    update();
+                },
+                Qt::QueuedConnection);
         });
 }
 
@@ -279,27 +276,27 @@ void MapView::storeChunkQuads(int z, quint64 key, std::vector<QuadRef> &&q, bool
     if (animated && m_dat && m_otb) {
         const auto floor = m_chunkStore.tiles().constFind(z);
         if (floor != m_chunkStore.tiles().cend()) {
-            for (const auto *tile : floor->value(key)) for (const auto &item : tile->items) {
-                const int clientId = m_otb->clientIdForServerId(item.server_id);
-                const auto *definition = m_dat->itemByClientId(static_cast<quint16>(clientId));
-                if (definition && definition->frames > 1) {
-                    animationItems.insert(static_cast<quint16>(clientId));
-                    if (!m_animationPhases.contains(clientId))
-                        m_animationPhases[clientId] = definition->animationFrameAt(quint64(m_animFrame) * 16);
+            for (const auto *tile : floor->value(key))
+                for (const auto &item : tile->items) {
+                    const int clientId = m_otb->clientIdForServerId(item.server_id);
+                    const auto *definition = m_dat->itemByClientId(static_cast<quint16>(clientId));
+                    if (definition && definition->frames > 1) {
+                        animationItems.insert(static_cast<quint16>(clientId));
+                        if (!m_animationPhases.contains(clientId))
+                            m_animationPhases[clientId]
+                                = definition->animationFrameAt(quint64(m_animFrame) * 16);
+                    }
                 }
-            }
         }
     }
 
     {
         std::lock_guard<std::mutex> lk(m_chunkStore.cacheMutex());
 
-        m_chunkStore.storeChunkLocked(
-            z, key, std::make_shared<const std::vector<QuadRef>>(std::move(q)));
+        m_chunkStore.storeChunkLocked(z, key, std::make_shared<const std::vector<QuadRef>>(std::move(q)));
 
         quint32 &versionCounter = m_chunkStore.versionCounter();
-        if (++versionCounter == 0 || versionCounter == kChunkPending)
-            versionCounter = 1;
+        if (++versionCounter == 0 || versionCounter == kChunkPending) versionCounter = 1;
         m_chunkStore.versions()[z][key] = versionCounter;
 
         if (!animationItems.isEmpty()) {
@@ -317,13 +314,12 @@ void MapView::renderTakeDirtyChunks(QVector<QPair<int, quint64>> &out)
     out.clear();
     auto &dirtyChunks = m_chunkStore.dirtyChunks();
     out.reserve(static_cast<qsizetype>(dirtyChunks.size()));
-    for (const auto &[z, key] : dirtyChunks)
-        out.append(qMakePair(z, key));
+    for (const auto &[z, key] : dirtyChunks) out.append(qMakePair(z, key));
     dirtyChunks.clear();
-    if (m_luaPreviewAnimationFrame!=m_animFrame) {
+    if (m_luaPreviewAnimationFrame != m_animFrame) {
         for (const auto &chunk : m_luaPreviewAnimated)
             if (!out.contains(chunk)) out.append(chunk);
-        m_luaPreviewAnimationFrame=m_animFrame;
+        m_luaPreviewAnimationFrame = m_animFrame;
     }
 }
 
@@ -351,8 +347,7 @@ void MapView::refreshSelectionTint()
                 auto it = vit->find(ck);
                 if (it == vit->end()) continue;
 
-                if (++versionCounter == 0 || versionCounter == kChunkPending)
-                    versionCounter = 1;
+                if (++versionCounter == 0 || versionCounter == kChunkPending) versionCounter = 1;
                 it.value() = versionCounter;
                 m_chunkStore.dirtyChunks().insert({vit.key(), ck});
             }

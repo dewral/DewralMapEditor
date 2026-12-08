@@ -7,11 +7,27 @@
 #include <QFile>
 #include <QTemporaryDir>
 
-#define CHECK(expr) do { if (!(expr)) { qCritical() << __LINE__ << #expr; return false; } } while (false)
+#define CHECK(expr)                                                                                          \
+    do {                                                                                                     \
+        if (!(expr)) {                                                                                       \
+            qCritical() << __LINE__ << #expr;                                                                \
+            return false;                                                                                    \
+        }                                                                                                    \
+    } while (false)
 
 namespace {
-void u16(QByteArray &out, quint16 value) { out.append(char(value)); out.append(char(value >> 8)); }
-void u32(QByteArray &out, quint32 value) { u16(out, value); u16(out, value >> 16); }
+void u16(QByteArray &out, quint16 value)
+{
+    out.append(char(value));
+    out.append(char(value >> 8));
+}
+
+void u32(QByteArray &out, quint32 value)
+{
+    u16(out, value);
+    u16(out, value >> 16);
+}
+
 QByteArray node(int type, QByteArray data, const QByteArray &children = {})
 {
     data.prepend(char(type));
@@ -22,23 +38,40 @@ QByteArray node(int type, QByteArray data, const QByteArray &children = {})
     }
     return out + children + char(0xff);
 }
-QByteArray string16(const QByteArray &text) { QByteArray out; u16(out, text.size()); return out + text; }
+
+QByteArray string16(const QByteArray &text)
+{
+    QByteArray out;
+    u16(out, text.size());
+    return out + text;
+}
+
 bool put(const QString &path, const QByteArray &bytes)
 {
     QFile file(path);
     return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size();
 }
+
 QByteArray get(const QString &path)
 {
     QFile file(path);
     return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
 }
+
 QByteArray mapBytes(const QByteArray &attributes = {}, const QByteArray &items = {}, int version = 2)
 {
     QByteArray header, area, tile;
-    u32(header, version); u16(header, 512); u16(header, 512); u32(header, 1); u32(header, 3);
-    u16(area, 100); u16(area, 100); area.append(char(7));
-    tile.append(QByteArray(2, '\0')); tile.append(char(9)); u16(tile, 100);
+    u32(header, version);
+    u16(header, 512);
+    u16(header, 512);
+    u32(header, 1);
+    u32(header, 3);
+    u16(area, 100);
+    u16(area, 100);
+    area.append(char(7));
+    tile.append(QByteArray(2, '\0'));
+    tile.append(char(9));
+    u16(tile, 100);
     return QByteArray(4, '\0') + node(0, header, node(2, attributes, node(4, area, node(5, tile, items))));
 }
 
@@ -66,7 +99,8 @@ bool testSpawns(const QTemporaryDir &dir)
 {
     const QString path = dir.filePath("spawns.otbm"), xml = dir.filePath("spawns.xml");
     CHECK(put(path, mapBytes(QByteArray(1, char(11)) + string16("spawns.xml"))));
-    CHECK(put(xml, R"(<spawns><spawn centerx="100" centery="100" centerz="7" radius="1"><npc name="Guide" x="0" y="0" spawntime="0" direction="2"/><monster name="Dragon" x="5" y="0" spawntime="60"/></spawn></spawns>)"));
+    CHECK(put(xml,
+        R"(<spawns><spawn centerx="100" centery="100" centerz="7" radius="1"><npc name="Guide" x="0" y="0" spawntime="0" direction="2"/><monster name="Dragon" x="5" y="0" spawntime="60"/></spawn></spawns>)"));
     OtbmReader parsed;
     CHECK(parsed.loadFile(path) && parsed.errorString().isEmpty());
     CHECK(parsed.tileAt(100, 100, 7)->spawn_radius == 5);
@@ -117,12 +151,18 @@ bool testUnreadXml(const QTemporaryDir &dir)
 
 QByteArray itemNode(quint16 id, const QByteArray &attributes = {})
 {
-    QByteArray data; u16(data, id); return node(6, data + attributes);
+    QByteArray data;
+    u16(data, id);
+    return node(6, data + attributes);
 }
+
 bool testFluids(const QTemporaryDir &dir)
 {
     OtbmItemTypes types;
-    for (int id : {2006, 2016, 2148}) { types.known.set(id); types.subtype.set(id); }
+    for (int id : {2006, 2016, 2148}) {
+        types.known.set(id);
+        types.subtype.set(id);
+    }
     types.fluidContainers.set(2006);
     const QString path = dir.filePath("fluids.otbm");
     OtbmReader document;
@@ -151,12 +191,16 @@ QByteArray savedText(const QString &path)
     NodeFileReader file;
     if (!file.loadFile(path, {QByteArray(4, '\0')})) return {};
     auto item = file.rootNode().children()[0].children()[0].children()[0].children()[1];
-    uint8_t tag; uint16_t id;
-    QString text; QByteArray original;
+    uint8_t tag;
+    uint16_t id;
+    QString text;
+    QByteArray original;
     if (!item.getU8(tag) || !item.getU16(id) || !item.getU8(tag) || tag != 6
-        || !item.getString(text, &original)) return {};
+        || !item.getString(text, &original))
+        return {};
     return original;
 }
+
 bool testText(const QTemporaryDir &dir)
 {
     const QString path = dir.filePath("text.otbm");
@@ -181,12 +225,21 @@ QByteArray attributeEntry(const QByteArray &key, uint8_t type, const QByteArray 
 {
     return string16(key) + char(type) + raw;
 }
-QByteArray attributeString(const QByteArray &text) { QByteArray out; u32(out, text.size()); return out + text; }
+
+QByteArray attributeString(const QByteArray &text)
+{
+    QByteArray out;
+    u32(out, text.size());
+    return out + text;
+}
+
 bool testAttributeMap(const QTemporaryDir &dir)
 {
     const QString path = dir.filePath("attributes.otbm");
     QByteArray attributes(1, char(128)), aid, tier;
-    u16(attributes, 5); u32(aid, 70000); u32(tier, 300);
+    u16(attributes, 5);
+    u32(aid, 70000);
+    u32(tier, 300);
     attributes += attributeEntry(" reward ", 1, attributeString("one"));
     attributes += attributeEntry("reward", 1, attributeString("two"));
     attributes += attributeEntry(QString::fromUtf8("żółw").toUtf8(), 1, attributeString("caf\xe9"));
@@ -223,8 +276,9 @@ int main(int argc, char **argv)
 {
     QCoreApplication application(argc, argv);
     QTemporaryDir dir;
-    if (!dir.isValid() || !testImport(dir) || !testSpawns(dir) || !testUnreadXml(dir)
-        || !testFluids(dir) || !testText(dir) || !testAttributeMap(dir)) return 1;
+    if (!dir.isValid() || !testImport(dir) || !testSpawns(dir) || !testUnreadXml(dir) || !testFluids(dir)
+        || !testText(dir) || !testAttributeMap(dir))
+        return 1;
     qInfo() << "RME compatibility checks passed";
     return 0;
 }

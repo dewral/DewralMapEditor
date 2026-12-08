@@ -87,7 +87,11 @@ DmeDialog {
                     Text {
                         text: "TOWNS"
                         color: "#8B949E"
-                        font { pixelSize: 10; bold: true; letterSpacing: 0.8 }
+                        font {
+                            pixelSize: 10
+                            bold: true
+                            letterSpacing: 0.8
+                        }
                     }
 
                     ListView {
@@ -105,18 +109,24 @@ DmeDialog {
                             width: townsList.width - 8
                             height: 32
                             radius: 4
-                            color: townsList.currentIndex === index ? "#493A1D"
-                                  : townMouse.containsMouse ? "#252A31" : "transparent"
+                            color: townsList.currentIndex === index ? "#493A1D" : townMouse.containsMouse ? "#252A31" : "transparent"
                             border.width: townsList.currentIndex === index ? 1 : 0
                             border.color: "#C89B3C"
 
                             Text {
-                                anchors { left: parent.left; leftMargin: 10; verticalCenter: parent.verticalCenter }
+                                anchors {
+                                    left: parent.left
+                                    leftMargin: 10
+                                    verticalCenter: parent.verticalCenter
+                                }
                                 width: parent.width - 20
                                 text: (index + 1) + ".  " + modelData.name
                                 elide: Text.ElideRight
                                 color: townsList.currentIndex === index ? "#F0F3F6" : "#C9D1D9"
-                                font { pixelSize: 12; bold: townsList.currentIndex === index }
+                                font {
+                                    pixelSize: 12
+                                    bold: townsList.currentIndex === index
+                                }
                             }
                             MouseArea {
                                 id: townMouse
@@ -159,14 +169,21 @@ DmeDialog {
                     Text {
                         text: "MAP PREVIEW"
                         color: "#8B949E"
-                        font { pixelSize: 10; bold: true; letterSpacing: 0.8 }
+                        font {
+                            pixelSize: 10
+                            bold: true
+                            letterSpacing: 0.8
+                        }
                     }
 
                     Rectangle {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         color: "#0D1117"
-                        border { width: 1; color: "#30363D" }
+                        border {
+                            width: 1
+                            color: "#30363D"
+                        }
                         radius: 5
                         clip: true
 
@@ -179,9 +196,14 @@ DmeDialog {
 
                         Rectangle {
                             anchors.centerIn: parent
-                            width: 22; height: 22; radius: 11
+                            width: 22
+                            height: 22
+                            radius: 11
                             color: "#E3B341"
-                            border { width: 2; color: "#0D1117" }
+                            border {
+                                width: 2
+                                color: "#0D1117"
+                            }
                             Text {
                                 anchors.centerIn: parent
                                 text: "●"
@@ -207,9 +229,17 @@ DmeDialog {
                     Text {
                         text: "TOWN PROPERTIES"
                         color: "#8B949E"
-                        font { pixelSize: 10; bold: true; letterSpacing: 0.8 }
+                        font {
+                            pixelSize: 10
+                            bold: true
+                            letterSpacing: 0.8
+                        }
                     }
-                    Text { text: "Name"; color: "#C9D1D9"; font.pixelSize: 11 }
+                    Text {
+                        text: "Name"
+                        color: "#C9D1D9"
+                        font.pixelSize: 11
+                    }
                     DmeTextField {
                         id: nameField
                         Layout.fillWidth: true
@@ -218,18 +248,33 @@ DmeDialog {
                             dialog.refresh(dialog.selectedId);
                         }
                     }
-                    Text { text: "ID"; color: "#8B949E"; font.pixelSize: 11 }
+                    Text {
+                        text: "ID"
+                        color: "#8B949E"
+                        font.pixelSize: 11
+                    }
                     Text {
                         text: dialog.selectedTown ? dialog.selectedTown.id : "—"
                         color: "#F0F3F6"
-                        font { pixelSize: 13; bold: true }
+                        font {
+                            pixelSize: 13
+                            bold: true
+                        }
                     }
 
-                    Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: "#30363D" }
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 1
+                        color: "#30363D"
+                    }
                     Text {
                         text: "TEMPLE POSITION"
                         color: "#8B949E"
-                        font { pixelSize: 10; bold: true; letterSpacing: 0.8 }
+                        font {
+                            pixelSize: 10
+                            bold: true
+                            letterSpacing: 0.8
+                        }
                     }
 
                     GridLayout {
@@ -238,12 +283,36 @@ DmeDialog {
                         columnSpacing: 8
                         rowSpacing: 6
 
-                        Text { text: "X"; color: "#C9D1D9" }
-                        DmeSpinBox { id: xField; Layout.fillWidth: true; from: 0; to: 65535 }
-                        Text { text: "Y"; color: "#C9D1D9" }
-                        DmeSpinBox { id: yField; Layout.fillWidth: true; from: 0; to: 65535 }
-                        Text { text: "Z"; color: "#C9D1D9" }
-                        DmeSpinBox { id: zField; Layout.fillWidth: true; from: 0; to: 15 }
+                        Text {
+                            text: "X"
+                            color: "#C9D1D9"
+                        }
+                        DmeSpinBox {
+                            id: xField
+                            Layout.fillWidth: true
+                            from: 0
+                            to: 65535
+                        }
+                        Text {
+                            text: "Y"
+                            color: "#C9D1D9"
+                        }
+                        DmeSpinBox {
+                            id: yField
+                            Layout.fillWidth: true
+                            from: 0
+                            to: 65535
+                        }
+                        Text {
+                            text: "Z"
+                            color: "#C9D1D9"
+                        }
+                        DmeSpinBox {
+                            id: zField
+                            Layout.fillWidth: true
+                            from: 0
+                            to: 15
+                        }
                     }
 
                     DmeButton {
@@ -260,14 +329,18 @@ DmeDialog {
                             dialog.close();
                         }
                     }
-                    Item { Layout.fillHeight: true }
+                    Item {
+                        Layout.fillHeight: true
+                    }
                 }
             }
         }
 
         RowLayout {
             Layout.fillWidth: true
-            Item { Layout.fillWidth: true }
+            Item {
+                Layout.fillWidth: true
+            }
             DmeButton {
                 text: "Close"
                 Layout.preferredWidth: 110

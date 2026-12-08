@@ -81,7 +81,9 @@ DmeDialog {
             total += dItems.get(i).chance;
         return total;
     }
-    ListModel { id: dItems }
+    ListModel {
+        id: dItems
+    }
     property int doodadWidth: 2
     property int doodadHeight: 2
     property var doodadCellItems: [[], [], [], []]
@@ -98,9 +100,7 @@ DmeDialog {
     property int selectedBorderType: 1
 
     readonly property string borderSlotKey: borderAlign + "|" + borderTarget
-    readonly property var borderSlots: optionalBorderMode
-                                      ? optionalBorderIds
-                                      : (borderSets[borderSlotKey] || [[], [], [], [], [], [], [], [], [], [], [], [], []])
+    readonly property var borderSlots: optionalBorderMode ? optionalBorderIds : (borderSets[borderSlotKey] || [[], [], [], [], [], [], [], [], [], [], [], [], []])
     readonly property var borderVariants: borderSlots[selectedBorderType] || []
 
     function emptyBorderSlots() {
@@ -116,22 +116,15 @@ DmeDialog {
         if (items === undefined) {
             items = [];
             for (var i = 0; i < gItems.count; ++i)
-                items.push({id: gItems.get(i).sid});
+                items.push({
+                    id: gItems.get(i).sid
+                });
         }
         if (slots === undefined)
             slots = borderSlots;
         // 8x8 stepped outline: -1 is empty, 0 is ground, 1..12 are border slots.
         // Borders face inward; outer stair caps use C* and adjacent positions use D*.
-        var layout = [
-            [-1, -1,  8,  3,  3,  7, -1, -1],
-            [-1,  8, 11,  0,  0, 12,  7, -1],
-            [ 8, 11,  0,  0,  0,  0, 12,  7],
-            [ 2,  0,  0,  0,  0,  0,  0,  4],
-            [ 2,  0,  0,  0,  0,  0,  0,  4],
-            [ 6, 10,  0,  0,  0,  0,  9,  5],
-            [-1,  6, 10,  0,  0,  9,  5, -1],
-            [-1, -1,  6,  1,  1,  5, -1, -1]
-        ];
+        var layout = [[-1, -1, 8, 3, 3, 7, -1, -1], [-1, 8, 11, 0, 0, 12, 7, -1], [8, 11, 0, 0, 0, 0, 12, 7], [2, 0, 0, 0, 0, 0, 0, 4], [2, 0, 0, 0, 0, 0, 0, 4], [6, 10, 0, 0, 0, 0, 9, 5], [-1, 6, 10, 0, 0, 9, 5, -1], [-1, -1, 6, 1, 1, 5, -1, -1]];
         var used = {};
         var groundIndex = 0;
         var cells = [];
@@ -155,13 +148,15 @@ DmeDialog {
     }
 
     function groundExportBrushes() {
-        return Backend.brushStore.groundBrushNames().map(function(name) {
+        return Backend.brushStore.groundBrushNames().map(function (name) {
             var brush = Backend.brushStore.groundBrushEdit(name);
             // Match the default border set shown when loading this brush.
             var borders = brush.borders || [];
-            var border = borders.find(block => block.to === "" && block.align === "outer")
-                      || borders.find(block => block.to === "" && block.align === "inner");
-            return {name: name, cells: groundExportCells(brush.items || [], border ? border.tiles : [])};
+            var border = borders.find(block => block.to === "" && block.align === "outer") || borders.find(block => block.to === "" && block.align === "inner");
+            return {
+                name: name,
+                cells: groundExportCells(brush.items || [], border ? border.tiles : [])
+            };
         });
     }
 
@@ -218,7 +213,10 @@ DmeDialog {
                 return;
             }
         }
-        variants.push({ id: Number(sid), chance: 100 });
+        variants.push({
+            id: Number(sid),
+            chance: 100
+        });
         slots[bt] = variants;
         selectedBorderType = bt;
         setCurrentBorderSlots(slots);
@@ -316,8 +314,7 @@ DmeDialog {
     function loadTileset(name) {
         curTileset = name || "";
         tilesetNameField.text = curTileset;
-        tilesetItems = curTileset === "" ? []
-                                           : Backend.tilesetStore.itemsFor(tilesetCategory, curTileset);
+        tilesetItems = curTileset === "" ? [] : Backend.tilesetStore.itemsFor(tilesetCategory, curTileset);
         selectedTilesetItems = [];
         tilesetSelectionAnchor = -1;
     }
@@ -402,8 +399,7 @@ DmeDialog {
         }
 
         selectedServerIds = selection;
-        selectedServerId = selection.indexOf(serverId) >= 0
-                           ? serverId : (selection.length > 0 ? selection[selection.length - 1] : 0);
+        selectedServerId = selection.indexOf(serverId) >= 0 ? serverId : (selection.length > 0 ? selection[selection.length - 1] : 0);
     }
 
     function selectTilesetItem(index, modifiers) {
@@ -481,8 +477,7 @@ DmeDialog {
         for (var y = 0; y < height; ++y) {
             for (var x = 0; x < width; ++x) {
                 var oldIndex = y * oldWidth + x;
-                next.push(x < oldWidth && y < oldHeight && oldCells[oldIndex]
-                          ? oldCells[oldIndex].slice() : []);
+                next.push(x < oldWidth && y < oldHeight && oldCells[oldIndex] ? oldCells[oldIndex].slice() : []);
             }
         }
         doodadWidth = width;
@@ -515,7 +510,10 @@ DmeDialog {
         for (var i = 0; i < dItems.count; ++i)
             if (dItems.get(i).sid === Number(sid))
                 return;
-        dItems.append({sid: Number(sid), chance: 100});
+        dItems.append({
+            sid: Number(sid),
+            chance: 100
+        });
         doodadSaveError = "";
     }
 
@@ -546,7 +544,10 @@ DmeDialog {
         dItems.clear();
         var choices = data.items || [];
         for (var c = 0; c < choices.length; ++c)
-            dItems.append({sid: Number(choices[c].id), chance: Number(choices[c].chance)});
+            dItems.append({
+                sid: Number(choices[c].id),
+                chance: Number(choices[c].chance)
+            });
         var width = Math.max(1, Number(data.width || 1));
         var height = Math.max(1, Number(data.height || 1));
         doodadWidth = width;
@@ -576,7 +577,10 @@ DmeDialog {
         if (doodadRandomMode) {
             var choices = [];
             for (var c = 0; c < dItems.count; ++c)
-                choices.push({id: dItems.get(c).sid, chance: dItems.get(c).chance});
+                choices.push({
+                    id: dItems.get(c).sid,
+                    chance: dItems.get(c).chance
+                });
             var result = Backend.brushStore.saveRandomDoodad(name, palette, choices, curDoodad);
             if (!result.success) {
                 doodadSaveError = result.error || "Could not save the doodad. Your changes have been kept.";
@@ -592,8 +596,12 @@ DmeDialog {
             for (var x = 0; x < doodadWidth; ++x) {
                 var items = doodadCellItems[y * doodadWidth + x] || [];
                 if (items.length > 0)
-                    tiles.push({ dx: x - originX, dy: y - originY, dz: 0,
-                                 items: items.slice() });
+                    tiles.push({
+                        dx: x - originX,
+                        dy: y - originY,
+                        dz: 0,
+                        items: items.slice()
+                    });
             }
         }
         if (tiles.length === 0) {
@@ -685,8 +693,7 @@ DmeDialog {
                 tiles: borderSets[key]
             });
         }
-        if (Backend.brushStore.saveGroundBrush(name, zorderField.value, items, blocks,
-                                               optionalBorderIds, curGround)) {
+        if (Backend.brushStore.saveGroundBrush(name, zorderField.value, items, blocks, optionalBorderIds, curGround)) {
             loadGround(name);
             return true;
         }
@@ -695,7 +702,7 @@ DmeDialog {
     }
 
     function requestClose() {
-        inlineWallEditor.guarded(function() {
+        inlineWallEditor.guarded(function () {
             inlineWallEditor.reset();
             root.close();
         });
@@ -764,8 +771,7 @@ DmeDialog {
                         if (name === "")
                             return;
                         if (!Backend.tilesetStore.newTileset("doodad", name)) {
-                            newDoodadPaletteError.text = Backend.tilesetStore.errorString
-                                    || "Could not create this palette.";
+                            newDoodadPaletteError.text = Backend.tilesetStore.errorString || "Could not create this palette.";
                             return;
                         }
                         newDoodadPaletteError.text = "";
@@ -773,7 +779,11 @@ DmeDialog {
                         root.refreshDoodads(name, "");
                     }
                 }
-                DmeButton { text: "Cancel"; width: 90; onClicked: newDoodadPaletteDialog.close() }
+                DmeButton {
+                    text: "Cancel"
+                    width: 90
+                    onClicked: newDoodadPaletteDialog.close()
+                }
             }
         }
         onOpened: {
@@ -785,9 +795,7 @@ DmeDialog {
     DmeConfirmDialog {
         id: deleteTilesetDialog
         title: "Delete tileset"
-        message: root.pendingDeleteCategory === "doodad"
-                 ? "Delete '" + root.pendingDeleteTileset + "' and all custom doodads stored in this palette?"
-                 : "Delete tileset '" + root.pendingDeleteTileset + "'? The source items are not deleted."
+        message: root.pendingDeleteCategory === "doodad" ? "Delete '" + root.pendingDeleteTileset + "' and all custom doodads stored in this palette?" : "Delete tileset '" + root.pendingDeleteTileset + "'? The source items are not deleted."
         onAccepted: {
             var category = root.pendingDeleteCategory;
             var name = root.pendingDeleteTileset;
@@ -834,7 +842,10 @@ DmeDialog {
         implicitWidth: 1010
         implicitHeight: 650
         focus: true
-        Keys.onEscapePressed: event => { event.accepted = true; root.requestClose(); }
+        Keys.onEscapePressed: event => {
+            event.accepted = true;
+            root.requestClose();
+        }
 
         Column {
             id: pickerCol
@@ -895,10 +906,7 @@ DmeDialog {
             DmePanel {
                 id: pickerPanel
                 width: parent.width
-                height: Math.max(140, pickerCol.height - pickerSearch.height
-                                 - hideInvisibleCheckBox.height - pickerSizeRow.height
-                                 - pickerCol.spacing * 3
-                                 - (membershipLegend.visible ? membershipLegend.height + pickerCol.spacing : 0))
+                height: Math.max(140, pickerCol.height - pickerSearch.height - hideInvisibleCheckBox.height - pickerSizeRow.height - pickerCol.spacing * 3 - (membershipLegend.visible ? membershipLegend.height + pickerCol.spacing : 0))
 
                 GridView {
                     id: pickerGrid
@@ -1002,8 +1010,7 @@ DmeDialog {
                             onClicked: mouse => {
                                 if (root.tab === "wall" && !(mouse.modifiers & (Qt.ControlModifier | Qt.ShiftModifier)))
                                     inlineWallEditor.addPickerIds([parent.sid]);
-                                else if (root.tab === "doodad" && root.doodadRandomMode
-                                         && !(mouse.modifiers & (Qt.ControlModifier | Qt.ShiftModifier)))
+                                else if (root.tab === "doodad" && root.doodadRandomMode && !(mouse.modifiers & (Qt.ControlModifier | Qt.ShiftModifier)))
                                     root.addDoodadItem(parent.sid);
                             }
                             onDoubleClicked: {
@@ -1066,8 +1073,7 @@ DmeDialog {
                         }
                     }
                     handle: Rectangle {
-                        x: pickerScaleSlider.leftPadding + pickerScaleSlider.visualPosition
-                           * (pickerScaleSlider.availableWidth - width)
+                        x: pickerScaleSlider.leftPadding + pickerScaleSlider.visualPosition * (pickerScaleSlider.availableWidth - width)
                         y: pickerScaleSlider.topPadding + pickerScaleSlider.availableHeight / 2 - height / 2
                         width: 14
                         height: 14
@@ -1076,12 +1082,13 @@ DmeDialog {
                         border.width: 2
                         border.color: root.accentColor
                     }
-                    TibiaSkin.TibiaSliderSkin { control: pickerScaleSlider }
+                    TibiaSkin.TibiaSliderSkin {
+                        control: pickerScaleSlider
+                    }
                 }
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
-                    text: root.selectedServerIds.length > 1
-                          ? root.selectedServerIds.length + " selected" : root.pickerCellSize + " px"
+                    text: root.selectedServerIds.length > 1 ? root.selectedServerIds.length + " selected" : root.pickerCellSize + " px"
                     color: root.selectedServerIds.length > 1 ? root.accentColor : root.mutedColor
                     font.pixelSize: 10
                 }
@@ -1143,7 +1150,9 @@ DmeDialog {
                 }
             }
 
-            DmeSeparator { width: parent.width }
+            DmeSeparator {
+                width: parent.width
+            }
 
             Text {
                 text: "Double-click a preview sprite to find it in the picker on the left."
@@ -1159,7 +1168,10 @@ DmeDialog {
                 Text {
                     text: "Tileset Manager"
                     color: root.textColor
-                    font { pixelSize: 17; bold: true }
+                    font {
+                        pixelSize: 17
+                        bold: true
+                    }
                 }
                 Text {
                     width: parent.width
@@ -1171,7 +1183,11 @@ DmeDialog {
 
                 Row {
                     spacing: 8
-                    Text { text: "Palette"; color: root.mutedColor; anchors.verticalCenter: parent.verticalCenter }
+                    Text {
+                        text: "Palette"
+                        color: root.mutedColor
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
                     DmeComboBox {
                         id: tilesetCategoryCombo
                         objectName: "brushManagerTilesetCategoryCombo"
@@ -1184,7 +1200,11 @@ DmeDialog {
                             root.refreshTilesets("");
                         }
                     }
-                    Text { text: "Tileset"; color: root.mutedColor; anchors.verticalCenter: parent.verticalCenter }
+                    Text {
+                        text: "Tileset"
+                        color: root.mutedColor
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
                     DmeComboBox {
                         id: tilesetCombo
                         objectName: "brushManagerTilesetCombo"
@@ -1207,7 +1227,11 @@ DmeDialog {
 
                 Row {
                     spacing: 8
-                    Text { text: root.curTileset === "" ? "New name" : "Name"; color: root.mutedColor; anchors.verticalCenter: parent.verticalCenter }
+                    Text {
+                        text: root.curTileset === "" ? "New name" : "Name"
+                        color: root.mutedColor
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
                     DmeTextField {
                         id: tilesetNameField
                         objectName: "brushManagerTilesetName"
@@ -1248,8 +1272,7 @@ DmeDialog {
                             id: emptyTilesetText
                             anchors.centerIn: parent
                             visible: root.curTileset === "" || root.tilesetItems.length === 0
-                            text: root.curTileset === "" ? "Create or select a tileset"
-                                                         : "This tileset is empty\nDrop or add items from the picker"
+                            text: root.curTileset === "" ? "Create or select a tileset" : "This tileset is empty\nDrop or add items from the picker"
                             color: root.mutedColor
                             horizontalAlignment: Text.AlignHCenter
                         }
@@ -1276,11 +1299,9 @@ DmeDialog {
                                 width: 70
                                 height: 76
                                 radius: 5
-                                color: selected
-                                       ? ("#163B2C") : root.cellColor
+                                color: selected ? ("#163B2C") : root.cellColor
                                 border.width: selected ? 2 : 1
-                                border.color: selected
-                                              ? root.accentColor : root.borderColor
+                                border.color: selected ? root.accentColor : root.borderColor
                                 Image {
                                     anchors.horizontalCenter: parent.horizontalCenter
                                     anchors.top: parent.top
@@ -1318,8 +1339,7 @@ DmeDialog {
                         DropArea {
                             anchors.fill: tilesetGrid
                             onDropped: drop => {
-                                if (root.curTileset !== "" && drop.source.sid > 0
-                                        && Backend.tilesetStore.addItem(root.tilesetCategory, root.curTileset, drop.source.sid))
+                                if (root.curTileset !== "" && drop.source.sid > 0 && Backend.tilesetStore.addItem(root.tilesetCategory, root.curTileset, drop.source.sid))
                                     root.loadTileset(root.curTileset);
                             }
                         }
@@ -1329,18 +1349,14 @@ DmeDialog {
                             anchors.bottom: parent.bottom
                             spacing: 8
                             DmeButton {
-                                text: root.selectedServerIds.length > 1
-                                      ? "Add selected (" + root.selectedServerIds.length + ")"
-                                      : "Add selected"
+                                text: root.selectedServerIds.length > 1 ? "Add selected (" + root.selectedServerIds.length + ")" : "Add selected"
                                 width: root.selectedServerIds.length > 1 ? 135 : 110
                                 enabled: root.curTileset !== "" && root.selectedServerIds.length > 0
                                 onClicked: root.addSelectedToTileset()
                             }
                             DmeButton {
                                 objectName: "brushManagerRemoveSelected"
-                                text: root.selectedTilesetItems.length > 1
-                                      ? "Remove selected (" + root.selectedTilesetItems.length + ")"
-                                      : "Remove selected"
+                                text: root.selectedTilesetItems.length > 1 ? "Remove selected (" + root.selectedTilesetItems.length + ")" : "Remove selected"
                                 width: root.selectedTilesetItems.length > 1 ? 155 : 130
                                 enabled: root.curTileset !== "" && root.selectedTilesetItems.length > 0
                                 onClicked: root.removeSelectedFromTileset()
@@ -1363,13 +1379,14 @@ DmeDialog {
                 Text {
                     text: "Doodad Composer"
                     color: root.textColor
-                    font { pixelSize: 17; bold: true }
+                    font {
+                        pixelSize: 17
+                        bold: true
+                    }
                 }
                 Text {
                     width: parent.width
-                    text: root.doodadRandomMode
-                          ? "Click items in the picker on the left to add choices. Each map placement picks one item using its weight. Equal weights give equal chances; weight 0 disables an item."
-                          : "Build a fixed multi-tile doodad. Set the footprint, then drop item pieces into the grid. Dropping several items on one cell creates a stack."
+                    text: root.doodadRandomMode ? "Click items in the picker on the left to add choices. Each map placement picks one item using its weight. Equal weights give equal chances; weight 0 disables an item." : "Build a fixed multi-tile doodad. Set the footprint, then drop item pieces into the grid. Dropping several items on one cell creates a stack."
                     color: root.mutedColor
                     font.pixelSize: 11
                     wrapMode: Text.WordWrap
@@ -1377,7 +1394,11 @@ DmeDialog {
 
                 Row {
                     spacing: 8
-                    Text { text: "Doodad palette"; color: root.mutedColor; anchors.verticalCenter: parent.verticalCenter }
+                    Text {
+                        text: "Doodad palette"
+                        color: root.mutedColor
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
                     DmeComboBox {
                         id: doodadPaletteCombo
                         width: 210
@@ -1389,7 +1410,11 @@ DmeDialog {
                         width: 100
                         onClicked: newDoodadPaletteDialog.open()
                     }
-                    Text { text: "Doodad"; color: root.mutedColor; anchors.verticalCenter: parent.verticalCenter }
+                    Text {
+                        text: "Doodad"
+                        color: root.mutedColor
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
                     DmeComboBox {
                         id: doodadCombo
                         width: 190
@@ -1399,12 +1424,20 @@ DmeDialog {
                                 root.loadDoodad(root.doodadNames[index]);
                         }
                     }
-                    DmeButton { text: "New"; width: 64; onClicked: root.newDoodad() }
+                    DmeButton {
+                        text: "New"
+                        width: 64
+                        onClicked: root.newDoodad()
+                    }
                 }
 
                 Row {
                     spacing: 8
-                    Text { text: "Placement"; color: root.mutedColor; anchors.verticalCenter: parent.verticalCenter }
+                    Text {
+                        text: "Placement"
+                        color: root.mutedColor
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
                     DmeComboBox {
                         objectName: "brushManagerDoodadMode"
                         width: 210
@@ -1431,14 +1464,23 @@ DmeDialog {
 
                 Row {
                     spacing: 8
-                    Text { text: "Name"; color: root.mutedColor; anchors.verticalCenter: parent.verticalCenter }
+                    Text {
+                        text: "Name"
+                        color: root.mutedColor
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
                     DmeTextField {
                         id: doodadNameField
                         objectName: "brushManagerDoodadName"
                         width: 220
                         placeholderText: "Custom doodad name"
                     }
-                    Text { visible: !root.doodadRandomMode; text: "Width"; color: root.mutedColor; anchors.verticalCenter: parent.verticalCenter }
+                    Text {
+                        visible: !root.doodadRandomMode
+                        text: "Width"
+                        color: root.mutedColor
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
                     DmeSpinBox {
                         id: doodadWidthField
                         objectName: "brushManagerDoodadWidth"
@@ -1449,7 +1491,12 @@ DmeDialog {
                         value: 2
                         onValueModified: root.resizeDoodadGrid(value, root.doodadHeight)
                     }
-                    Text { visible: !root.doodadRandomMode; text: "Height"; color: root.mutedColor; anchors.verticalCenter: parent.verticalCenter }
+                    Text {
+                        visible: !root.doodadRandomMode
+                        text: "Height"
+                        color: root.mutedColor
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
                     DmeSpinBox {
                         id: doodadHeightField
                         objectName: "brushManagerDoodadHeight"
@@ -1486,14 +1533,32 @@ DmeDialog {
                         x: 12
                         y: 8
                         spacing: 8
-                        Text { width: parent.parent.width - 324; text: "Item"; color: root.mutedColor }
-                        Text { width: 100; text: "Weight"; color: root.mutedColor }
-                        Text { width: 70; text: "Chance"; color: root.mutedColor }
+                        Text {
+                            width: parent.parent.width - 324
+                            text: "Item"
+                            color: root.mutedColor
+                        }
+                        Text {
+                            width: 100
+                            text: "Weight"
+                            color: root.mutedColor
+                        }
+                        Text {
+                            width: 70
+                            text: "Chance"
+                            color: root.mutedColor
+                        }
                     }
                     ListView {
                         id: doodadItemsList
                         objectName: "brushManagerDoodadItemsList"
-                        anchors { left: parent.left; right: parent.right; top: doodadItemsHeader.bottom; bottom: parent.bottom; margins: 8 }
+                        anchors {
+                            left: parent.left
+                            right: parent.right
+                            top: doodadItemsHeader.bottom
+                            bottom: parent.bottom
+                            margins: 8
+                        }
                         clip: true
                         spacing: 4
                         model: dItems
@@ -1510,7 +1575,10 @@ DmeDialog {
                             color: root.cellColor
                             border.color: root.borderColor
                             Row {
-                                anchors { fill: parent; margins: 6 }
+                                anchors {
+                                    fill: parent
+                                    margins: 6
+                                }
                                 spacing: 8
                                 Item {
                                     width: 52
@@ -1576,7 +1644,10 @@ DmeDialog {
                     }
                     DropArea {
                         anchors.fill: parent
-                        onDropped: drop => { if (drop.source) root.addDoodadItem(drop.source.sid); }
+                        onDropped: drop => {
+                            if (drop.source)
+                                root.addDoodadItem(drop.source.sid);
+                        }
                     }
                 }
 
@@ -1612,8 +1683,7 @@ DmeDialog {
                                     height: 70
                                     radius: 5
                                     clip: true
-                                    color: doodadDrop.containsDrag ? ("#163B2C")
-                                                                      : root.cellColor
+                                    color: doodadDrop.containsDrag ? ("#163B2C") : root.cellColor
                                     border.width: doodadDrop.containsDrag ? 2 : 1
                                     border.color: doodadDrop.containsDrag ? root.accentColor : root.borderColor
 
@@ -1624,8 +1694,7 @@ DmeDialog {
                                         fillMode: Image.PreserveAspectFit
                                         smooth: false
                                         cache: true
-                                        source: parent.ids.length > 0
-                                                ? root.iconSrc(parent.ids[parent.ids.length - 1]) : ""
+                                        source: parent.ids.length > 0 ? root.iconSrc(parent.ids[parent.ids.length - 1]) : ""
                                     }
                                     Text {
                                         anchors.centerIn: parent
@@ -1647,7 +1716,10 @@ DmeDialog {
                                             anchors.centerIn: parent
                                             text: parent.parent.ids.length
                                             color: "white"
-                                            font { pixelSize: 10; bold: true }
+                                            font {
+                                                pixelSize: 10
+                                                bold: true
+                                            }
                                         }
                                     }
                                     DropArea {
@@ -1669,7 +1741,7 @@ DmeDialog {
                                         }
                                         ToolTip.visible: containsMouse && parent.ids.length > 0
                                         ToolTip.delay: 500
-                                        ToolTip.text: parent.ids.map(function(id) {
+                                        ToolTip.text: parent.ids.map(function (id) {
                                             return root.itemName(id) + " (" + id + ")";
                                         }).join("\n") + "\nRight-click to clear"
                                     }
@@ -1683,18 +1755,18 @@ DmeDialog {
                     spacing: 8
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
-                        text: root.doodadRandomMode ? dItems.count + " item choices"
-                              : root.doodadWidth + " x " + root.doodadHeight + " tiles ("
-                                + (root.doodadWidth * 32) + " x " + (root.doodadHeight * 32) + " px)"
+                        text: root.doodadRandomMode ? dItems.count + " item choices" : root.doodadWidth + " x " + root.doodadHeight + " tiles (" + (root.doodadWidth * 32) + " x " + (root.doodadHeight * 32) + " px)"
                         color: root.mutedColor
                     }
-                    Item { width: 12; height: 1 }
+                    Item {
+                        width: 12
+                        height: 1
+                    }
                     DmeButton {
                         objectName: "brushManagerDoodadSave"
                         text: root.curDoodad === "" ? "Create doodad" : "Save doodad"
                         width: 120
-                        enabled: doodadNameField.text.trim() !== "" && doodadPaletteCombo.currentIndex >= 0
-                                 && (!root.doodadRandomMode || root.doodadTotalWeight > 0)
+                        enabled: doodadNameField.text.trim() !== "" && doodadPaletteCombo.currentIndex >= 0 && (!root.doodadRandomMode || root.doodadTotalWeight > 0)
                         onClicked: root.saveDoodad()
                     }
                     DmeButton {
@@ -1871,8 +1943,7 @@ DmeDialog {
                         height: 23
                         model: ["Outside ground", "Inside ground", "Optional border"]
                         function syncFromApp() {
-                            currentIndex = root.optionalBorderMode ? 2
-                                                                  : (root.borderAlign === "outer" ? 0 : 1);
+                            currentIndex = root.optionalBorderMode ? 2 : (root.borderAlign === "outer" ? 0 : 1);
                         }
                         onActivated: {
                             root.optionalBorderMode = currentIndex === 2;
@@ -1914,136 +1985,18 @@ DmeDialog {
                     height: 5 * 50 - 6
 
                     Item {
-                    width: 5 * 50 - 6
-                    height: 5 * 50 - 6
+                        width: 5 * 50 - 6
+                        height: 5 * 50 - 6
 
-                    Rectangle {
-                        objectName: "brushManagerGroundPreview"
-                        x: 2 * 50
-                        y: 2 * 50
-                        width: 44
-                        height: 44
-                        color: root.panelColor
-                        border.color: root.borderColor
-                        border.width: 1
-                        Image {
-                            anchors.centerIn: parent
-                            width: 32
-                            height: 32
-                            smooth: false
-                            cache: false
-                            fillMode: Image.PreserveAspectFit
-                            source: gItems.count > 0 ? root.iconSrc(gItems.get(0).sid) : ""
-                        }
-                        Text {
-                            anchors.centerIn: parent
-                            visible: gItems.count === 0
-                            text: "Ground"
-                            color: root.mutedColor
-                            font.pixelSize: 9
-                        }
-                        MouseArea {
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            ToolTip.visible: containsMouse && gItems.count > 0
-                            ToolTip.delay: 450
-                            ToolTip.text: gItems.count > 0 ? "Server ID: " + gItems.get(0).sid : ""
-                            onDoubleClicked: {
-                                if (gItems.count > 0)
-                                    root.revealPickerItem(gItems.get(0).sid);
-                            }
-                        }
-                    }
-
-                    Repeater {
-                        // Labels describe preview positions; stored types point toward neighbouring ground.
-                        // Keep the stored types and sprite mappings unchanged.
-                        model: [
-                            {
-                                bt: 9,
-                                lab: "DSE",
-                                cx: 4,
-                                cy: 4
-                            },
-                            {
-                                bt: 1,
-                                lab: "S",
-                                cx: 2,
-                                cy: 4
-                            },
-                            {
-                                bt: 10,
-                                lab: "DSW",
-                                cx: 0,
-                                cy: 4
-                            },
-                            {
-                                bt: 5,
-                                lab: "CSE",
-                                cx: 3,
-                                cy: 3
-                            },
-                            {
-                                bt: 6,
-                                lab: "CSW",
-                                cx: 1,
-                                cy: 3
-                            },
-                            {
-                                bt: 4,
-                                lab: "E",
-                                cx: 4,
-                                cy: 2
-                            },
-                            {
-                                bt: 2,
-                                lab: "W",
-                                cx: 0,
-                                cy: 2
-                            },
-                            {
-                                bt: 7,
-                                lab: "CNE",
-                                cx: 3,
-                                cy: 1
-                            },
-                            {
-                                bt: 8,
-                                lab: "CNW",
-                                cx: 1,
-                                cy: 1
-                            },
-                            {
-                                bt: 12,
-                                lab: "DNE",
-                                cx: 4,
-                                cy: 0
-                            },
-                            {
-                                bt: 3,
-                                lab: "N",
-                                cx: 2,
-                                cy: 0
-                            },
-                            {
-                                bt: 11,
-                                lab: "DNW",
-                                cx: 0,
-                                cy: 0
-                            }
-                        ]
-                        delegate: Rectangle {
-                            required property var modelData
-                            objectName: "brushManagerBorderSlot" + modelData.bt
-                            x: modelData.cx * 50
-                            y: modelData.cy * 50
+                        Rectangle {
+                            objectName: "brushManagerGroundPreview"
+                            x: 2 * 50
+                            y: 2 * 50
                             width: 44
                             height: 44
-                            color: slotDrop.containsDrag ? Qt.darker(root.accentColor, 2.3) : root.cellColor
-                            border.color: slotDrop.containsDrag || root.selectedBorderType === modelData.bt
-                                          ? root.accentColor : root.borderColor
-                            border.width: root.selectedBorderType === modelData.bt ? 2 : 1
-
+                            color: root.panelColor
+                            border.color: root.borderColor
+                            border.width: 1
                             Image {
                                 anchors.centerIn: parent
                                 width: 32
@@ -2051,57 +2004,178 @@ DmeDialog {
                                 smooth: false
                                 cache: false
                                 fillMode: Image.PreserveAspectFit
-                                source: root.iconSrc(root.borderPrimaryId(modelData.bt))
+                                source: gItems.count > 0 ? root.iconSrc(gItems.get(0).sid) : ""
                             }
                             Text {
-                                anchors {
-                                    left: parent.left
-                                    top: parent.top
-                                    margins: 1
-                                }
-                                text: modelData.lab
+                                anchors.centerIn: parent
+                                visible: gItems.count === 0
+                                text: "Ground"
                                 color: root.mutedColor
-                                font.pixelSize: 8
-                            }
-                            Rectangle {
-                                anchors { right: parent.right; top: parent.top; margins: 2 }
-                                visible: (root.borderSlots[modelData.bt] || []).length > 1
-                                width: 16
-                                height: 14
-                                radius: 7
-                                color: root.accentColor
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: (root.borderSlots[modelData.bt] || []).length
-                                    color: "white"
-                                    font.pixelSize: 8
-                                    font.bold: true
-                                }
-                            }
-                            DropArea {
-                                id: slotDrop
-                                anchors.fill: parent
-                                onDropped: drop => root.addBorderVariant(modelData.bt, drop.source.sid)
+                                font.pixelSize: 9
                             }
                             MouseArea {
                                 anchors.fill: parent
                                 hoverEnabled: true
-                                acceptedButtons: Qt.LeftButton | Qt.RightButton
-                                ToolTip.visible: containsMouse && root.borderPrimaryId(modelData.bt) > 0
+                                ToolTip.visible: containsMouse && gItems.count > 0
                                 ToolTip.delay: 450
-                                ToolTip.text: "Server ID: " + root.borderPrimaryId(modelData.bt)
-                                onClicked: mouse => {
-                                    root.selectedBorderType = modelData.bt;
-                                    if (mouse.button === Qt.RightButton)
-                                        root.clearBorderSlot(modelData.bt);
-                                }
-                                onDoubleClicked: mouse => {
-                                    if (mouse.button === Qt.LeftButton)
-                                        root.revealPickerItem(root.borderPrimaryId(modelData.bt));
+                                ToolTip.text: gItems.count > 0 ? "Server ID: " + gItems.get(0).sid : ""
+                                onDoubleClicked: {
+                                    if (gItems.count > 0)
+                                        root.revealPickerItem(gItems.get(0).sid);
                                 }
                             }
                         }
-                    }
+
+                        Repeater {
+                            // Labels describe preview positions; stored types point toward neighbouring ground.
+                            // Keep the stored types and sprite mappings unchanged.
+                            model: [
+                                {
+                                    bt: 9,
+                                    lab: "DSE",
+                                    cx: 4,
+                                    cy: 4
+                                },
+                                {
+                                    bt: 1,
+                                    lab: "S",
+                                    cx: 2,
+                                    cy: 4
+                                },
+                                {
+                                    bt: 10,
+                                    lab: "DSW",
+                                    cx: 0,
+                                    cy: 4
+                                },
+                                {
+                                    bt: 5,
+                                    lab: "CSE",
+                                    cx: 3,
+                                    cy: 3
+                                },
+                                {
+                                    bt: 6,
+                                    lab: "CSW",
+                                    cx: 1,
+                                    cy: 3
+                                },
+                                {
+                                    bt: 4,
+                                    lab: "E",
+                                    cx: 4,
+                                    cy: 2
+                                },
+                                {
+                                    bt: 2,
+                                    lab: "W",
+                                    cx: 0,
+                                    cy: 2
+                                },
+                                {
+                                    bt: 7,
+                                    lab: "CNE",
+                                    cx: 3,
+                                    cy: 1
+                                },
+                                {
+                                    bt: 8,
+                                    lab: "CNW",
+                                    cx: 1,
+                                    cy: 1
+                                },
+                                {
+                                    bt: 12,
+                                    lab: "DNE",
+                                    cx: 4,
+                                    cy: 0
+                                },
+                                {
+                                    bt: 3,
+                                    lab: "N",
+                                    cx: 2,
+                                    cy: 0
+                                },
+                                {
+                                    bt: 11,
+                                    lab: "DNW",
+                                    cx: 0,
+                                    cy: 0
+                                }
+                            ]
+                            delegate: Rectangle {
+                                required property var modelData
+                                objectName: "brushManagerBorderSlot" + modelData.bt
+                                x: modelData.cx * 50
+                                y: modelData.cy * 50
+                                width: 44
+                                height: 44
+                                color: slotDrop.containsDrag ? Qt.darker(root.accentColor, 2.3) : root.cellColor
+                                border.color: slotDrop.containsDrag || root.selectedBorderType === modelData.bt ? root.accentColor : root.borderColor
+                                border.width: root.selectedBorderType === modelData.bt ? 2 : 1
+
+                                Image {
+                                    anchors.centerIn: parent
+                                    width: 32
+                                    height: 32
+                                    smooth: false
+                                    cache: false
+                                    fillMode: Image.PreserveAspectFit
+                                    source: root.iconSrc(root.borderPrimaryId(modelData.bt))
+                                }
+                                Text {
+                                    anchors {
+                                        left: parent.left
+                                        top: parent.top
+                                        margins: 1
+                                    }
+                                    text: modelData.lab
+                                    color: root.mutedColor
+                                    font.pixelSize: 8
+                                }
+                                Rectangle {
+                                    anchors {
+                                        right: parent.right
+                                        top: parent.top
+                                        margins: 2
+                                    }
+                                    visible: (root.borderSlots[modelData.bt] || []).length > 1
+                                    width: 16
+                                    height: 14
+                                    radius: 7
+                                    color: root.accentColor
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: (root.borderSlots[modelData.bt] || []).length
+                                        color: "white"
+                                        font.pixelSize: 8
+                                        font.bold: true
+                                    }
+                                }
+                                DropArea {
+                                    id: slotDrop
+                                    anchors.fill: parent
+                                    onDropped: drop => root.addBorderVariant(modelData.bt, drop.source.sid)
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                    ToolTip.visible: containsMouse && root.borderPrimaryId(modelData.bt) > 0
+                                    ToolTip.delay: 450
+                                    ToolTip.text: "Server ID: " + root.borderPrimaryId(modelData.bt)
+                                    onClicked: mouse => {
+                                        root.selectedBorderType = modelData.bt;
+                                        if (mouse.button === Qt.RightButton)
+                                            root.clearBorderSlot(modelData.bt);
+                                    }
+                                    onDoubleClicked: mouse => {
+                                        if (mouse.button === Qt.LeftButton)
+                                            root.revealPickerItem(root.borderPrimaryId(modelData.bt));
+                                    }
+                                }
+                            }
+                        }
                     }
 
                     Column {
@@ -2184,8 +2258,7 @@ DmeDialog {
                                         from: 1
                                         to: 10000
                                         value: Number(modelData.chance || 100)
-                                        onValueModified: root.setBorderVariantChance(
-                                                             root.selectedBorderType, index, value)
+                                        onValueModified: root.setBorderVariantChance(root.selectedBorderType, index, value)
                                     }
                                     DmeButton {
                                         width: 26
@@ -2193,8 +2266,7 @@ DmeDialog {
                                         anchors.verticalCenter: parent.verticalCenter
                                         text: "×"
                                         variant: "danger"
-                                        onClicked: root.removeBorderVariant(
-                                                       root.selectedBorderType, index)
+                                        onClicked: root.removeBorderVariant(root.selectedBorderType, index)
                                     }
                                 }
                             }
@@ -2203,17 +2275,14 @@ DmeDialog {
                             spacing: 6
                             DmeButton {
                                 objectName: "addSelectedBorderItems"
-                                text: root.selectedServerIds.length > 1
-                                      ? "Add selected (" + root.selectedServerIds.length + ")"
-                                      : "Add selected item"
+                                text: root.selectedServerIds.length > 1 ? "Add selected (" + root.selectedServerIds.length + ")" : "Add selected item"
                                 width: 148
                                 enabled: root.selectedServerIds.length > 0
                                 onClicked: {
                                     var bt = root.selectedBorderType;
                                     var previousCount = root.borderVariants.length;
                                     for (var i = 0; i < root.selectedServerIds.length; ++i)
-                                        root.addBorderVariant(bt,
-                                                              root.selectedServerIds[i]);
+                                        root.addBorderVariant(bt, root.selectedServerIds[i]);
                                     if ((root.borderSlots[bt] || []).length > previousCount)
                                         root.selectNextEmptyBorderSlot(bt);
                                 }
@@ -2255,7 +2324,9 @@ DmeDialog {
                         text: "Export all PNGs (ZIP)…"
                         width: 165
                         enabled: groundCombo.model.length > 0
-                        HoverHandler { id: groundArchiveHover }
+                        HoverHandler {
+                            id: groundArchiveHover
+                        }
                         ToolTip.visible: groundArchiveHover.hovered
                         ToolTip.text: "Download one PNG per saved ground brush in a ZIP archive."
                         onClicked: {

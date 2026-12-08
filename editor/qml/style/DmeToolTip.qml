@@ -3,9 +3,8 @@ import QtQuick.Window
 import Tibia 1.0
 import "../themes/fluent/Colors.js" as FluentColors
 
-// Lightweight tooltip. It is an Item instead of a Controls
-// Popup so it also works in the editor's frameless Window (which is not an
-// ApplicationWindow and therefore has no guaranteed Controls overlay).
+// An Item rather than a Controls Popup: the editor's frameless Window is not an
+// ApplicationWindow, so a Controls overlay is not guaranteed there.
 Item {
     id: root
 

@@ -28,8 +28,8 @@ bool pointOnSegment(double px, double py, const QPoint &a, const QPoint &b)
     const double by = b.y() + 0.5;
     const double cross = (px - ax) * (by - ay) - (py - ay) * (bx - ax);
     if (std::abs(cross) > 1e-7) return false;
-    return px >= std::min(ax, bx) - 1e-7 && px <= std::max(ax, bx) + 1e-7
-        && py >= std::min(ay, by) - 1e-7 && py <= std::max(ay, by) + 1e-7;
+    return px >= std::min(ax, bx) - 1e-7 && px <= std::max(ax, bx) + 1e-7 && py >= std::min(ay, by) - 1e-7
+        && py <= std::max(ay, by) + 1e-7;
 }
 
 bool pointInPolygon(double px, double py, const QVector<QPoint> &polygon)
@@ -43,9 +43,7 @@ bool pointInPolygon(double px, double py, const QVector<QPoint> &polygon)
         const double by = b.y() + 0.5;
         const double ax = a.x() + 0.5;
         const double bx = b.x() + 0.5;
-        if ((ay > py) != (by > py)
-            && px < (bx - ax) * (py - ay) / (by - ay) + ax)
-            inside = !inside;
+        if ((ay > py) != (by > py) && px < (bx - ax) * (py - ay) / (by - ay) + ax) inside = !inside;
     }
     return inside;
 }
@@ -64,8 +62,14 @@ QVector<QPoint> rasterLine(const QPoint &from, const QPoint &to)
         points.push_back(QPoint(x, y));
         if (x == to.x() && y == to.y()) break;
         const int twice = error * 2;
-        if (twice >= dy) { error += dy; x += sx; }
-        if (twice <= dx) { error += dx; y += sy; }
+        if (twice >= dy) {
+            error += dy;
+            x += sx;
+        }
+        if (twice <= dx) {
+            error += dx;
+            y += sy;
+        }
     }
     return points;
 }
@@ -79,8 +83,8 @@ MapView::SelectionHit MapView::pickSelection(const QPointF &position) const
     std::lock_guard<std::recursive_mutex> lock(m_dataMutex);
     if (!pixelPerfectSelection() || m_atlasService.image().isNull()) {
         const auto *tile = currentFloorTileAt(clicked.x(), clicked.y());
-        return {clicked, -1, tile && (!tile->items.empty()
-            || !tile->creature_name.isEmpty() || tile->spawn_radius > 0)};
+        return {clicked, -1,
+            tile && (!tile->items.empty() || !tile->creature_name.isEmpty() || tile->spawn_radius > 0)};
     }
     const double scale = double(kSprite) / std::max(1, m_navigationController.tileSize());
     const int px = int(std::floor(m_navigationController.originX() * kSprite + position.x() * scale));
@@ -103,8 +107,7 @@ MapView::SelectionHit MapView::pickSelection(const QPointF &position) const
                 if (qAlpha(image.pixel(slot.x() + lx, slot.y() + ly)) != 0)
                     return {QPoint(x, y), q->itemIndex, true};
             }
-            if (QPoint(x, y) == clicked && m_showSpawns && tile->spawn_radius > 0)
-                return {clicked, -3, true};
+            if (QPoint(x, y) == clicked && m_showSpawns && tile->spawn_radius > 0) return {clicked, -3, true};
         }
     }
     return {clicked};
@@ -114,26 +117,22 @@ QPoint MapView::tileAtScreen(const QPointF &p) const
 {
     const qreal ts = std::max(1, m_navigationController.tileSize());
     return QPoint(static_cast<int>(std::floor(m_navigationController.originX() + p.x() / ts)),
-                  static_cast<int>(std::floor(m_navigationController.originY() + p.y() / ts)));
+        static_cast<int>(std::floor(m_navigationController.originY() + p.y() / ts)));
 }
 
 double MapView::renderPointerVisualOffsetX() const
 {
-    if (m_navigationController.heldArrows().isEmpty() || m_hoverX < 0)
-        return 0.0;
+    if (m_navigationController.heldArrows().isEmpty() || m_hoverX < 0) return 0.0;
     const qreal tileSize = std::max(1, m_navigationController.tileSize());
-    const qreal exactX = m_navigationController.originX()
-                       + m_navigationController.lastMouse().x() / tileSize;
+    const qreal exactX = m_navigationController.originX() + m_navigationController.lastMouse().x() / tileSize;
     return (exactX - (static_cast<qreal>(m_hoverX) + 0.5)) * kSprite;
 }
 
 double MapView::renderPointerVisualOffsetY() const
 {
-    if (m_navigationController.heldArrows().isEmpty() || m_hoverY < 0)
-        return 0.0;
+    if (m_navigationController.heldArrows().isEmpty() || m_hoverY < 0) return 0.0;
     const qreal tileSize = std::max(1, m_navigationController.tileSize());
-    const qreal exactY = m_navigationController.originY()
-                       + m_navigationController.lastMouse().y() / tileSize;
+    const qreal exactY = m_navigationController.originY() + m_navigationController.lastMouse().y() / tileSize;
     return (exactY - (static_cast<qreal>(m_hoverY) + 0.5)) * kSprite;
 }
 
@@ -148,7 +147,8 @@ void MapView::clearSelection()
     if (m_selectionController.selected().isEmpty()) return;
     m_selectionController.selected().clear();
     notifySelectionChanged();
-    emit contentUpdated(); update();
+    emit contentUpdated();
+    update();
 }
 
 void MapView::applyRubberBand()
@@ -160,21 +160,24 @@ void MapView::applyRubberBand()
     const int y0 = std::min(m_selectionController.anchorY(), m_selectionController.rubberY());
     const int y1 = std::max(m_selectionController.anchorY(), m_selectionController.rubberY());
     int zBottom = m_navigationController.floor();
-    if (m_selectionController.floorMode() == 1) zBottom = 15;
-    else if (m_selectionController.floorMode() == 2) zBottom = renderBottomFloor();
+    if (m_selectionController.floorMode() == 1)
+        zBottom = 15;
+    else if (m_selectionController.floorMode() == 2)
+        zBottom = renderBottomFloor();
 
-    if (m_otbm) for (int z = m_navigationController.floor(); z <= zBottom; ++z) {
-        const int comp = m_selectionController.compensated() ? z - m_navigationController.floor() : 0;
-        const qint64 minX = std::max<qint64>(0, qint64(x0) - comp);
-        const qint64 maxX = std::min<qint64>(65535, qint64(x1) - comp);
-        const qint64 minY = std::max<qint64>(0, qint64(y0) - comp);
-        const qint64 maxY = std::min<qint64>(65535, qint64(y1) - comp);
-        if (minX > maxX || minY > maxY) continue;
-        m_otbm->forEachTileInRegion(int(minX), int(minY), int(maxX), int(maxY), z,
-            [&](const OtbmTile &tile) {
-                m_selectionController.selected().insert(selKey(tile.x, tile.y, z));
-            });
-    }
+    if (m_otbm)
+        for (int z = m_navigationController.floor(); z <= zBottom; ++z) {
+            const int comp = m_selectionController.compensated() ? z - m_navigationController.floor() : 0;
+            const qint64 minX = std::max<qint64>(0, qint64(x0) - comp);
+            const qint64 maxX = std::min<qint64>(65535, qint64(x1) - comp);
+            const qint64 minY = std::max<qint64>(0, qint64(y0) - comp);
+            const qint64 maxY = std::min<qint64>(65535, qint64(y1) - comp);
+            if (minX > maxX || minY > maxY) continue;
+            m_otbm->forEachTileInRegion(
+                int(minX), int(minY), int(maxX), int(maxY), z, [&](const OtbmTile &tile) {
+                    m_selectionController.selected().insert(selKey(tile.x, tile.y, z));
+                });
+        }
     notifySelectionChanged();
 }
 
@@ -185,10 +188,8 @@ void MapView::appendLassoPoint(const QPoint &point)
     if (points.size() >= 2) {
         const QPoint firstDirection = points.back() - points[points.size() - 2];
         const QPoint nextDirection = point - points.back();
-        if (firstDirection.x() * nextDirection.y()
-                == firstDirection.y() * nextDirection.x()
-            && firstDirection.x() * nextDirection.x()
-                 + firstDirection.y() * nextDirection.y() >= 0) {
+        if (firstDirection.x() * nextDirection.y() == firstDirection.y() * nextDirection.x()
+            && firstDirection.x() * nextDirection.x() + firstDirection.y() * nextDirection.y() >= 0) {
             points.back() = point;
             return;
         }
@@ -213,17 +214,17 @@ void MapView::applyLassoSelection()
         maxY = std::max(maxY, point.y());
     }
     constexpr qint64 maximumLassoArea = 1000000;
-    const qint64 area = static_cast<qint64>(maxX - minX + 1)
-                      * static_cast<qint64>(maxY - minY + 1);
+    const qint64 area = static_cast<qint64>(maxX - minX + 1) * static_cast<qint64>(maxY - minY + 1);
     if (area > maximumLassoArea) {
-        emit operationWarning(QStringLiteral(
-            "Lasso area is too large (maximum 1,000,000 tiles)."));
+        emit operationWarning(QStringLiteral("Lasso area is too large (maximum 1,000,000 tiles)."));
         return;
     }
 
     int bottomFloor = m_navigationController.floor();
-    if (m_selectionController.floorMode() == 1) bottomFloor = 15;
-    else if (m_selectionController.floorMode() == 2) bottomFloor = renderBottomFloor();
+    if (m_selectionController.floorMode() == 1)
+        bottomFloor = 15;
+    else if (m_selectionController.floorMode() == 2)
+        bottomFloor = renderBottomFloor();
 
     QSet<quint64> screenTiles;
     if (points.size() == 1) {
@@ -234,19 +235,16 @@ void MapView::applyLassoSelection()
     } else {
         for (int y = minY; y <= maxY; ++y)
             for (int x = minX; x <= maxX; ++x)
-                if (pointInPolygon(x + 0.5, y + 0.5, points))
-                    screenTiles.insert(posKey(x, y));
+                if (pointInPolygon(x + 0.5, y + 0.5, points)) screenTiles.insert(posKey(x, y));
     }
 
     for (int z = m_navigationController.floor(); z <= bottomFloor; ++z) {
-        const int compensation = m_selectionController.compensated()
-            ? z - m_navigationController.floor() : 0;
+        const int compensation = m_selectionController.compensated() ? z - m_navigationController.floor() : 0;
         for (quint64 screenKey : screenTiles) {
             const int x = static_cast<int>(screenKey >> 32) - compensation;
             const int y = static_cast<int>(screenKey & 0xffffffffu) - compensation;
             if (x < 0 || x > 65535 || y < 0 || y > 65535) continue;
-            if (m_otbm->tileAt(x, y, z))
-                candidates.insert(selKey(x, y, z));
+            if (m_otbm->tileAt(x, y, z)) candidates.insert(selKey(x, y, z));
         }
     }
 
@@ -262,8 +260,7 @@ void MapView::applyLassoSelection()
 
 void MapView::cancelLasso()
 {
-    if (!m_selectionController.lassoing()
-        && m_selectionController.lassoPoints().isEmpty()) return;
+    if (!m_selectionController.lassoing() && m_selectionController.lassoPoints().isEmpty()) return;
     m_selectionController.lassoing() = false;
     m_selectionController.lassoPoints().clear();
     m_selectionController.lassoBase().clear();
@@ -322,15 +319,26 @@ void MapView::mousePressEvent(QMouseEvent *event)
         return;
     }
 
-    if(m_generationPaintMode&&m_generationInputBlocked&&(event->button()==Qt::LeftButton||event->button()==Qt::RightButton)){event->accept();return;}
-    if(m_generationPaintMode==5&&(event->button()==Qt::LeftButton||event->button()==Qt::RightButton)){
-        const QPoint tile=tileAtScreen(event->position());m_generationDrawing=true;
-        emit generationPrefabRequested(tile.x(),tile.y(),floor(),event->button()==Qt::RightButton);event->accept();return;
+    if (m_generationPaintMode && m_generationInputBlocked
+        && (event->button() == Qt::LeftButton || event->button() == Qt::RightButton)) {
+        event->accept();
+        return;
     }
-    if (m_generationPaintMode && (event->button()==Qt::LeftButton || event->button()==Qt::RightButton)) {
-        m_generationDrawing=true;m_generationErasing=event->button()==Qt::RightButton;
-        m_generationLast=tileAtScreen(event->position());paintGenerationAt(m_generationLast,m_generationErasing);
-        event->accept();return;
+    if (m_generationPaintMode == 5
+        && (event->button() == Qt::LeftButton || event->button() == Qt::RightButton)) {
+        const QPoint tile = tileAtScreen(event->position());
+        m_generationDrawing = true;
+        emit generationPrefabRequested(tile.x(), tile.y(), floor(), event->button() == Qt::RightButton);
+        event->accept();
+        return;
+    }
+    if (m_generationPaintMode && (event->button() == Qt::LeftButton || event->button() == Qt::RightButton)) {
+        m_generationDrawing = true;
+        m_generationErasing = event->button() == Qt::RightButton;
+        m_generationLast = tileAtScreen(event->position());
+        paintGenerationAt(m_generationLast, m_generationErasing);
+        event->accept();
+        return;
     }
     if (m_groundClusterStampActive
         && (event->button() == Qt::LeftButton || event->button() == Qt::RightButton)) {
@@ -385,8 +393,8 @@ void MapView::mousePressEvent(QMouseEvent *event)
         const bool subtract = (event->modifiers() & Qt::ControlModifier) != 0;
         const bool add = (event->modifiers() & Qt::ShiftModifier) != 0;
         m_selectionController.lassoOperation() = subtract ? 2 : (add ? 1 : 0);
-        m_selectionController.lassoBase() =
-            (subtract || add) ? m_selectionController.selected() : QSet<quint64>{};
+        m_selectionController.lassoBase()
+            = (subtract || add) ? m_selectionController.selected() : QSet<quint64>{};
         m_selectionController.lassoPoints().clear();
         appendLassoPoint(tileAtScreen(event->position()));
         m_selectionController.lassoing() = true;
@@ -398,9 +406,10 @@ void MapView::mousePressEvent(QMouseEvent *event)
     }
 
     if (event->button() == Qt::LeftButton && !m_editController.selectionMode()
-        && (m_brushController.serverId() > 0 || m_editController.activeZone() != 0 || m_editController.eraseMode()
-            || m_brushController.optionalBorderBrush()
-            || m_brushController.spawnBrush() || !m_brushController.creatureBrush().isEmpty() || m_brushController.houseBrush() > 0)) {
+        && (m_brushController.serverId() > 0 || m_editController.activeZone() != 0
+            || m_editController.eraseMode() || m_brushController.optionalBorderBrush()
+            || m_brushController.spawnBrush() || !m_brushController.creatureBrush().isEmpty()
+            || m_brushController.houseBrush() > 0)) {
 
         m_brushController.beginStroke(
             m_editController.eraseMode() || (event->modifiers() & Qt::ControlModifier) != 0);
@@ -410,8 +419,10 @@ void MapView::mousePressEvent(QMouseEvent *event)
         if (m_dragDraw) {
             m_dragStartX = t.x();
             m_dragStartY = t.y();
-            m_hoverX = t.x(); m_hoverY = t.y();
-            emit contentUpdated(); update();
+            m_hoverX = t.x();
+            m_hoverY = t.y();
+            emit contentUpdated();
+            update();
             event->accept();
             return;
         }
@@ -422,8 +433,8 @@ void MapView::mousePressEvent(QMouseEvent *event)
 
         m_itemController.contextTargetsItem() = true;
         const SelectionHit picked = pickSelection(event->position());
-        const QPoint t = (event->modifiers() & Qt::ShiftModifier)
-            ? tileAtScreen(event->position()) : picked.tile;
+        const QPoint t
+            = (event->modifiers() & Qt::ShiftModifier) ? tileAtScreen(event->position()) : picked.tile;
         const int tx = t.x(), ty = t.y();
         const quint64 k = selKey(tx, ty, m_navigationController.floor());
         const OtbmTile *tile = currentFloorTileAt(tx, ty);
@@ -441,30 +452,35 @@ void MapView::mousePressEvent(QMouseEvent *event)
             if (!ctrl) m_selectionController.selected().clear();
             m_selectionController.rubberBase() = m_selectionController.selected();
             applyRubberBand();
-            emit contentUpdated(); update();
+            emit contentUpdated();
+            update();
         } else if (ctrl) {
 
             if (onItem) {
                 m_selectionController.wholeStack() = false;
-                if (m_selectionController.selected().contains(k)) m_selectionController.selected().remove(k);
+                if (m_selectionController.selected().contains(k))
+                    m_selectionController.selected().remove(k);
                 else {
                     m_selectionController.selected().insert(k);
                     if (picked.entity != -1) m_selectionController.entities.insert(k, picked.entity);
                 }
                 notifySelectionChanged();
-                emit contentUpdated(); update();
+                emit contentUpdated();
+                update();
             }
         } else if (!onItem) {
 
             if (!m_selectionController.selected().isEmpty()) {
                 m_selectionController.selected().clear();
                 notifySelectionChanged();
-                emit contentUpdated(); update();
+                emit contentUpdated();
+                update();
             }
         } else {
 
             if (!m_selectionController.selected().contains(k)
-                || (!m_selectionController.wholeStack() && m_selectionController.entity(k) != picked.entity)) {
+                || (!m_selectionController.wholeStack()
+                    && m_selectionController.entity(k) != picked.entity)) {
                 m_selectionController.selected().clear();
                 m_selectionController.entities.clear();
                 m_selectionController.selected().insert(k);
@@ -480,25 +496,30 @@ void MapView::mousePressEvent(QMouseEvent *event)
             m_selectionController.moveSourceZ() = m_navigationController.floor();
 
             m_selectionController.moveServerId() = tile->items.empty() ? 0 : tile->items.back().server_id;
-            emit contentUpdated(); update();
+            emit contentUpdated();
+            update();
         }
     } else if (event->button() == Qt::MiddleButton) {
         m_navigationController.panning() = true;
 
-        if (m_hoverX != -1) { m_hoverX = m_hoverY = -1; updateHoverText(); }
+        if (m_hoverX != -1) {
+            m_hoverX = m_hoverY = -1;
+            updateHoverText();
+        }
     } else if (event->button() == Qt::RightButton) {
         setSelectionMode(true);
         m_itemController.menuPending() = true;
 
         const auto picked = pickSelection(event->position());
-        const QPoint t = event->modifiers().testFlag(Qt::ShiftModifier)
-            ? tileAtScreen(event->position()) : picked.tile;
+        const QPoint t
+            = event->modifiers().testFlag(Qt::ShiftModifier) ? tileAtScreen(event->position()) : picked.tile;
         if (m_itemController.contextX() != t.x() || m_itemController.contextY() != t.y())
             m_itemController.contextTargetsItem() = true;
         m_itemController.contextX() = t.x();
         m_itemController.contextY() = t.y();
         const OtbmTile *contextTile = picked.hit ? currentFloorTileAt(t.x(), t.y()) : nullptr;
-        m_itemController.contextItemIndex() = picked.entity >= 0 ? picked.entity
+        m_itemController.contextItemIndex() = picked.entity >= 0
+            ? picked.entity
             : (contextTile && !contextTile->items.empty() ? int(contextTile->items.size()) - 1 : -1);
         if (picked.entity != -1) m_itemController.contextTargetsItem() = picked.entity >= 0;
         const quint64 k = selKey(t.x(), t.y(), m_navigationController.floor());
@@ -508,29 +529,33 @@ void MapView::mousePressEvent(QMouseEvent *event)
             m_selectionController.anchorX() = m_selectionController.rubberX() = t.x();
             m_selectionController.anchorY() = m_selectionController.rubberY() = t.y();
             m_selectionController.selecting() = true;
-            if (!(event->modifiers() & Qt::ControlModifier))
-                m_selectionController.selected().clear();
+            if (!(event->modifiers() & Qt::ControlModifier)) m_selectionController.selected().clear();
             m_selectionController.rubberBase() = m_selectionController.selected();
             applyRubberBand();
-            emit contentUpdated(); update();
+            emit contentUpdated();
+            update();
         } else if (contextTile) {
             if (!m_selectionController.selected().contains(k)
-                || (!m_selectionController.wholeStack() && m_selectionController.entity(k) != picked.entity)) {
+                || (!m_selectionController.wholeStack()
+                    && m_selectionController.entity(k) != picked.entity)) {
                 m_selectionController.selected().clear();
                 m_selectionController.entities.clear();
                 m_selectionController.selected().insert(k);
                 if (picked.entity != -1) m_selectionController.entities.insert(k, picked.entity);
                 m_selectionController.wholeStack() = false;
-                m_itemController.contextTargetsItem() = picked.entity != -1 ? picked.entity >= 0
+                m_itemController.contextTargetsItem() = picked.entity != -1
+                    ? picked.entity >= 0
                     : !(m_showSpawns && contextTile->spawn_radius > 0)
-                      && !(m_showCreatures && !contextTile->creature_name.isEmpty());
+                        && !(m_showCreatures && !contextTile->creature_name.isEmpty());
                 notifySelectionChanged();
-                emit contentUpdated(); update();
+                emit contentUpdated();
+                update();
             }
         } else if (!m_selectionController.selected().isEmpty()) {
             m_selectionController.selected().clear();
             notifySelectionChanged();
-            emit contentUpdated(); update();
+            emit contentUpdated();
+            update();
         }
     }
     event->accept();
@@ -539,21 +564,13 @@ void MapView::mousePressEvent(QMouseEvent *event)
 void MapView::mouseDoubleClickEvent(QMouseEvent *event)
 {
     if (event->button() != Qt::LeftButton
-        || event->modifiers().testAnyFlags(Qt::ShiftModifier
-                                           | Qt::ControlModifier
-                                           | Qt::AltModifier)
-        || m_spacePanHeld
-        || m_pathBuilder.active()
-        || m_selectionController.pasting()
-        || m_groundClusterStampActive
-        || m_selectionController.lassoing()
+        || event->modifiers().testAnyFlags(Qt::ShiftModifier | Qt::ControlModifier | Qt::AltModifier)
+        || m_spacePanHeld || m_pathBuilder.active() || m_selectionController.pasting()
+        || m_groundClusterStampActive || m_selectionController.lassoing()
         || (!m_editController.selectionMode()
-            && (m_brushController.serverId() > 0
-                || m_editController.activeZone() != 0
-                || m_editController.eraseMode()
-                || m_brushController.optionalBorderBrush()
-                || m_brushController.spawnBrush()
-                || !m_brushController.creatureBrush().isEmpty()
+            && (m_brushController.serverId() > 0 || m_editController.activeZone() != 0
+                || m_editController.eraseMode() || m_brushController.optionalBorderBrush()
+                || m_brushController.spawnBrush() || !m_brushController.creatureBrush().isEmpty()
                 || m_brushController.houseBrush() > 0))) {
         event->ignore();
         return;
@@ -562,16 +579,14 @@ void MapView::mouseDoubleClickEvent(QMouseEvent *event)
     const auto picked = pickSelection(event->position());
     const QPoint position = picked.tile;
     const OtbmTile *tile = picked.hit ? currentFloorTileAt(position.x(), position.y()) : nullptr;
-    if (!tile || (tile->items.empty() && tile->creature_name.isEmpty()
-                  && tile->spawn_radius <= 0)) {
+    if (!tile || (tile->items.empty() && tile->creature_name.isEmpty() && tile->spawn_radius <= 0)) {
         event->ignore();
         return;
     }
 
-    m_itemController.setContext(
-        position.x(), position.y(),
+    m_itemController.setContext(position.x(), position.y(),
         picked.entity >= 0 ? picked.entity
-            : (tile->items.empty() ? -1 : static_cast<int>(tile->items.size()) - 1));
+                           : (tile->items.empty() ? -1 : static_cast<int>(tile->items.size()) - 1));
     m_itemController.contextTargetsItem() = picked.entity >= 0 || picked.entity == -1;
     emit propertiesRequested();
     event->accept();
@@ -606,10 +621,19 @@ bool MapView::advancePointerFrame()
 
 void MapView::processPointerMove(const QPointF &pos, bool hoverOnly)
 {
-    if(m_generationPaintMode==5&&m_generationDrawing){m_hoverX=tileAtScreen(pos).x();m_hoverY=tileAtScreen(pos).y();updateHoverText();return;}
+    if (m_generationPaintMode == 5 && m_generationDrawing) {
+        m_hoverX = tileAtScreen(pos).x();
+        m_hoverY = tileAtScreen(pos).y();
+        updateHoverText();
+        return;
+    }
     if (m_generationPaintMode && m_generationDrawing && !hoverOnly) {
-        const QPoint tile=tileAtScreen(pos);paintGenerationAt(tile,m_generationErasing);
-        m_hoverX=tile.x();m_hoverY=tile.y();updateHoverText();return;
+        const QPoint tile = tileAtScreen(pos);
+        paintGenerationAt(tile, m_generationErasing);
+        m_hoverX = tile.x();
+        m_hoverY = tile.y();
+        updateHoverText();
+        return;
     }
     if (m_pathBuilder.active() && m_pathBuilder.drawing()) {
         m_navigationController.lastMouse() = pos;
@@ -629,7 +653,8 @@ void MapView::processPointerMove(const QPointF &pos, bool hoverOnly)
         m_navigationController.originX() -= delta.x() / ts;
         m_navigationController.originY() -= delta.y() / ts;
         m_navigationController.lastMouse() = pos;
-        emit contentUpdated(); update();
+        emit contentUpdated();
+        update();
         return;
     }
 
@@ -650,9 +675,14 @@ void MapView::processPointerMove(const QPointF &pos, bool hoverOnly)
     if (m_selectionController.moving()) {
 
         const QPoint t = tileAtScreen(pos);
-        if (t.x() != m_selectionController.moveSourceX() || t.y() != m_selectionController.moveSourceY()) m_selectionController.moveChanged() = true;
+        if (t.x() != m_selectionController.moveSourceX() || t.y() != m_selectionController.moveSourceY())
+            m_selectionController.moveChanged() = true;
         if (t.x() != m_hoverX || t.y() != m_hoverY) {
-            m_hoverX = t.x(); m_hoverY = t.y(); updateHoverText(); emit contentUpdated(); update();
+            m_hoverX = t.x();
+            m_hoverY = t.y();
+            updateHoverText();
+            emit contentUpdated();
+            update();
         }
         return;
     }
@@ -663,8 +693,13 @@ void MapView::processPointerMove(const QPointF &pos, bool hoverOnly)
         if (!m_dragDraw) paintAt(t.x(), t.y());
 
         if (t.x() != m_hoverX || t.y() != m_hoverY) {
-            m_hoverX = t.x(); m_hoverY = t.y(); updateHoverText();
-            if (m_dragDraw) { emit contentUpdated(); update(); }
+            m_hoverX = t.x();
+            m_hoverY = t.y();
+            updateHoverText();
+            if (m_dragDraw) {
+                emit contentUpdated();
+                update();
+            }
         }
         return;
     }
@@ -675,7 +710,8 @@ void MapView::processPointerMove(const QPointF &pos, bool hoverOnly)
             m_selectionController.rubberX() = t.x();
             m_selectionController.rubberY() = t.y();
             applyRubberBand();
-            emit contentUpdated(); update();
+            emit contentUpdated();
+            update();
         }
         return;
     }
@@ -686,16 +722,13 @@ void MapView::processPointerMove(const QPointF &pos, bool hoverOnly)
         m_hoverY = h.y();
         if (m_groundClusterStampActive) refreshGroundClusterStampPreview();
         updateHoverText();
-        const bool cursorVisual = m_brushController.serverId() > 0
-            || m_editController.activeZone() != 0 || m_editController.eraseMode()
-            || m_brushController.optionalBorderBrush()
+        const bool cursorVisual = m_brushController.serverId() > 0 || m_editController.activeZone() != 0
+            || m_editController.eraseMode() || m_brushController.optionalBorderBrush()
             || m_brushController.spawnBrush() || !m_brushController.creatureBrush().isEmpty()
             || m_brushController.houseBrush() > 0 || m_brushController.houseExitMode()
-            || !m_brushController.doodadBrush().isEmpty()
-            || m_groundClusterStampActive;
+            || !m_brushController.doodadBrush().isEmpty() || m_groundClusterStampActive;
         const bool redraw = hoverOnly
-            ? (m_selectionController.pasting()
-               || (!m_editController.selectionMode() && cursorVisual))
+            ? (m_selectionController.pasting() || (!m_editController.selectionMode() && cursorVisual))
             : (!m_editController.selectionMode() || m_selectionController.pasting());
         if (redraw) {
             emit contentUpdated();
@@ -706,12 +739,26 @@ void MapView::processPointerMove(const QPointF &pos, bool hoverOnly)
 
 void MapView::mouseReleaseEvent(QMouseEvent *event)
 {
-    if(m_generationPaintMode&&m_generationInputBlocked&&!m_generationDrawing&&!m_navigationController.panning()
-       &&(event->button()==Qt::LeftButton||event->button()==Qt::RightButton)){event->accept();return;}
-    if(m_generationPaintMode==5&&m_generationDrawing){m_generationDrawing=false;m_pointerMovePending=false;emit generationStrokeFinished();event->accept();return;}
-    if (m_generationDrawing && (event->button()==Qt::LeftButton || event->button()==Qt::RightButton)) {
-        m_pointerMovePending=false;paintGenerationAt(tileAtScreen(event->position()),m_generationErasing);
-        m_generationDrawing=false;emit generationStrokeFinished();event->accept();return;
+    if (m_generationPaintMode && m_generationInputBlocked && !m_generationDrawing
+        && !m_navigationController.panning()
+        && (event->button() == Qt::LeftButton || event->button() == Qt::RightButton)) {
+        event->accept();
+        return;
+    }
+    if (m_generationPaintMode == 5 && m_generationDrawing) {
+        m_generationDrawing = false;
+        m_pointerMovePending = false;
+        emit generationStrokeFinished();
+        event->accept();
+        return;
+    }
+    if (m_generationDrawing && (event->button() == Qt::LeftButton || event->button() == Qt::RightButton)) {
+        m_pointerMovePending = false;
+        paintGenerationAt(tileAtScreen(event->position()), m_generationErasing);
+        m_generationDrawing = false;
+        emit generationStrokeFinished();
+        event->accept();
+        return;
     }
     if (event->button() == Qt::RightButton && m_itemController.menuPending()) {
         m_itemController.menuPending() = false;
@@ -719,8 +766,7 @@ void MapView::mouseReleaseEvent(QMouseEvent *event)
         if (m_selectionController.selecting()) {
             processPointerMove(event->position(), false);
             const QPoint t = tileAtScreen(event->position());
-            if ((event->modifiers() & Qt::ControlModifier)
-                && t.x() == m_selectionController.anchorX()
+            if ((event->modifiers() & Qt::ControlModifier) && t.x() == m_selectionController.anchorX()
                 && t.y() == m_selectionController.anchorY()) {
                 const quint64 key = selKey(t.x(), t.y(), m_navigationController.floor());
                 if (m_selectionController.rubberBase().contains(key)) {
@@ -733,11 +779,12 @@ void MapView::mouseReleaseEvent(QMouseEvent *event)
                 const quint64 key = *m_selectionController.selected().constBegin();
                 if (selZ(key) == m_navigationController.floor()) {
                     const OtbmTile *tile = currentFloorTileAt(selX(key), selY(key));
-                    m_itemController.setContext(selX(key), selY(key),
-                        tile ? static_cast<int>(tile->items.size()) - 1 : -1);
+                    m_itemController.setContext(
+                        selX(key), selY(key), tile ? static_cast<int>(tile->items.size()) - 1 : -1);
                 }
             }
-            emit contentUpdated(); update();
+            emit contentUpdated();
+            update();
         }
         emit contextMenuRequested(event->position().x(), event->position().y());
         event->accept();
@@ -748,10 +795,11 @@ void MapView::mouseReleaseEvent(QMouseEvent *event)
     if ((event->button() == Qt::LeftButton || event->button() == Qt::MiddleButton)
         && m_navigationController.panning()) {
         m_navigationController.panning() = false;
-        setCursor(m_spacePanHeld ? Qt::OpenHandCursor
-                                : (m_editController.selectionMode() ? Qt::ArrowCursor
-                                   : (m_brushController.serverId() > 0 ? Qt::CrossCursor
-                                                                       : Qt::ArrowCursor)));
+        setCursor(m_spacePanHeld
+                ? Qt::OpenHandCursor
+                : (m_editController.selectionMode()
+                          ? Qt::ArrowCursor
+                          : (m_brushController.serverId() > 0 ? Qt::CrossCursor : Qt::ArrowCursor)));
     } else if (event->button() == Qt::LeftButton && m_selectionController.lassoing()) {
         appendLassoPoint(tileAtScreen(event->position()));
         applyLassoSelection();
@@ -761,8 +809,7 @@ void MapView::mouseReleaseEvent(QMouseEvent *event)
         setCursor(Qt::CrossCursor);
         emit contentUpdated();
         update();
-    } else if (event->button() == Qt::LeftButton && m_pathBuilder.active()
-        && m_pathBuilder.drawing()) {
+    } else if (event->button() == Qt::LeftButton && m_pathBuilder.active() && m_pathBuilder.drawing()) {
         m_pathBuilder.append(tileAtScreen(event->position()));
         m_pathBuilder.finish();
         refreshPathPreview();
@@ -773,7 +820,8 @@ void MapView::mouseReleaseEvent(QMouseEvent *event)
             const QPoint t = tileAtScreen(event->position());
             drawDragRect(m_dragStartX, m_dragStartY, t.x(), t.y());
             m_dragDraw = false;
-            emit contentUpdated(); update();
+            emit contentUpdated();
+            update();
         } else if (m_otbm) {
             m_otbm->endUndoGroup();
             emit contentUpdated();
@@ -785,13 +833,14 @@ void MapView::mouseReleaseEvent(QMouseEvent *event)
         const int dx = t.x() - m_selectionController.moveSourceX();
         const int dy = t.y() - m_selectionController.moveSourceY();
         const int dz = m_navigationController.floor() - m_selectionController.moveSourceZ();
-        if (m_selectionController.moveChanged() && (dx != 0 || dy != 0 || dz != 0))
-            moveSelection(dx, dy, dz);
+        if (m_selectionController.moveChanged() && (dx != 0 || dy != 0 || dz != 0)) moveSelection(dx, dy, dz);
 
-        emit contentUpdated(); update();
+        emit contentUpdated();
+        update();
     } else if (event->button() == Qt::LeftButton && m_selectionController.selecting()) {
         m_selectionController.selecting() = false;
-        emit contentUpdated(); update();
+        emit contentUpdated();
+        update();
     }
     event->accept();
 }
@@ -800,8 +849,7 @@ void MapView::mouseUngrabEvent()
 {
     m_itemController.menuPending() = false;
     // Always close an active stroke so focus loss cannot leave an undo group open.
-    if (m_brushController.painting() && !m_dragDraw && m_otbm)
-        m_otbm->endUndoGroup();
+    if (m_brushController.painting() && !m_dragDraw && m_otbm) m_otbm->endUndoGroup();
 
     m_brushController.setPainting(false);
     m_dragDraw = false;
@@ -844,7 +892,10 @@ void MapView::wheelEvent(QWheelEvent *event)
         static constexpr int kSizes[] = {0, 1, 2, 4, 6, 8, 11};
         int idx = 0;
         for (int i = 0; i < 7; ++i)
-            if (kSizes[i] == m_brushController.size()) { idx = i; break; }
+            if (kSizes[i] == m_brushController.size()) {
+                idx = i;
+                break;
+            }
         idx = std::clamp(idx + (steps > 0 ? 1 : -1), 0, 6);
         setBrushSize(kSizes[idx]);
     } else {
@@ -883,12 +934,20 @@ void MapView::setTileSizeAt(int newSize, qreal px, qreal py)
 
 void MapView::keyPressEvent(QKeyEvent *event)
 {
-    if (m_generationPaintMode && event->key()==Qt::Key_Escape) {m_generationPaintMode=0;m_generationDrawing=false;emit generationMaskChanged();emit generationBrushStopped();event->accept();return;}
+    if (m_generationPaintMode && event->key() == Qt::Key_Escape) {
+        m_generationPaintMode = 0;
+        m_generationDrawing = false;
+        emit generationMaskChanged();
+        emit generationBrushStopped();
+        event->accept();
+        return;
+    }
 
     const auto matches = [this, event](const char *id, const char *defaultShortcut) {
         if (!m_commandHotkeysEnabled) return false;
-        const QString binding = m_hotkeyBindings.value(QString::fromLatin1(id),
-            QString::fromLatin1(defaultShortcut)).toString();
+        const QString binding
+            = m_hotkeyBindings.value(QString::fromLatin1(id), QString::fromLatin1(defaultShortcut))
+                  .toString();
         if (binding.isEmpty()) return false;
         auto modifiers = event->modifiers()
             & (Qt::ShiftModifier | Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier);
@@ -907,8 +966,7 @@ void MapView::keyPressEvent(QKeyEvent *event)
             event->accept();
             return;
         }
-        if ((event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter)
-            && !m_pathBuilder.drawing()) {
+        if ((event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter) && !m_pathBuilder.drawing()) {
             commitPathPreview();
             event->accept();
             return;
@@ -971,8 +1029,7 @@ void MapView::keyPressEvent(QKeyEvent *event)
     if (event->key() == Qt::Key_Space && event->modifiers() == Qt::NoModifier) {
         if (!event->isAutoRepeat()) {
             m_spacePanHeld = true;
-            if (!m_navigationController.panning())
-                setCursor(Qt::OpenHandCursor);
+            if (!m_navigationController.panning()) setCursor(Qt::OpenHandCursor);
         }
         event->accept();
         return;
@@ -986,25 +1043,26 @@ void MapView::keyPressEvent(QKeyEvent *event)
         return;
     }
 
-    if (matches("next_doodad_variant", "R") && !m_brushController.doodadBrush().isEmpty() && m_brushController.store()) {
+    if (matches("next_doodad_variant", "R") && !m_brushController.doodadBrush().isEmpty()
+        && m_brushController.store()) {
         const int cnt = m_brushController.store()->doodadVariantCount(m_brushController.doodadBrush());
         if (cnt > 1) {
             m_brushController.doodadVariant() = (m_brushController.doodadVariant() + 1) % cnt;
-            emit contentUpdated(); update();
+            emit contentUpdated();
+            update();
         }
         event->accept();
         return;
     }
 
-    if (matches("rotate", "Z")
-        && !m_selectionController.selected().isEmpty() && !m_selectionController.pasting()) {
+    if (matches("rotate", "Z") && !m_selectionController.selected().isEmpty()
+        && !m_selectionController.pasting()) {
         rotateSelection();
         event->accept();
         return;
     }
 
-    if (matches("rotate", "Z")
-        && !m_brushController.doodadBrush().isEmpty()) {
+    if (matches("rotate", "Z") && !m_brushController.doodadBrush().isEmpty()) {
         rotateDoodadBrush();
         event->accept();
         return;
@@ -1026,8 +1084,7 @@ void MapView::keyPressEvent(QKeyEvent *event)
         if (!event->isAutoRepeat() && !m_navigationController.heldArrows().contains(k)) {
             const bool starting = m_navigationController.heldArrows().isEmpty();
             m_navigationController.heldArrows().insert(k);
-            if (starting)
-                m_navigationController.arrowClock().restart();
+            if (starting) m_navigationController.arrowClock().restart();
             // Wake the demand-driven renderer. Subsequent movement is advanced
             // by its frame clock, avoiding a second independent 16 ms timer.
             emit contentUpdated();
@@ -1044,9 +1101,9 @@ void MapView::keyReleaseEvent(QKeyEvent *event)
         if (!event->isAutoRepeat()) {
             m_spacePanHeld = false;
             m_navigationController.panning() = false;
-            setCursor(m_editController.selectionMode() ? Qt::ArrowCursor
-                      : (m_brushController.serverId() > 0 ? Qt::CrossCursor
-                                                          : Qt::ArrowCursor));
+            setCursor(m_editController.selectionMode()
+                    ? Qt::ArrowCursor
+                    : (m_brushController.serverId() > 0 ? Qt::CrossCursor : Qt::ArrowCursor));
         }
         event->accept();
         return;
@@ -1056,8 +1113,7 @@ void MapView::keyReleaseEvent(QKeyEvent *event)
     if (!event->isAutoRepeat() && m_navigationController.heldArrows().remove(k)) {
         if (m_navigationController.heldArrows().isEmpty()) {
             const QPointF mouse = m_navigationController.lastMouse();
-            if (mouse.x() >= 0 && mouse.y() >= 0
-                && mouse.x() < width() && mouse.y() < height()) {
+            if (mouse.x() >= 0 && mouse.y() >= 0 && mouse.x() < width() && mouse.y() < height()) {
                 const QPoint hover = tileAtScreen(mouse);
                 if (hover.x() != m_hoverX || hover.y() != m_hoverY) {
                     m_hoverX = hover.x();
@@ -1092,9 +1148,9 @@ bool MapView::advanceNavigationFrame()
     m_navigationController.arrowClock().restart();
     const double dt = std::clamp(elapsed, 0.0, 0.05);
     const int dx = static_cast<int>(m_navigationController.heldArrows().contains(Qt::Key_Right))
-                 - static_cast<int>(m_navigationController.heldArrows().contains(Qt::Key_Left));
+        - static_cast<int>(m_navigationController.heldArrows().contains(Qt::Key_Left));
     const int dy = static_cast<int>(m_navigationController.heldArrows().contains(Qt::Key_Down))
-                 - static_cast<int>(m_navigationController.heldArrows().contains(Qt::Key_Up));
+        - static_cast<int>(m_navigationController.heldArrows().contains(Qt::Key_Up));
     if (dt <= 0.0 || (dx == 0 && dy == 0)) return false;
 
     const bool fast = QGuiApplication::keyboardModifiers() & Qt::ShiftModifier;
@@ -1104,8 +1160,7 @@ bool MapView::advanceNavigationFrame()
 
     // The tile below a stationary pointer changes together with the camera.
     const QPointF mouse = m_navigationController.lastMouse();
-    if (mouse.x() >= 0 && mouse.y() >= 0
-        && mouse.x() < width() && mouse.y() < height()) {
+    if (mouse.x() >= 0 && mouse.y() >= 0 && mouse.x() < width() && mouse.y() < height()) {
         const QPoint hover = tileAtScreen(mouse);
         if (hover.x() != m_hoverX || hover.y() != m_hoverY) {
             m_hoverX = hover.x();
@@ -1117,8 +1172,7 @@ bool MapView::advanceNavigationFrame()
         // an active lasso attached to that pointer as well; otherwise its last
         // point remains in the old map position and the outline jumps on the
         // next mouse event.
-        if (m_selectionController.lassoing())
-            appendLassoPoint(hover);
+        if (m_selectionController.lassoing()) appendLassoPoint(hover);
     }
 
     emit contentUpdated();

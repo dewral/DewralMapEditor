@@ -12,36 +12,109 @@ Item {
     property var mapCtrl
     property string originalName: ""
     property string brushName: ""
-    property var draft: ({lookid: 1, items: {}})
+    property var draft: ({
+            lookid: 1,
+            items: {}
+        })
     property var names: []
     property var unplaced: []
     property bool dirty: false
     property string status: ""
     property var pendingAction: null
     readonly property var shapes: [
-        {slot: 0, label: "Single post", symbol: "•"},
-        {slot: 6, label: "Horizontal", symbol: "─"},
-        {slot: 9, label: "Vertical", symbol: "│"},
-        {slot: 3, label: "Corner N + W", symbol: "┘"},
-        {slot: 5, label: "Corner N + E", symbol: "└"},
-        {slot: 10, label: "Corner W + S", symbol: "┐"},
-        {slot: 12, label: "Corner E + S", symbol: "┌"},
-        {slot: 1, label: "North end", symbol: "╵"},
-        {slot: 2, label: "West end", symbol: "╴"},
-        {slot: 4, label: "East end", symbol: "╶"},
-        {slot: 8, label: "South end", symbol: "╷"},
-        {slot: 7, label: "Junction N/W/E", symbol: "┴"},
-        {slot: 11, label: "Junction N/W/S", symbol: "┤"},
-        {slot: 13, label: "Junction N/E/S", symbol: "├"},
-        {slot: 14, label: "Junction W/E/S", symbol: "┬"},
-        {slot: 15, label: "Crossing", symbol: "┼"},
-        {slot: 16, label: "Special piece", symbol: "✦"}
+        {
+            slot: 0,
+            label: "Single post",
+            symbol: "•"
+        },
+        {
+            slot: 6,
+            label: "Horizontal",
+            symbol: "─"
+        },
+        {
+            slot: 9,
+            label: "Vertical",
+            symbol: "│"
+        },
+        {
+            slot: 3,
+            label: "Corner N + W",
+            symbol: "┘"
+        },
+        {
+            slot: 5,
+            label: "Corner N + E",
+            symbol: "└"
+        },
+        {
+            slot: 10,
+            label: "Corner W + S",
+            symbol: "┐"
+        },
+        {
+            slot: 12,
+            label: "Corner E + S",
+            symbol: "┌"
+        },
+        {
+            slot: 1,
+            label: "North end",
+            symbol: "╵"
+        },
+        {
+            slot: 2,
+            label: "West end",
+            symbol: "╴"
+        },
+        {
+            slot: 4,
+            label: "East end",
+            symbol: "╶"
+        },
+        {
+            slot: 8,
+            label: "South end",
+            symbol: "╷"
+        },
+        {
+            slot: 7,
+            label: "Junction N/W/E",
+            symbol: "┴"
+        },
+        {
+            slot: 11,
+            label: "Junction N/W/S",
+            symbol: "┤"
+        },
+        {
+            slot: 13,
+            label: "Junction N/E/S",
+            symbol: "├"
+        },
+        {
+            slot: 14,
+            label: "Junction W/E/S",
+            symbol: "┬"
+        },
+        {
+            slot: 15,
+            label: "Crossing",
+            symbol: "┼"
+        },
+        {
+            slot: 16,
+            label: "Special piece",
+            symbol: "✦"
+        }
     ]
     readonly property color ink: editorHost.textColor
     readonly property color muted: editorHost.mutedColor
     implicitHeight: 560
 
-    function copy(value) { return JSON.parse(JSON.stringify(value)); }
+    function copy(value) {
+        return JSON.parse(JSON.stringify(value));
+    }
     function refreshNames() {
         names = Backend.brushStore.wallBrushNames();
         brushCombo.currentIndex = names.indexOf(originalName);
@@ -49,7 +122,10 @@ Item {
     function reset() {
         originalName = "";
         brushName = "";
-        draft = {lookid: 1, items: {}};
+        draft = {
+            lookid: 1,
+            items: {}
+        };
         unplaced = [];
         status = "";
         dirty = false;
@@ -72,7 +148,9 @@ Item {
             action();
         }
     }
-    function variants(slot) { return (draft.items || {})[String(slot)] || []; }
+    function variants(slot) {
+        return (draft.items || {})[String(slot)] || [];
+    }
     function exportCells(brush = draft) {
         function primary(slot) {
             const pair = ((brush.items || {})[String(slot)] || []).find(value => Number(value[1]) > 0);
@@ -83,19 +161,21 @@ Item {
     }
     function exportBrushes() {
         return Backend.brushStore.wallBrushNames().map(name => ({
-            name: name,
-            cells: exportCells(Backend.brushStore.advancedBrushEdit("walls", name))
-        }));
+                    name: name,
+                    cells: exportCells(Backend.brushStore.advancedBrushEdit("walls", name))
+                }));
     }
     function addToShape(slot, ids, weight = 100) {
         const value = copy(draft);
-        if (!value.items) value.items = {};
+        if (!value.items)
+            value.items = {};
         const key = String(slot);
         const pairs = value.items[key] || [];
         let changed = false;
         for (const rawId of ids) {
             const id = Number(rawId);
-            if (!Number.isInteger(id) || id <= 0 || id > 65535) continue;
+            if (!Number.isInteger(id) || id <= 0 || id > 65535)
+                continue;
             if (!pairs.some(pair => pair[0] === id)) {
                 pairs.push([id, weight]);
                 changed = true;
@@ -103,7 +183,8 @@ Item {
         }
         if (changed) {
             value.items[key] = pairs;
-            if (value.lookid <= 1) value.lookid = pairs[0][0];
+            if (value.lookid <= 1)
+                value.lookid = pairs[0][0];
             draft = value;
             dirty = true;
         }
@@ -112,18 +193,26 @@ Item {
     }
     function placeDroppedPiece(slot, source) {
         const fromShape = source.originSlot !== undefined && source.originSlot >= 0;
-        if (fromShape && source.originSlot === slot) return;
+        if (fromShape && source.originSlot === slot)
+            return;
         const id = source.sid;
         const oldSlot = fromShape ? source.originSlot : -1;
         const oldIndex = fromShape ? source.originIndex : -1;
         addToShape(slot, [id], fromShape ? source.weight : 100);
-        if (fromShape) removeVariant(oldSlot, oldIndex);
+        if (fromShape)
+            removeVariant(oldSlot, oldIndex);
     }
     function addPickerIds(ids) {
         const validIds = ids.map(Number).filter(id => Number.isInteger(id) && id > 0 && id <= 65535);
-        if (validIds.length === 0) return;
+        if (validIds.length === 0)
+            return;
         const learned = Backend.brushStore.learnBrushSelection("walls", [
-            { dx: 0, dy: 0, dz: 0, items: validIds }
+            {
+                dx: 0,
+                dy: 0,
+                dz: 0,
+                items: validIds
+            }
         ]);
         if (learned.error) {
             status = learned.error;
@@ -131,19 +220,16 @@ Item {
         }
         const known = (learned.draft || {}).items || {};
         for (const key of Object.keys(known))
-            addToShape(
-                Number(key),
-                known[key].map(pair => pair[0])
-            );
+            addToShape(Number(key), known[key].map(pair => pair[0]));
         const waiting = unplaced.slice();
         for (const pair of learned.unassigned || []) {
             const id = Number(pair[0]);
-            const alreadyPlaced = Object.keys(draft.items || {}).some(key =>
-                variants(key).some(item => item[0] === id)
-            );
-            if (!alreadyPlaced && waiting.indexOf(id) < 0) waiting.push(id);
+            const alreadyPlaced = Object.keys(draft.items || {}).some(key => variants(key).some(item => item[0] === id));
+            if (!alreadyPlaced && waiting.indexOf(id) < 0)
+                waiting.push(id);
         }
-        if (waiting.length !== unplaced.length) dirty = true;
+        if (waiting.length !== unplaced.length)
+            dirty = true;
         unplaced = waiting;
         status = "";
     }
@@ -191,7 +277,8 @@ Item {
             return;
         }
         let ids = [];
-        for (const tile of snapshot.tiles || []) ids = ids.concat(tile.items || []);
+        for (const tile of snapshot.tiles || [])
+            ids = ids.concat(tile.items || []);
         if (ids.length === 0) {
             status = "Select wall pieces on the map first.";
             return;
@@ -201,7 +288,9 @@ Item {
 
     Connections {
         target: Backend.brushStore
-        function onBrushesChanged() { root.refreshNames(); }
+        function onBrushesChanged() {
+            root.refreshNames();
+        }
     }
     Component.onCompleted: refreshNames()
 
@@ -247,12 +336,16 @@ Item {
         id: discardDialog
         title: "Discard unsaved wall brush?"
         standardButtons: Dialog.Yes | Dialog.No
-        contentItem: Text { text: "Your wall brush changes have not been saved."; color: root.ink }
+        contentItem: Text {
+            text: "Your wall brush changes have not been saved."
+            color: root.ink
+        }
         onAccepted: {
             const action = root.pendingAction;
             root.pendingAction = null;
             root.dirty = false;
-            if (action) action();
+            if (action)
+                action();
         }
         onRejected: root.pendingAction = null
     }
@@ -285,7 +378,11 @@ Item {
                     root.guarded(() => root.load(name));
                 }
             }
-            DmeButton { objectName: "wallBrushNew"; text: "New"; onClicked: root.guarded(() => root.reset()) }
+            DmeButton {
+                objectName: "wallBrushNew"
+                text: "New"
+                onClicked: root.guarded(() => root.reset())
+            }
             DmeButton {
                 objectName: "wallBrushCopy"
                 text: "Copy as new"
@@ -296,8 +393,15 @@ Item {
                     root.refreshNames();
                 }
             }
-            DmeButton { text: "Remove"; enabled: root.originalName !== ""; onClicked: root.guarded(() => removeDialog.open()) }
-            Text { text: "Name"; color: root.muted }
+            DmeButton {
+                text: "Remove"
+                enabled: root.originalName !== ""
+                onClicked: root.guarded(() => removeDialog.open())
+            }
+            Text {
+                text: "Name"
+                color: root.muted
+            }
             DmeTextField {
                 id: nameField
                 objectName: "wallBrushName"
@@ -326,7 +430,8 @@ Item {
             border.color: editorHost.borderColor
             radius: editorHost.modernUi ? 4 : 0
             Text {
-                x: 8; y: 5
+                x: 8
+                y: 5
                 text: root.unplaced.length > 0 ? "New pieces — drag onto their matching wall shapes below" : "Drop pieces here to place them automatically"
                 color: root.muted
                 font.pixelSize: 11
@@ -334,10 +439,22 @@ Item {
             DropArea {
                 id: trayDrop
                 anchors.fill: parent
-                onDropped: drop => { root.addPickerIds([drop.source.sid]); drop.acceptProposedAction(); }
+                onDropped: drop => {
+                    root.addPickerIds([drop.source.sid]);
+                    drop.acceptProposedAction();
+                }
             }
             Flickable {
-                anchors { left: parent.left; right: parent.right; top: parent.top; bottom: parent.bottom; leftMargin: 8; rightMargin: 8; topMargin: 23; bottomMargin: 4 }
+                anchors {
+                    left: parent.left
+                    right: parent.right
+                    top: parent.top
+                    bottom: parent.bottom
+                    leftMargin: 8
+                    rightMargin: 8
+                    topMargin: 23
+                    bottomMargin: 4
+                }
                 visible: root.unplaced.length > 0
                 clip: true
                 contentWidth: trayPieces.width
@@ -350,9 +467,23 @@ Item {
                         delegate: Item {
                             required property int modelData
                             objectName: "wallBrushUnplaced" + modelData
-                            width: 44; height: 52
-                            Image { anchors.horizontalCenter: parent.horizontalCenter; width: 36; height: 36; source: editorHost.iconSrc(modelData); smooth: false; fillMode: Image.PreserveAspectFit }
-                            Text { anchors.bottom: parent.bottom; anchors.horizontalCenter: parent.horizontalCenter; text: modelData; color: root.muted; font.pixelSize: 10 }
+                            width: 44
+                            height: 52
+                            Image {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                width: 36
+                                height: 36
+                                source: editorHost.iconSrc(modelData)
+                                smooth: false
+                                fillMode: Image.PreserveAspectFit
+                            }
+                            Text {
+                                anchors.bottom: parent.bottom
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                text: modelData
+                                color: root.muted
+                                font.pixelSize: 10
+                            }
                             MouseArea {
                                 anchors.fill: parent
                                 acceptedButtons: Qt.LeftButton | Qt.RightButton
@@ -363,16 +494,24 @@ Item {
                                     pieceGhost.originSlot = -1;
                                     pieceGhost.source = editorHost.iconSrc(modelData);
                                     const point = mapToItem(root, mouse.x, mouse.y);
-                                    pieceGhost.x = point.x - 18; pieceGhost.y = point.y - 18;
+                                    pieceGhost.x = point.x - 18;
+                                    pieceGhost.y = point.y - 18;
                                 }
                                 drag.onActiveChanged: pieceGhost.visible = drag.active
                                 onReleased: {
                                     const ghost = pieceGhost;
-                                    if (ghost.visible) ghost.Drag.drop();
+                                    if (ghost.visible)
+                                        ghost.Drag.drop();
                                     ghost.visible = false;
                                 }
-                                onClicked: mouse => { if (mouse.button === Qt.RightButton) root.removeUnplaced(modelData); }
-                                onDoubleClicked: mouse => { if (mouse.button === Qt.LeftButton) editorHost.revealPickerItem(modelData); }
+                                onClicked: mouse => {
+                                    if (mouse.button === Qt.RightButton)
+                                        root.removeUnplaced(modelData);
+                                }
+                                onDoubleClicked: mouse => {
+                                    if (mouse.button === Qt.LeftButton)
+                                        editorHost.revealPickerItem(modelData);
+                                }
                             }
                         }
                     }
@@ -410,16 +549,47 @@ Item {
                             color: shapeDrop.containsDrag ? Qt.darker(editorHost.accentColor, 2.3) : editorHost.cellColor
                             border.color: shapeDrop.containsDrag ? editorHost.accentColor : editorHost.borderColor
                             border.width: shapeDrop.containsDrag ? 2 : 1
-                            Text { x: 7; y: 5; text: shapeCard.modelData.symbol; color: editorHost.accentColor; font.pixelSize: 16; font.bold: true }
-                            Text { x: 28; y: 7; width: parent.width - 32; text: shapeCard.modelData.label; color: root.ink; font.pixelSize: 10; elide: Text.ElideRight }
+                            Text {
+                                x: 7
+                                y: 5
+                                text: shapeCard.modelData.symbol
+                                color: editorHost.accentColor
+                                font.pixelSize: 16
+                                font.bold: true
+                            }
+                            Text {
+                                x: 28
+                                y: 7
+                                width: parent.width - 32
+                                text: shapeCard.modelData.label
+                                color: root.ink
+                                font.pixelSize: 10
+                                elide: Text.ElideRight
+                            }
                             DropArea {
                                 id: shapeDrop
                                 anchors.fill: parent
-                                onDropped: drop => { root.placeDroppedPiece(shapeCard.slot, drop.source); drop.acceptProposedAction(); }
+                                onDropped: drop => {
+                                    root.placeDroppedPiece(shapeCard.slot, drop.source);
+                                    drop.acceptProposedAction();
+                                }
                             }
-                            Text { visible: shapeCard.pairs.length === 0; anchors.centerIn: parent; text: "Drop a piece"; color: root.muted; font.pixelSize: 10 }
+                            Text {
+                                visible: shapeCard.pairs.length === 0
+                                anchors.centerIn: parent
+                                text: "Drop a piece"
+                                color: root.muted
+                                font.pixelSize: 10
+                            }
                             Flickable {
-                                anchors { left: parent.left; right: parent.right; top: parent.top; bottom: parent.bottom; margins: 5; topMargin: 27 }
+                                anchors {
+                                    left: parent.left
+                                    right: parent.right
+                                    top: parent.top
+                                    bottom: parent.bottom
+                                    margins: 5
+                                    topMargin: 27
+                                }
                                 clip: true
                                 contentWidth: variantsRow.width
                                 contentHeight: height
@@ -436,7 +606,8 @@ Item {
                                             Image {
                                                 objectName: "wallBrushVariant" + shapeCard.slot + "_" + index
                                                 anchors.horizontalCenter: parent.horizontalCenter
-                                                width: 32; height: 32
+                                                width: 32
+                                                height: 32
                                                 source: editorHost.iconSrc(modelData[0])
                                                 smooth: false
                                                 fillMode: Image.PreserveAspectFit
@@ -453,23 +624,40 @@ Item {
                                                         pieceGhost.weight = modelData[1];
                                                         pieceGhost.source = editorHost.iconSrc(modelData[0]);
                                                         const point = mapToItem(root, mouse.x, mouse.y);
-                                                        pieceGhost.x = point.x - 18; pieceGhost.y = point.y - 18;
+                                                        pieceGhost.x = point.x - 18;
+                                                        pieceGhost.y = point.y - 18;
                                                     }
                                                     drag.onActiveChanged: pieceGhost.visible = drag.active
                                                     onReleased: {
                                                         const ghost = pieceGhost;
-                                                        if (ghost.visible) ghost.Drag.drop();
+                                                        if (ghost.visible)
+                                                            ghost.Drag.drop();
                                                         ghost.visible = false;
                                                     }
-                                                    onClicked: mouse => { if (mouse.button === Qt.RightButton) root.removeVariant(shapeCard.slot, index); }
-                                                    onDoubleClicked: mouse => { if (mouse.button === Qt.LeftButton) editorHost.revealPickerItem(modelData[0]); }
+                                                    onClicked: mouse => {
+                                                        if (mouse.button === Qt.RightButton)
+                                                            root.removeVariant(shapeCard.slot, index);
+                                                    }
+                                                    onDoubleClicked: mouse => {
+                                                        if (mouse.button === Qt.LeftButton)
+                                                            editorHost.revealPickerItem(modelData[0]);
+                                                    }
                                                 }
                                             }
-                                            Text { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: modelData[0]; color: root.muted; font.pixelSize: 9 }
+                                            Text {
+                                                width: parent.width
+                                                horizontalAlignment: Text.AlignHCenter
+                                                text: modelData[0]
+                                                color: root.muted
+                                                font.pixelSize: 9
+                                            }
                                             DmeSpinBox {
                                                 objectName: "wallBrushWeight" + shapeCard.slot + "_" + index
-                                                width: 46; height: 19
-                                                from: 0; to: 1000000; value: modelData[1]
+                                                width: 46
+                                                height: 19
+                                                from: 0
+                                                to: 1000000
+                                                value: modelData[1]
                                                 onValueModified: root.setWeight(shapeCard.slot, index, value)
                                             }
                                         }
@@ -480,7 +668,12 @@ Item {
                     }
                 }
             }
-            DmeScrollBar { anchors.right: parent.right; anchors.top: parent.top; anchors.bottom: parent.bottom; flickable: shapeView }
+            DmeScrollBar {
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                flickable: shapeView
+            }
         }
         Text {
             objectName: "wallBrushStatus"
@@ -492,14 +685,21 @@ Item {
         }
         RowLayout {
             Layout.fillWidth: true
-            Item { Layout.fillWidth: true }
+            Item {
+                Layout.fillWidth: true
+            }
             DmeButton {
                 objectName: "wallBrushAddSelected"
                 text: "Add selected"
                 enabled: editorHost.selectedServerIds.length > 0
                 onClicked: root.addPickerIds(editorHost.selectedServerIds)
             }
-            DmeButton { objectName: "wallBrushSave"; text: "Save"; enabled: root.unplaced.length === 0; onClicked: root.save() }
+            DmeButton {
+                objectName: "wallBrushSave"
+                text: "Save"
+                enabled: root.unplaced.length === 0
+                onClicked: root.save()
+            }
             DmeButton {
                 objectName: "wallBrushExport"
                 text: "Export PNG…"
@@ -517,7 +717,9 @@ Item {
                 objectName: "wallBrushExportAll"
                 text: "Export all PNGs (ZIP)…"
                 enabled: root.names.length > 0
-                HoverHandler { id: wallArchiveHover }
+                HoverHandler {
+                    id: wallArchiveHover
+                }
                 ToolTip.visible: wallArchiveHover.hovered
                 ToolTip.text: "Download one PNG per saved wall brush in a ZIP archive."
                 onClicked: {
@@ -530,18 +732,26 @@ Item {
             }
         }
     }
-    Binding { target: nameField; property: "text"; value: root.brushName }
+    Binding {
+        target: nameField
+        property: "text"
+        value: root.brushName
+    }
     Image {
         id: pieceGhost
         property int sid: 0
         property int originSlot: -1
         property int originIndex: -1
         property int weight: 100
-        width: 36; height: 36
-        visible: false; z: 1000; smooth: false
+        width: 36
+        height: 36
+        visible: false
+        z: 1000
+        smooth: false
         fillMode: Image.PreserveAspectFit
         Drag.active: visible
         Drag.source: pieceGhost
-        Drag.hotSpot.x: 18; Drag.hotSpot.y: 18
+        Drag.hotSpot.x: 18
+        Drag.hotSpot.y: 18
     }
 }

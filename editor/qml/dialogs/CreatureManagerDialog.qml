@@ -62,19 +62,13 @@ DmeDialog {
             statusText = "Enter a creature name.";
             return;
         }
-        const saved = Backend.creatureStore.saveCreature(
-                    originalName, nameField.text, npcCheck.checked,
-                    lookTypeField.value, lookItemField.value,
-                    headField.value, bodyField.value,
-                    legsField.value, feetField.value);
+        const saved = Backend.creatureStore.saveCreature(originalName, nameField.text, npcCheck.checked, lookTypeField.value, lookItemField.value, headField.value, bodyField.value, legsField.value, feetField.value);
         statusError = !saved;
-        statusText = saved ? "Creature saved."
-                           : (Backend.creatureStore.errorString || "Could not save the creature.");
+        statusText = saved ? "Creature saved." : (Backend.creatureStore.errorString || "Could not save the creature.");
         if (saved) {
             originalName = nameField.text.trim();
             category = npcCheck.checked ? "npc" : "monster";
-            const row = managerFilter.rowForCreature(originalName,
-                                                     npcCheck.checked);
+            const row = managerFilter.rowForCreature(originalName, npcCheck.checked);
             selectRow(row);
         }
     }
@@ -101,15 +95,9 @@ DmeDialog {
         onAccepted: {
             const result = Backend.creatureStore.importOtFiles(selectedFiles);
             dialog.statusError = result.success !== true;
-            dialog.statusText = result.success
-                ? "Imported " +
-                  result.imported +
-                  " creature(s) from " +
-                  result.selected +
-                  " selected file(s)" +
-                  (result.failed > 0 ? "; " + result.failed + " file(s) failed." : ".")
-                : result.error || "Import failed.";
-            if (result.success && creatureList.count > 0) dialog.selectRow(0);
+            dialog.statusText = result.success ? "Imported " + result.imported + " creature(s) from " + result.selected + " selected file(s)" + (result.failed > 0 ? "; " + result.failed + " file(s) failed." : ".") : result.error || "Import failed.";
+            if (result.success && creatureList.count > 0)
+                dialog.selectRow(0);
         }
     }
 
@@ -119,15 +107,9 @@ DmeDialog {
         onAccepted: {
             const result = Backend.creatureStore.importOtDirectory(selectedFolder);
             dialog.statusError = result.success !== true;
-            dialog.statusText = result.success
-                ? "Imported " +
-                  result.imported +
-                  " creature(s) from " +
-                  result.scanned +
-                  " XML file(s)" +
-                  (result.failed > 0 ? "; " + result.failed + " file(s) failed." : ".")
-                : result.error || "Server directory import failed.";
-            if (result.success && creatureList.count > 0) dialog.selectRow(0);
+            dialog.statusText = result.success ? "Imported " + result.imported + " creature(s) from " + result.scanned + " XML file(s)" + (result.failed > 0 ? "; " + result.failed + " file(s) failed." : ".") : result.error || "Server directory import failed.";
+            if (result.success && creatureList.count > 0)
+                dialog.selectRow(0);
         }
     }
 
@@ -185,9 +167,7 @@ DmeDialog {
 
                             width: creatureList.width
                             height: 42
-                            color: creatureList.currentIndex === index
-                                   ? "#505050"
-                                   : (rowMouse.containsMouse ? "#383838" : "transparent")
+                            color: creatureList.currentIndex === index ? "#505050" : (rowMouse.containsMouse ? "#383838" : "transparent")
 
                             Image {
                                 anchors {
@@ -201,25 +181,11 @@ DmeDialog {
                                 fillMode: Image.PreserveAspectFit
                                 source: {
                                     if (creatureRow.lookType > 0) {
-                                        const frame = Backend.datReader.outfitFramePreview(
-                                                        creatureRow.lookType, 2, false, 0);
-                                        return frame.ids !== undefined && frame.ids.length > 0
-                                                ? Backend.sprReader.outfitThumbnailSource(
-                                                      frame.ids, frame.maskIds || [],
-                                                      frame.width, frame.height,
-                                                      creatureRow.lookHead,
-                                                      creatureRow.lookBody,
-                                                      creatureRow.lookLegs,
-                                                      creatureRow.lookFeet)
-                                                : "";
+                                        const frame = Backend.datReader.outfitFramePreview(creatureRow.lookType, 2, false, 0);
+                                        return frame.ids !== undefined && frame.ids.length > 0 ? Backend.sprReader.outfitThumbnailSource(frame.ids, frame.maskIds || [], frame.width, frame.height, creatureRow.lookHead, creatureRow.lookBody, creatureRow.lookLegs, creatureRow.lookFeet) : "";
                                     }
-                                    const item = Backend.datReader.itemPreview(
-                                                     Backend.otbReader.clientIdForServerId(
-                                                         creatureRow.lookItem));
-                                    return item.ids !== undefined && item.ids.length > 0
-                                            ? Backend.sprReader.itemImageSource(
-                                                  item.ids, item.width, item.height, 1)
-                                            : "";
+                                    const item = Backend.datReader.itemPreview(Backend.otbReader.clientIdForServerId(creatureRow.lookItem));
+                                    return item.ids !== undefined && item.ids.length > 0 ? Backend.sprReader.itemImageSource(item.ids, item.width, item.height, 1) : "";
                                 }
                             }
 
@@ -271,11 +237,9 @@ DmeDialog {
                         enabled: dialog.originalName.length > 0
                         variant: "danger"
                         onClicked: {
-                            const removed = Backend.creatureStore.removeCreature(
-                                              dialog.originalName);
+                            const removed = Backend.creatureStore.removeCreature(dialog.originalName);
                             dialog.statusError = !removed;
-                            dialog.statusText = removed ? "Creature removed."
-                                                        : "Could not remove the creature.";
+                            dialog.statusText = removed ? "Creature removed." : "Could not remove the creature.";
                             dialog.clearEditor();
                             if (creatureList.count > 0)
                                 dialog.selectRow(0);
@@ -304,7 +268,11 @@ DmeDialog {
                 width: 370
                 spacing: 6
 
-                Text { text: "Name"; color: "#999"; font.pixelSize: 11 }
+                Text {
+                    text: "Name"
+                    color: "#999"
+                    font.pixelSize: 11
+                }
                 DmeTextField {
                     id: nameField
                     width: parent.width
@@ -326,7 +294,11 @@ DmeDialog {
                     spacing: 8
                     Column {
                         spacing: 3
-                        Text { text: "Look Type"; color: "#777"; font.pixelSize: 10 }
+                        Text {
+                            text: "Look Type"
+                            color: "#777"
+                            font.pixelSize: 10
+                        }
                         DmeSpinBox {
                             id: lookTypeField
                             width: 130
@@ -336,7 +308,11 @@ DmeDialog {
                     }
                     Column {
                         spacing: 3
-                        Text { text: "Look Item (Server ID)"; color: "#777"; font.pixelSize: 10 }
+                        Text {
+                            text: "Look Item (Server ID)"
+                            color: "#777"
+                            font.pixelSize: 10
+                        }
                         DmeSpinBox {
                             id: lookItemField
                             width: 130
@@ -346,23 +322,70 @@ DmeDialog {
                     }
                 }
 
-                Text { text: "Outfit colors"; color: "#999"; font.pixelSize: 11 }
+                Text {
+                    text: "Outfit colors"
+                    color: "#999"
+                    font.pixelSize: 11
+                }
                 Grid {
                     columns: 2
                     columnSpacing: 10
                     rowSpacing: 5
 
-                    Text { text: "Head"; color: "#777"; width: 70; font.pixelSize: 11 }
-                    DmeSpinBox { id: headField; width: 110; from: 0; to: 255 }
-                    Text { text: "Body"; color: "#777"; width: 70; font.pixelSize: 11 }
-                    DmeSpinBox { id: bodyField; width: 110; from: 0; to: 255 }
-                    Text { text: "Legs"; color: "#777"; width: 70; font.pixelSize: 11 }
-                    DmeSpinBox { id: legsField; width: 110; from: 0; to: 255 }
-                    Text { text: "Feet"; color: "#777"; width: 70; font.pixelSize: 11 }
-                    DmeSpinBox { id: feetField; width: 110; from: 0; to: 255 }
+                    Text {
+                        text: "Head"
+                        color: "#777"
+                        width: 70
+                        font.pixelSize: 11
+                    }
+                    DmeSpinBox {
+                        id: headField
+                        width: 110
+                        from: 0
+                        to: 255
+                    }
+                    Text {
+                        text: "Body"
+                        color: "#777"
+                        width: 70
+                        font.pixelSize: 11
+                    }
+                    DmeSpinBox {
+                        id: bodyField
+                        width: 110
+                        from: 0
+                        to: 255
+                    }
+                    Text {
+                        text: "Legs"
+                        color: "#777"
+                        width: 70
+                        font.pixelSize: 11
+                    }
+                    DmeSpinBox {
+                        id: legsField
+                        width: 110
+                        from: 0
+                        to: 255
+                    }
+                    Text {
+                        text: "Feet"
+                        color: "#777"
+                        width: 70
+                        font.pixelSize: 11
+                    }
+                    DmeSpinBox {
+                        id: feetField
+                        width: 110
+                        from: 0
+                        to: 255
+                    }
                 }
 
-                Item { width: 1; height: 10 }
+                Item {
+                    width: 1
+                    height: 10
+                }
 
                 DmeButton {
                     text: dialog.originalName.length > 0 ? "Save Changes" : "Add Creature"

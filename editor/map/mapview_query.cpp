@@ -74,7 +74,9 @@ QVector3D MapView::previewStepAt(int x, int y, int z, int dx, int dy) const
     if (dx != 0 && dy != 0) {
         // Diagonal floor changes are not valid; do not cut blocked corners.
         return isPreviewWalkable(tx, ty, z) && isPreviewWalkable(x + dx, y, z)
-               && isPreviewWalkable(x, y + dy, z) ? QVector3D(tx, ty, z) : QVector3D(tx, ty, -1);
+                && isPreviewWalkable(x, y + dy, z)
+            ? QVector3D(tx, ty, z)
+            : QVector3D(tx, ty, -1);
     }
     // Resolve server floor-change metadata before testing entrance collision.
     const QVector3D transition = previewTransitionAt(tx, ty, z);
@@ -93,8 +95,7 @@ QVector3D MapView::previewStepAt(int x, int y, int z, int dx, int dy) const
         return count >= 3;
     };
     // OTClient counts elevated objects, rather than summing their pixel heights.
-    if (z > 0 && hasElevation(x, y, z) && isPreviewWalkable(tx, ty, z - 1))
-        return QVector3D(tx, ty, z - 1);
+    if (z > 0 && hasElevation(x, y, z) && isPreviewWalkable(tx, ty, z - 1)) return QVector3D(tx, ty, z - 1);
     if (z < 15 && hasElevation(tx, ty, z + 1) && isPreviewWalkable(tx, ty, z + 1))
         return QVector3D(tx, ty, z + 1);
     return QVector3D(tx, ty, -1);
@@ -107,13 +108,13 @@ QVector3D MapView::previewTransitionAt(int x, int y, int z, bool useItem) const
     auto flagsAt = [&](int tx, int ty, int tz) {
         uint32_t flags = 0;
         const auto *tile = m_otbm->tileAt(tx, ty, tz);
-        if (tile) for (const auto &item : tile->items)
-            flags |= m_otb->floorChangeFlagsForServerId(item.server_id);
+        if (tile)
+            for (const auto &item : tile->items) flags |= m_otb->floorChangeFlagsForServerId(item.server_id);
         return flags;
     };
     const uint32_t flags = flagsAt(x, y, z);
-    constexpr uint32_t down = 1u << 8, north = 1u << 9, east = 1u << 10,
-                       south = 1u << 11, west = 1u << 12, southAlt = 1u << 13, eastAlt = 1u << 14;
+    constexpr uint32_t down = 1u << 8, north = 1u << 9, east = 1u << 10, south = 1u << 11, west = 1u << 12,
+                       southAlt = 1u << 13, eastAlt = 1u << 14;
     bool ladder = false;
     if (const auto *tile = m_otbm->tileAt(x, y, z)) {
         for (const auto &item : tile->items) {
@@ -121,8 +122,7 @@ QVector3D MapView::previewTransitionAt(int x, int y, int z, bool useItem) const
             ladder |= name.contains(QStringLiteral("ladder"), Qt::CaseInsensitive);
         }
     }
-    if (!useItem && ladder && !(flags & down))
-        return QVector3D(x, y, -1);
+    if (!useItem && ladder && !(flags & down)) return QVector3D(x, y, -1);
     if (!(flags & (down | north | east | south | west | southAlt | eastAlt)) && !(useItem && ladder))
         return QVector3D(x, y, -1);
     int tz = z + ((flags & down) ? 1 : -1);
@@ -134,8 +134,10 @@ QVector3D MapView::previewTransitionAt(int x, int y, int z, bool useItem) const
     if (directions & southAlt) ty += sign * 2;
     if (directions & eastAlt) tx += sign * 2;
     if (flags & down) {
-        if (flagsAt(x, y - 1, tz) & southAlt) ty = y - 2;
-        else if (flagsAt(x - 1, y, tz) & eastAlt) tx = x - 2;
+        if (flagsAt(x, y - 1, tz) & southAlt)
+            ty = y - 2;
+        else if (flagsAt(x - 1, y, tz) & eastAlt)
+            tx = x - 2;
     }
     // Scripted ladder actions conventionally land one tile south upstairs.
     if (ladder && !(flags & (down | north | east | south | west | southAlt | eastAlt))) ++ty;
@@ -151,8 +153,7 @@ bool MapView::isPreviewWalkable(int x, int y, int z) const
 
     bool hasGround = false;
     for (const OtbmMapItem &item : tile->items) {
-        hasGround = hasGround || item.is_ground
-                    || m_otb->isClientGroundForServerId(item.server_id);
+        hasGround = hasGround || item.is_ground || m_otb->isClientGroundForServerId(item.server_id);
         // Manual walking follows OTClient's Tile::isWalkable semantics.
         // BlockPathfinder affects automatic path finding, not direct steps.
         if (m_otb->isClientUnpassableForServerId(item.server_id)) return false;
@@ -177,13 +178,11 @@ QVector3D MapView::previewWalkablePositionAt(int x, int y, int preferredZ) const
 
     for (int z = preferredZ; z <= bottom; ++z) {
         const QPoint position = positionOnFloor(z);
-        if (isPreviewWalkable(position.x(), position.y(), z))
-            return QVector3D(position.x(), position.y(), z);
+        if (isPreviewWalkable(position.x(), position.y(), z)) return QVector3D(position.x(), position.y(), z);
     }
     for (int z = preferredZ - 1; z >= top; --z) {
         const QPoint position = positionOnFloor(z);
-        if (isPreviewWalkable(position.x(), position.y(), z))
-            return QVector3D(position.x(), position.y(), z);
+        if (isPreviewWalkable(position.x(), position.y(), z)) return QVector3D(position.x(), position.y(), z);
     }
     return QVector3D(x, y, -1);
 }
@@ -197,8 +196,7 @@ QString MapView::previewBlockReasonAt(int x, int y, int z) const
 
     bool hasGround = false;
     for (const OtbmMapItem &item : tile->items) {
-        hasGround = hasGround || item.is_ground
-                    || m_otb->isClientGroundForServerId(item.server_id);
+        hasGround = hasGround || item.is_ground || m_otb->isClientGroundForServerId(item.server_id);
         if (m_otb->isClientUnpassableForServerId(item.server_id)) {
             const QString name = m_otb->nameForServerId(item.server_id);
             return QStringLiteral("Blocked by %1 (server ID %2)")
@@ -207,8 +205,7 @@ QString MapView::previewBlockReasonAt(int x, int y, int z) const
         }
     }
     if (!hasGround) return QStringLiteral("Tile has no ground at z=%1").arg(z);
-    if (!tile->creature_name.isEmpty())
-        return QStringLiteral("Creature occupies the target tile");
+    if (!tile->creature_name.isEmpty()) return QStringLiteral("Creature occupies the target tile");
     return QString();
 }
 
@@ -221,9 +218,7 @@ int MapView::previewFirstVisibleFloor(int x, int y, int z) const
 
     auto clientItem = [this](const OtbmMapItem &item) -> const ClientItem * {
         const int clientId = m_otb->clientIdForServerId(item.server_id);
-        return clientId > 0
-            ? m_dat->itemByClientId(static_cast<uint16_t>(clientId))
-            : nullptr;
+        return clientId > 0 ? m_dat->itemByClientId(static_cast<uint16_t>(clientId)) : nullptr;
     };
     auto isLookPossible = [&](int tx, int ty, int tz) {
         const OtbmTile *tile = m_otbm->tileAt(tx, ty, tz);
@@ -242,9 +237,9 @@ int MapView::previewFirstVisibleFloor(int x, int y, int z) const
         // bottom-order item first, which is also the order used by our renderer.
         const ClientItem *first = clientItem(tile->items.front());
         if (!first || first->has(ClientProperty::AlwaysVisible)) return false;
-        if (freeView)
-            return first->has(ClientProperty::Ground) || first->has(ClientProperty::Bottom);
-        return first->has(ClientProperty::Ground) || (first->has(ClientProperty::Bottom) && first->has(ClientProperty::MissileBlock));
+        if (freeView) return first->has(ClientProperty::Ground) || first->has(ClientProperty::Bottom);
+        return first->has(ClientProperty::Ground)
+            || (first->has(ClientProperty::Bottom) && first->has(ClientProperty::MissileBlock));
     };
 
     int firstFloor = z > 7 ? qMax(z - 2, 8) : 0;
@@ -253,8 +248,7 @@ int MapView::previewFirstVisibleFloor(int x, int y, int z) const
             const int px = x + dx;
             const int py = y + dy;
             const bool lookPossible = isLookPossible(px, py, z);
-            if (!(dx == 0 && dy == 0)
-                && (std::abs(dx) == std::abs(dy) || !lookPossible)) {
+            if (!(dx == 0 && dy == 0) && (std::abs(dx) == std::abs(dy) || !lookPossible)) {
                 continue;
             }
 
@@ -284,8 +278,7 @@ int MapView::previewFirstVisibleFloor(int x, int y, int z) const
 
 // Value-only input, captured on the owner thread. Pool threads must not read
 // live map readers or Qt item models, including the XML-backed item names.
-struct MapView::QuerySnapshot
-{
+struct MapView::QuerySnapshot {
     struct ItemInfo {
         QString name;
         int clientId = 0;
@@ -293,13 +286,17 @@ struct MapView::QuerySnapshot
         int row = -1;
         bool stackable = false;
     };
+
     std::vector<OtbmTile> tiles;
     std::vector<ItemInfo> items;
     QVariantMap header;
 
     int clientIdForServerId(int id) const { return items[id].clientId; }
+
     int groupForServerId(int id) const { return items[id].group; }
+
     int rowForServerId(int id) const { return items[id].row; }
+
     const QString &nameForServerId(int id) const { return items[id].name; }
 };
 
@@ -312,8 +309,8 @@ std::shared_ptr<const MapView::QuerySnapshot> MapView::captureQuerySnapshot(bool
     snapshot->header = m_otbm->header();
     const auto &tiles = m_otbm->tiles();
     snapshot->tiles.reserve(selectionOnly
-        ? std::min(tiles.size(), static_cast<size_t>(m_selectionController.selected().size()))
-        : tiles.size());
+            ? std::min(tiles.size(), static_cast<size_t>(m_selectionController.selected().size()))
+            : tiles.size());
     for (const OtbmTile &tile : tiles) {
         if (!selectionOnly || m_selectionController.selected().contains(selKey(tile.x, tile.y, tile.z)))
             snapshot->tiles.push_back(tile);
@@ -327,7 +324,8 @@ std::shared_ptr<const MapView::QuerySnapshot> MapView::captureQuerySnapshot(bool
             item.row = m_otb->rowForServerId(id);
             item.name = m_otb->nameForServerId(id);
             const auto *client = m_dat && item.clientId > 0
-                ? m_dat->itemByClientId(static_cast<uint16_t>(item.clientId)) : nullptr;
+                ? m_dat->itemByClientId(static_cast<uint16_t>(item.clientId))
+                : nullptr;
             item.stackable = client && client->has(ClientProperty::Stackable);
         }
     }
@@ -343,12 +341,12 @@ QVariantMap MapView::searchItems(const QString &type, bool selectionOnly) const
 QVariantMap MapView::findItemLocations(int itemId, bool clientId) const
 {
     const auto snapshot = captureQuerySnapshot(false);
-    return queryItems(snapshot.get(), clientId ? QStringLiteral("client") : QStringLiteral("server"),
-                      itemId, 500);
+    return queryItems(
+        snapshot.get(), clientId ? QStringLiteral("client") : QStringLiteral("server"), itemId, 500);
 }
 
-QVariantMap MapView::queryItems(const QuerySnapshot *snapshot, const QString &type,
-                              int itemId, int resultLimit) const
+QVariantMap MapView::queryItems(
+    const QuerySnapshot *snapshot, const QString &type, int itemId, int resultLimit) const
 {
     QVariantMap output;
     QVariantList results;
@@ -366,30 +364,26 @@ QVariantMap MapView::queryItems(const QuerySnapshot *snapshot, const QString &ty
 
     // QVariant maps/lists share their storage: a nested container can appear as
     // both a match and a parent's content without copying its whole subtree.
-    std::function<QVariantMap(const OtbmMapItem &, const OtbmTile &, int,
-                              const QString &, bool)> visit;
-    visit = [&](const OtbmMapItem &item, const OtbmTile &tile, int depth,
-                const QString &containerPath, bool includeContents) -> QVariantMap {
+    std::function<QVariantMap(const OtbmMapItem &, const OtbmTile &, int, const QString &, bool)> visit;
+    visit = [&](const OtbmMapItem &item, const OtbmTile &tile, int depth, const QString &containerPath,
+                bool includeContents) -> QVariantMap {
         if (m_queryCancel.load(std::memory_order_relaxed)) return {};
         QStringList matches;
         const int group = snapshot->groupForServerId(item.server_id);
         const bool hasUnique = item.uniqueId() != 0;
         const bool hasAction = item.actionId() != 0;
-        const bool isContainer =
-            group == static_cast<int>(OtbItemGroup::Container) || item.children() != nullptr;
-        const bool hasText = item.extra
-                             && (!item.extra->text.isEmpty()
-                                 || !item.extra->description.isEmpty());
-        const bool isWritable =
-            group == static_cast<int>(OtbItemGroup::Writeable) || hasText;
+        const bool isContainer
+            = group == static_cast<int>(OtbItemGroup::Container) || item.children() != nullptr;
+        const bool hasText
+            = item.extra && (!item.extra->text.isEmpty() || !item.extra->description.isEmpty());
+        const bool isWritable = group == static_cast<int>(OtbItemGroup::Writeable) || hasText;
 
         if (hasUnique) matches.append(QStringLiteral("Unique ID"));
         if (hasAction) matches.append(QStringLiteral("Action ID"));
         if (isContainer) matches.append(QStringLiteral("Container"));
         if (isWritable) matches.append(QStringLiteral("Writable"));
 
-        const bool match =
-            (normalized == QLatin1String("unique") && hasUnique)
+        const bool match = (normalized == QLatin1String("unique") && hasUnique)
             || (normalized == QLatin1String("action") && hasAction)
             || (normalized == QLatin1String("container") && isContainer)
             || (normalized == QLatin1String("writable") && isWritable)
@@ -408,19 +402,16 @@ QVariantMap MapView::queryItems(const QuerySnapshot *snapshot, const QString &ty
             result.insert(QStringLiteral("y"), tile.y);
             result.insert(QStringLiteral("z"), tile.z);
             result.insert(QStringLiteral("serverId"), item.server_id);
-            result.insert(QStringLiteral("clientId"),
-                          snapshot->clientIdForServerId(item.server_id));
-            result.insert(QStringLiteral("name"),
-                          snapshot->nameForServerId(item.server_id));
+            result.insert(QStringLiteral("clientId"), snapshot->clientIdForServerId(item.server_id));
+            result.insert(QStringLiteral("name"), snapshot->nameForServerId(item.server_id));
             result.insert(QStringLiteral("kind"), matches.join(QStringLiteral(", ")));
             result.insert(QStringLiteral("actionId"), item.actionId());
             result.insert(QStringLiteral("uniqueId"), item.uniqueId());
-            result.insert(QStringLiteral("text"),
-                          item.extra ? item.extra->text : QString());
+            result.insert(QStringLiteral("text"), item.extra ? item.extra->text : QString());
             result.insert(QStringLiteral("depth"), depth);
             result.insert(QStringLiteral("containerPath"), containerPath);
             result.insert(QStringLiteral("childCount"),
-                          item.children() ? static_cast<int>(item.children()->size()) : 0);
+                item.children() ? static_cast<int>(item.children()->size()) : 0);
             result.insert(QStringLiteral("isContainer"), isContainer);
             result.insert(QStringLiteral("count"), item.count);
             result.insert(QStringLiteral("stackable"), snapshot->items[item.server_id].stackable);
@@ -430,8 +421,8 @@ QVariantMap MapView::queryItems(const QuerySnapshot *snapshot, const QString &ty
         if (item.children()) {
             const QString name = snapshot->nameForServerId(item.server_id);
             const QString label = name.isEmpty() ? QStringLiteral("Container %1").arg(item.server_id) : name;
-            const QString nextPath = containerPath.isEmpty()
-                ? label : containerPath + QStringLiteral(" > ") + label;
+            const QString nextPath
+                = containerPath.isEmpty() ? label : containerPath + QStringLiteral(" > ") + label;
             if (describe) contents.reserve(static_cast<qsizetype>(item.children()->size()));
             for (const OtbmMapItem &child : *item.children()) {
                 if (m_queryCancel.load(std::memory_order_relaxed)) break;
@@ -453,11 +444,9 @@ QVariantMap MapView::queryItems(const QuerySnapshot *snapshot, const QString &ty
         }
         if ((++searchTileNumber & 0x7ff) == 0 && searchTileTotal > 0) {
             m_queryProgress.store(
-                static_cast<int>((searchTileNumber * 100) / searchTileTotal),
-                std::memory_order_relaxed);
-            QMetaObject::invokeMethod(const_cast<MapView *>(this),
-                                      &MapView::queryProgressChanged,
-                                      Qt::QueuedConnection);
+                static_cast<int>((searchTileNumber * 100) / searchTileTotal), std::memory_order_relaxed);
+            QMetaObject::invokeMethod(
+                const_cast<MapView *>(this), &MapView::queryProgressChanged, Qt::QueuedConnection);
         }
         for (const OtbmMapItem &item : tile.items) {
             if (m_queryCancel.load(std::memory_order_relaxed)) break;
@@ -465,8 +454,7 @@ QVariantMap MapView::queryItems(const QuerySnapshot *snapshot, const QString &ty
         }
     }
 
-    if (m_queryCancel.load(std::memory_order_relaxed))
-        output.insert(QStringLiteral("cancelled"), true);
+    if (m_queryCancel.load(std::memory_order_relaxed)) output.insert(QStringLiteral("cancelled"), true);
     output.insert(QStringLiteral("results"), results);
     output.insert(QStringLiteral("total"), total);
     output.insert(QStringLiteral("truncated"), total > results.size());
@@ -502,7 +490,14 @@ QVariantMap MapView::analyzeMap(const QuerySnapshot *snapshot) const
     std::vector<bool> seen(65536, false);
     std::array<quint64, 16> floorTiles{};
     std::array<quint64, 16> floorItems{};
-    struct UniqueOccurrence { int x; int y; int z; int serverId; };
+
+    struct UniqueOccurrence {
+        int x;
+        int y;
+        int z;
+        int serverId;
+    };
+
     std::unordered_map<uint16_t, std::vector<UniqueOccurrence>> uniquePositions;
     int problemTotal = 0;
     int missingGround = 0;
@@ -519,9 +514,8 @@ QVariantMap MapView::analyzeMap(const QuerySnapshot *snapshot) const
     int maxY = std::numeric_limits<int>::min();
     int maxZ = std::numeric_limits<int>::min();
 
-    const auto addProblem = [&](const QString &type, const QString &message,
-                                int x, int y, int z, int serverId = 0,
-                                const QVariantList &positions = {}) {
+    const auto addProblem = [&](const QString &type, const QString &message, int x, int y, int z,
+                                int serverId = 0, const QVariantList &positions = {}) {
         ++problemTotal;
         if (problems.size() >= kProblemLimit) return;
         QVariantMap problem;
@@ -531,8 +525,7 @@ QVariantMap MapView::analyzeMap(const QuerySnapshot *snapshot) const
         problem.insert(QStringLiteral("y"), y);
         problem.insert(QStringLiteral("z"), z);
         problem.insert(QStringLiteral("serverId"), serverId);
-        if (!positions.isEmpty())
-            problem.insert(QStringLiteral("positions"), positions);
+        if (!positions.isEmpty()) problem.insert(QStringLiteral("positions"), positions);
         problems.append(problem);
     };
 
@@ -550,14 +543,12 @@ QVariantMap MapView::analyzeMap(const QuerySnapshot *snapshot) const
             }
             if (snapshot->rowForServerId(sid) < 0) {
                 ++unknownItems;
-                addProblem(QStringLiteral("Unknown item"),
-                           QStringLiteral("Unknown Server ID %1").arg(sid),
-                           tile.x, tile.y, tile.z, sid);
+                addProblem(QStringLiteral("Unknown item"), QStringLiteral("Unknown Server ID %1").arg(sid),
+                    tile.x, tile.y, tile.z, sid);
             }
         }
         const uint16_t uid = item.uniqueId();
-        if (uid != 0)
-            uniquePositions[uid].push_back({tile.x, tile.y, tile.z, sid});
+        if (uid != 0) uniquePositions[uid].push_back({tile.x, tile.y, tile.z, sid});
         if (item.children()) {
             for (const OtbmMapItem &child : *item.children()) {
                 if (m_queryCancel.load(std::memory_order_relaxed)) break;
@@ -574,11 +565,10 @@ QVariantMap MapView::analyzeMap(const QuerySnapshot *snapshot) const
             return output;
         }
         if ((++tileNumber & 0x7ff) == 0 && tileTotal > 0) {
-            m_queryProgress.store(static_cast<int>((tileNumber * 100) / tileTotal),
-                                  std::memory_order_relaxed);
-            QMetaObject::invokeMethod(const_cast<MapView *>(this),
-                                      &MapView::queryProgressChanged,
-                                      Qt::QueuedConnection);
+            m_queryProgress.store(
+                static_cast<int>((tileNumber * 100) / tileTotal), std::memory_order_relaxed);
+            QMetaObject::invokeMethod(
+                const_cast<MapView *>(this), &MapView::queryProgressChanged, Qt::QueuedConnection);
         }
         minX = std::min(minX, static_cast<int>(tile.x));
         minY = std::min(minY, static_cast<int>(tile.y));
@@ -596,19 +586,17 @@ QVariantMap MapView::analyzeMap(const QuerySnapshot *snapshot) const
 
         const bool hasGround = !tile.items.empty()
             && snapshot->groupForServerId(tile.items.front().server_id)
-                   == static_cast<int>(OtbItemGroup::Ground);
+                == static_cast<int>(OtbItemGroup::Ground);
         if (!hasGround) {
             ++missingGround;
-            addProblem(QStringLiteral("Missing ground"),
-                       QStringLiteral("Tile has no ground item"),
-                       tile.x, tile.y, tile.z);
+            addProblem(QStringLiteral("Missing ground"), QStringLiteral("Tile has no ground item"), tile.x,
+                tile.y, tile.z);
         }
         if (static_cast<int>(tile.items.size()) >= kHeavyTileThreshold) {
             ++heavyTiles;
             addProblem(QStringLiteral("Heavy tile"),
-                       QStringLiteral("Tile contains %1 top-level items")
-                           .arg(tile.items.size()),
-                       tile.x, tile.y, tile.z);
+                QStringLiteral("Tile contains %1 top-level items").arg(tile.items.size()), tile.x, tile.y,
+                tile.z);
         }
         for (const OtbmMapItem &item : tile.items) {
             if (m_queryCancel.load(std::memory_order_relaxed)) break;
@@ -616,33 +604,28 @@ QVariantMap MapView::analyzeMap(const QuerySnapshot *snapshot) const
         }
     }
 
-    if (m_queryCancel.load(std::memory_order_relaxed))
-        return {{QStringLiteral("cancelled"), true}};
+    if (m_queryCancel.load(std::memory_order_relaxed)) return {{QStringLiteral("cancelled"), true}};
     QVector<int> duplicateIds;
     duplicateIds.reserve(static_cast<qsizetype>(uniquePositions.size()));
     for (const auto &[uid, occurrences] : uniquePositions)
         if (occurrences.size() > 1) duplicateIds.append(uid);
     std::sort(duplicateIds.begin(), duplicateIds.end());
     for (int uid : duplicateIds) {
-        if (m_queryCancel.load(std::memory_order_relaxed))
-            return {{QStringLiteral("cancelled"), true}};
+        if (m_queryCancel.load(std::memory_order_relaxed)) return {{QStringLiteral("cancelled"), true}};
         const auto &occurrences = uniquePositions[static_cast<uint16_t>(uid)];
         QVariantList positions;
         positions.reserve(static_cast<qsizetype>(occurrences.size()));
         for (const UniqueOccurrence &occurrence : occurrences) {
-            if (m_queryCancel.load(std::memory_order_relaxed))
-                return {{QStringLiteral("cancelled"), true}};
-            positions.append(QVariantMap{{QStringLiteral("x"), occurrence.x},
-                                         {QStringLiteral("y"), occurrence.y},
-                                         {QStringLiteral("z"), occurrence.z},
-                                         {QStringLiteral("serverId"), occurrence.serverId}});
+            if (m_queryCancel.load(std::memory_order_relaxed)) return {{QStringLiteral("cancelled"), true}};
+            positions.append(
+                QVariantMap{{QStringLiteral("x"), occurrence.x}, {QStringLiteral("y"), occurrence.y},
+                    {QStringLiteral("z"), occurrence.z}, {QStringLiteral("serverId"), occurrence.serverId}});
         }
         ++duplicateUniqueIds;
         const UniqueOccurrence &first = occurrences.front();
         addProblem(QStringLiteral("Duplicate UID"),
-                   QStringLiteral("Unique ID %1 is used %2 times")
-                       .arg(uid).arg(occurrences.size()),
-                   first.x, first.y, first.z, first.serverId, positions);
+            QStringLiteral("Unique ID %1 is used %2 times").arg(uid).arg(occurrences.size()), first.x,
+            first.y, first.z, first.serverId, positions);
     }
 
     QVector<int> ids;
@@ -660,8 +643,8 @@ QVariantMap MapView::analyzeMap(const QuerySnapshot *snapshot) const
         row.insert(QStringLiteral("serverId"), sid);
         row.insert(QStringLiteral("clientId"), snapshot->clientIdForServerId(sid));
         row.insert(QStringLiteral("name"), snapshot->nameForServerId(sid));
-        row.insert(QStringLiteral("count"),
-                   QVariant::fromValue<qulonglong>(counts[static_cast<size_t>(sid)]));
+        row.insert(
+            QStringLiteral("count"), QVariant::fromValue<qulonglong>(counts[static_cast<size_t>(sid)]));
         row.insert(QStringLiteral("x"), firstX[static_cast<size_t>(sid)]);
         row.insert(QStringLiteral("y"), firstY[static_cast<size_t>(sid)]);
         row.insert(QStringLiteral("z"), firstZ[static_cast<size_t>(sid)]);
@@ -671,10 +654,10 @@ QVariantMap MapView::analyzeMap(const QuerySnapshot *snapshot) const
         if (floorTiles[static_cast<size_t>(z)] == 0) continue;
         QVariantMap floor;
         floor.insert(QStringLiteral("z"), z);
-        floor.insert(QStringLiteral("tiles"),
-                     QVariant::fromValue<qulonglong>(floorTiles[static_cast<size_t>(z)]));
-        floor.insert(QStringLiteral("items"),
-                     QVariant::fromValue<qulonglong>(floorItems[static_cast<size_t>(z)]));
+        floor.insert(
+            QStringLiteral("tiles"), QVariant::fromValue<qulonglong>(floorTiles[static_cast<size_t>(z)]));
+        floor.insert(
+            QStringLiteral("items"), QVariant::fromValue<qulonglong>(floorItems[static_cast<size_t>(z)]));
         floors.append(floor);
     }
 
@@ -715,15 +698,18 @@ bool MapView::startItemSearch(const QString &type, bool selectionOnly)
     emit queryProgressChanged();
     m_queryFuture = QtConcurrent::run([this, snapshot, generation, type] {
         const QVariantMap result = queryItems(snapshot.get(), type, 0, 10000);
-        QMetaObject::invokeMethod(this, [this, result, generation] {
-            m_queryBusy = false;
-            const bool current = generation == m_queryGeneration;
-            if (current && !result.value(QStringLiteral("cancelled")).toBool())
-                m_queryProgress.store(100, std::memory_order_relaxed);
-            emit queryBusyChanged();
-            emit queryProgressChanged();
-            if (generation == m_queryGeneration) emit itemSearchFinished(result);
-        }, Qt::QueuedConnection);
+        QMetaObject::invokeMethod(
+            this,
+            [this, result, generation] {
+                m_queryBusy = false;
+                const bool current = generation == m_queryGeneration;
+                if (current && !result.value(QStringLiteral("cancelled")).toBool())
+                    m_queryProgress.store(100, std::memory_order_relaxed);
+                emit queryBusyChanged();
+                emit queryProgressChanged();
+                if (generation == m_queryGeneration) emit itemSearchFinished(result);
+            },
+            Qt::QueuedConnection);
     });
     return true;
 }
@@ -739,16 +725,20 @@ bool MapView::startItemLocationSearch(int itemId, bool clientId)
     emit queryBusyChanged();
     emit queryProgressChanged();
     m_queryFuture = QtConcurrent::run([this, snapshot, generation, itemId, clientId] {
-        const QVariantMap result = queryItems(snapshot.get(), clientId ? QStringLiteral("client") : QStringLiteral("server"), itemId, 500);
-        QMetaObject::invokeMethod(this, [this, result, generation] {
-            m_queryBusy = false;
-            const bool current = generation == m_queryGeneration;
-            if (current && !result.value(QStringLiteral("cancelled")).toBool())
-                m_queryProgress.store(100, std::memory_order_relaxed);
-            emit queryBusyChanged();
-            emit queryProgressChanged();
-            if (generation == m_queryGeneration) emit itemLocationSearchFinished(result);
-        }, Qt::QueuedConnection);
+        const QVariantMap result = queryItems(
+            snapshot.get(), clientId ? QStringLiteral("client") : QStringLiteral("server"), itemId, 500);
+        QMetaObject::invokeMethod(
+            this,
+            [this, result, generation] {
+                m_queryBusy = false;
+                const bool current = generation == m_queryGeneration;
+                if (current && !result.value(QStringLiteral("cancelled")).toBool())
+                    m_queryProgress.store(100, std::memory_order_relaxed);
+                emit queryBusyChanged();
+                emit queryProgressChanged();
+                if (generation == m_queryGeneration) emit itemLocationSearchFinished(result);
+            },
+            Qt::QueuedConnection);
     });
     return true;
 }
@@ -765,15 +755,18 @@ bool MapView::startMapAnalysis()
     emit queryProgressChanged();
     m_queryFuture = QtConcurrent::run([this, snapshot, generation] {
         const QVariantMap result = analyzeMap(snapshot.get());
-        QMetaObject::invokeMethod(this, [this, result, generation] {
-            m_queryBusy = false;
-            const bool current = generation == m_queryGeneration;
-            if (current && !result.value(QStringLiteral("cancelled")).toBool())
-                m_queryProgress.store(100, std::memory_order_relaxed);
-            emit queryBusyChanged();
-            emit queryProgressChanged();
-            if (generation == m_queryGeneration) emit mapAnalysisFinished(result);
-        }, Qt::QueuedConnection);
+        QMetaObject::invokeMethod(
+            this,
+            [this, result, generation] {
+                m_queryBusy = false;
+                const bool current = generation == m_queryGeneration;
+                if (current && !result.value(QStringLiteral("cancelled")).toBool())
+                    m_queryProgress.store(100, std::memory_order_relaxed);
+                emit queryBusyChanged();
+                emit queryProgressChanged();
+                if (generation == m_queryGeneration) emit mapAnalysisFinished(result);
+            },
+            Qt::QueuedConnection);
     });
     return true;
 }
@@ -789,12 +782,12 @@ void MapView::cancelMapQuery()
     if (m_queryBusy) m_queryCancel.store(true, std::memory_order_relaxed);
 }
 
-QVariantList MapView::mapOverlayData(bool includeTooltips,
-                                     bool includeWaypoints, bool includeHouses,
-                                     bool includeLightSources) const
+QVariantList MapView::mapOverlayData(
+    bool includeTooltips, bool includeWaypoints, bool includeHouses, bool includeLightSources) const
 {
     QVariantList output;
-    if (!m_otbm || (!includeTooltips && !includeWaypoints && !includeHouses && !includeLightSources)) return output;
+    if (!m_otbm || (!includeTooltips && !includeWaypoints && !includeHouses && !includeLightSources))
+        return output;
 
     const int tileSize = std::max(1, m_navigationController.tileSize());
     const int minX = static_cast<int>(std::floor(m_navigationController.originX())) - 1;
@@ -805,36 +798,33 @@ QVariantList MapView::mapOverlayData(bool includeTooltips,
 
     std::lock_guard<std::recursive_mutex> lock(m_dataMutex);
 
-    if (includeWaypoints || includeTooltips) for (const OtbmWaypoint &waypoint : m_otbm->waypoints()) {
-        if (waypoint.z != m_navigationController.floor() || waypoint.x < minX || waypoint.x > maxX
-            || waypoint.y < minY || waypoint.y > maxY) {
-            continue;
-        }
+    if (includeWaypoints || includeTooltips)
+        for (const OtbmWaypoint &waypoint : m_otbm->waypoints()) {
+            if (waypoint.z != m_navigationController.floor() || waypoint.x < minX || waypoint.x > maxX
+                || waypoint.y < minY || waypoint.y > maxY) {
+                continue;
+            }
 
-        QVariantMap entry;
-        entry.insert(QStringLiteral("kind"), QStringLiteral("waypoint"));
-        entry.insert(QStringLiteral("x"), waypoint.x);
-        entry.insert(QStringLiteral("y"), waypoint.y);
-        entry.insert(QStringLiteral("name"), waypoint.name);
-        entry.insert(QStringLiteral("text"),
-                     includeTooltips
-                         ? QStringLiteral("wp: %1").arg(waypoint.name)
-                         : QString());
-        output.append(entry);
-        if (output.size() >= kOverlayLimit) return output;
-    }
+            QVariantMap entry;
+            entry.insert(QStringLiteral("kind"), QStringLiteral("waypoint"));
+            entry.insert(QStringLiteral("x"), waypoint.x);
+            entry.insert(QStringLiteral("y"), waypoint.y);
+            entry.insert(QStringLiteral("name"), waypoint.name);
+            entry.insert(QStringLiteral("text"),
+                includeTooltips ? QStringLiteral("wp: %1").arg(waypoint.name) : QString());
+            output.append(entry);
+            if (output.size() >= kOverlayLimit) return output;
+        }
 
     if (includeHouses) {
         for (const OtbmHouse &house : m_otbm->houses()) {
             if ((house.entryX == 0 && house.entryY == 0 && house.entryZ == 0)
-                || house.entryZ != m_navigationController.floor()
-                || house.entryX < minX || house.entryX > maxX
-                || house.entryY < minY || house.entryY > maxY) continue;
+                || house.entryZ != m_navigationController.floor() || house.entryX < minX
+                || house.entryX > maxX || house.entryY < minY || house.entryY > maxY)
+                continue;
             output.append(QVariantMap{{QStringLiteral("kind"), QStringLiteral("house_exit")},
-                                      {QStringLiteral("x"), house.entryX},
-                                      {QStringLiteral("y"), house.entryY},
-                                      {QStringLiteral("name"), house.name},
-                                      {QStringLiteral("text"), QStringLiteral("EXIT")}});
+                {QStringLiteral("x"), house.entryX}, {QStringLiteral("y"), house.entryY},
+                {QStringLiteral("name"), house.name}, {QStringLiteral("text"), QStringLiteral("EXIT")}});
             if (output.size() >= kOverlayLimit) return output;
         }
     }
@@ -852,13 +842,12 @@ QVariantList MapView::mapOverlayData(bool includeTooltips,
                     const auto chunkIt = floorIt->constFind(chunkKey(chunkX, chunkY));
                     if (chunkIt == floorIt->cend()) continue;
                     for (const OtbmTile *tile : chunkIt.value()) {
-                        if (!tile || tile->x < minX || tile->x > maxX
-                            || tile->y < minY || tile->y > maxY) continue;
+                        if (!tile || tile->x < minX || tile->x > maxX || tile->y < minY || tile->y > maxY)
+                            continue;
                         for (const OtbmMapItem &item : tile->items) {
                             const int clientId = m_otb->clientIdForServerId(item.server_id);
                             if (clientId <= 0) continue;
-                            const ClientItem *client =
-                                m_dat->itemByClientId(static_cast<uint16_t>(clientId));
+                            const ClientItem *client = m_dat->itemByClientId(static_cast<uint16_t>(clientId));
                             if (!client || !client->has(ClientProperty::Light) || client->light_level == 0)
                                 continue;
                             const int lightColor = client->light_color;
@@ -868,8 +857,7 @@ QVariantList MapView::mapOverlayData(bool includeTooltips,
                             entry.insert(QStringLiteral("y"), tile->y);
                             entry.insert(QStringLiteral("name"), QString());
                             entry.insert(QStringLiteral("text"), QString());
-                            entry.insert(QStringLiteral("intensity"),
-                                         static_cast<int>(client->light_level));
+                            entry.insert(QStringLiteral("intensity"), static_cast<int>(client->light_level));
                             entry.insert(QStringLiteral("red"), ((lightColor / 36) % 6) * 51);
                             entry.insert(QStringLiteral("green"), ((lightColor / 6) % 6) * 51);
                             entry.insert(QStringLiteral("blue"), (lightColor % 6) * 51);
@@ -898,8 +886,7 @@ QVariantList MapView::mapOverlayData(bool includeTooltips,
             if (chunkIt == floorIt->cend()) continue;
 
             for (const OtbmTile *tile : chunkIt.value()) {
-                if (!tile || tile->x < minX || tile->x > maxX
-                    || tile->y < minY || tile->y > maxY) {
+                if (!tile || tile->x < minX || tile->x > maxX || tile->y < minY || tile->y > maxY) {
                     continue;
                 }
 
@@ -910,19 +897,15 @@ QVariantList MapView::mapOverlayData(bool includeTooltips,
                     if (children && !children->empty()) {
                         QStringList lines;
                         lines.append(QStringLiteral("id: %1").arg(item.server_id));
-                        if (item.actionId() > 0)
-                            lines.append(QStringLiteral("aid: %1").arg(item.actionId()));
-                        if (item.uniqueId() > 0)
-                            lines.append(QStringLiteral("uid: %1").arg(item.uniqueId()));
+                        if (item.actionId() > 0) lines.append(QStringLiteral("aid: %1").arg(item.actionId()));
+                        if (item.uniqueId() > 0) lines.append(QStringLiteral("uid: %1").arg(item.uniqueId()));
 
                         QVariantList contents;
-                        const int visibleItems = std::min<int>(
-                            static_cast<int>(children->size()), 16);
+                        const int visibleItems = std::min<int>(static_cast<int>(children->size()), 16);
                         for (int childIndex = 0; childIndex < visibleItems; ++childIndex) {
                             const OtbmMapItem &child = (*children)[static_cast<size_t>(childIndex)];
-                            contents.append(itemContextInfo(child, childIndex,
-                                                           tile->x, tile->y,
-                                                           m_navigationController.floor()));
+                            contents.append(itemContextInfo(
+                                child, childIndex, tile->x, tile->y, m_navigationController.floor()));
                         }
 
                         QVariantMap containerEntry;
@@ -930,44 +913,36 @@ QVariantList MapView::mapOverlayData(bool includeTooltips,
                         containerEntry.insert(QStringLiteral("x"), tile->x);
                         containerEntry.insert(QStringLiteral("y"), tile->y);
                         containerEntry.insert(QStringLiteral("name"),
-                                              m_otb ? m_otb->nameForServerId(item.server_id)
-                                                    : QString());
+                            m_otb ? m_otb->nameForServerId(item.server_id) : QString());
                         containerEntry.insert(QStringLiteral("text"), lines.join(QLatin1Char('\n')));
                         containerEntry.insert(QStringLiteral("items"), contents);
-                        containerEntry.insert(QStringLiteral("itemCount"),
-                                              static_cast<int>(children->size()));
+                        containerEntry.insert(
+                            QStringLiteral("itemCount"), static_cast<int>(children->size()));
                         output.append(containerEntry);
                         if (output.size() >= kOverlayLimit) return output;
                         continue;
                     }
-                    const bool special =
-                        item.actionId() > 0 || item.uniqueId() > 0 || item.depotId() > 0
-                        || (extra && (extra->door_id > 0 || extra->tier > 0
-                                      || extra->has_teleport || !extra->text.isEmpty()
-                                      || !extra->description.isEmpty()));
+                    const bool special = item.actionId() > 0 || item.uniqueId() > 0 || item.depotId() > 0
+                        || (extra
+                            && (extra->door_id > 0 || extra->tier > 0 || extra->has_teleport
+                                || !extra->text.isEmpty() || !extra->description.isEmpty()));
                     if (!special) continue;
 
                     QStringList lines;
                     lines.append(QStringLiteral("id: %1").arg(item.server_id));
-                    if (item.actionId() > 0)
-                        lines.append(QStringLiteral("aid: %1").arg(item.actionId()));
-                    if (item.uniqueId() > 0)
-                        lines.append(QStringLiteral("uid: %1").arg(item.uniqueId()));
-                    if (item.depotId() > 0)
-                        lines.append(QStringLiteral("depot id: %1").arg(item.depotId()));
+                    if (item.actionId() > 0) lines.append(QStringLiteral("aid: %1").arg(item.actionId()));
+                    if (item.uniqueId() > 0) lines.append(QStringLiteral("uid: %1").arg(item.uniqueId()));
+                    if (item.depotId() > 0) lines.append(QStringLiteral("depot id: %1").arg(item.depotId()));
                     if (extra) {
                         if (extra->door_id > 0)
                             lines.append(QStringLiteral("door id: %1").arg(extra->door_id));
-                        if (extra->tier > 0)
-                            lines.append(QStringLiteral("tier: %1").arg(extra->tier));
+                        if (extra->tier > 0) lines.append(QStringLiteral("tier: %1").arg(extra->tier));
                         if (!extra->text.isEmpty())
                             lines.append(QStringLiteral("text: %1").arg(extra->text.left(160)));
                         if (!extra->description.isEmpty())
-                            lines.append(QStringLiteral("description: %1")
-                                             .arg(extra->description.left(160)));
+                            lines.append(QStringLiteral("description: %1").arg(extra->description.left(160)));
                         if (extra->has_teleport) {
-                            lines.append(
-                                QStringLiteral("destination: %1, %2, %3")
+                            lines.append(QStringLiteral("destination: %1, %2, %3")
                                     .arg(extra->tele_x)
                                     .arg(extra->tele_y)
                                     .arg(extra->tele_z));
@@ -982,8 +957,7 @@ QVariantList MapView::mapOverlayData(bool includeTooltips,
                 entry.insert(QStringLiteral("x"), tile->x);
                 entry.insert(QStringLiteral("y"), tile->y);
                 entry.insert(QStringLiteral("name"), QString());
-                entry.insert(QStringLiteral("text"),
-                             itemTooltips.join(QStringLiteral("\n\n")));
+                entry.insert(QStringLiteral("text"), itemTooltips.join(QStringLiteral("\n\n")));
                 output.append(entry);
                 if (output.size() >= kOverlayLimit) return output;
             }
@@ -1000,37 +974,50 @@ QVariantList MapView::previewMonsterLabels(int centerX, int centerY, int z, int 
     const int halfX = std::clamp(columns, 1, 512) / 2 + 2;
     const int halfY = std::clamp(rows, 1, 512) / 2 + 2;
     const auto floorIt = m_chunkStore.tiles().constFind(z);
-    const auto previewFloor=m_luaPreviewChunks.constFind(z);
-    if (floorIt == m_chunkStore.tiles().cend() && previewFloor==m_luaPreviewChunks.cend()) return result;
+    const auto previewFloor = m_luaPreviewChunks.constFind(z);
+    if (floorIt == m_chunkStore.tiles().cend() && previewFloor == m_luaPreviewChunks.cend()) return result;
     for (int cy = floorDiv(centerY - halfY, kChunkTiles); cy <= floorDiv(centerY + halfY, kChunkTiles); ++cy)
-        for (int cx = floorDiv(centerX - halfX, kChunkTiles); cx <= floorDiv(centerX + halfX, kChunkTiles); ++cx) {
-            QVector<const OtbmTile*> visible;
-            if(floorIt!=m_chunkStore.tiles().cend()){
-                const auto chunk=floorIt->constFind(chunkKey(cx,cy));
-                if(chunk!=floorIt->cend())for(const auto *tile:chunk.value())if(!m_luaPreviewTiles.contains(selKey(tile->x,tile->y,tile->z)))visible.append(tile);
+        for (int cx = floorDiv(centerX - halfX, kChunkTiles); cx <= floorDiv(centerX + halfX, kChunkTiles);
+            ++cx) {
+            QVector<const OtbmTile *> visible;
+            if (floorIt != m_chunkStore.tiles().cend()) {
+                const auto chunk = floorIt->constFind(chunkKey(cx, cy));
+                if (chunk != floorIt->cend())
+                    for (const auto *tile : chunk.value())
+                        if (!m_luaPreviewTiles.contains(selKey(tile->x, tile->y, tile->z)))
+                            visible.append(tile);
             }
-            if(previewFloor!=m_luaPreviewChunks.cend())for(auto k:previewFloor->value(chunkKey(cx,cy))){auto t=m_luaPreviewTiles.constFind(k);if(t!=m_luaPreviewTiles.cend())visible.append(&t.value());}
+            if (previewFloor != m_luaPreviewChunks.cend())
+                for (auto k : previewFloor->value(chunkKey(cx, cy))) {
+                    auto t = m_luaPreviewTiles.constFind(k);
+                    if (t != m_luaPreviewTiles.cend()) visible.append(&t.value());
+                }
             for (const auto *tile : visible) {
-                if (!tile || tile->creature_name.isEmpty()
-                    || std::abs(tile->x - centerX) > halfX || std::abs(tile->y - centerY) > halfY) continue;
+                if (!tile || tile->creature_name.isEmpty() || std::abs(tile->x - centerX) > halfX
+                    || std::abs(tile->y - centerY) > halfY)
+                    continue;
                 const auto *creature = m_creatureStore->byName(tile->creature_name);
                 if (!creature) continue;
                 const auto *outfit = creature->lookType > 0
                     ? m_dat->outfitByLookType(static_cast<uint16_t>(creature->lookType))
-                    : (m_otb && creature->lookItem > 0 ? m_dat->itemByClientId(static_cast<uint16_t>(m_otb->clientIdForServerId(creature->lookItem))) : nullptr);
+                    : (m_otb && creature->lookItem > 0 ? m_dat->itemByClientId(static_cast<uint16_t>(
+                                                             m_otb->clientIdForServerId(creature->lookItem)))
+                                                       : nullptr);
                 if (!outfit || outfit->sprite_ids.empty()) continue;
                 int elevation = 0;
-                if (m_otb) for (const auto &item : tile->items) {
-                    const auto *client = m_dat->itemByClientId(static_cast<uint16_t>(m_otb->clientIdForServerId(item.server_id)));
-                    if (client && client->has(ClientProperty::Elevation)) elevation += client->elevation;
-                }
+                if (m_otb)
+                    for (const auto &item : tile->items) {
+                        const auto *client = m_dat->itemByClientId(
+                            static_cast<uint16_t>(m_otb->clientIdForServerId(item.server_id)));
+                        if (client && client->has(ClientProperty::Elevation)) elevation += client->elevation;
+                    }
                 static thread_local IngamePreviewScene information;
-                const auto bitmap = information.nameBitmap(tile->creature_name.value(), tile->creature_is_npc);
+                const auto bitmap
+                    = information.nameBitmap(tile->creature_name.value(), tile->creature_is_npc);
                 result.append(QVariantMap{{QStringLiteral("name"), tile->creature_name.value()},
                     {QStringLiteral("nameSource"), bitmap.value("nameSource")},
-                    {QStringLiteral("nameWidth"), bitmap.value("nameWidth")},
-                    {QStringLiteral("x"), tile->x}, {QStringLiteral("y"), tile->y},
-                    {QStringLiteral("elevation"), elevation},
+                    {QStringLiteral("nameWidth"), bitmap.value("nameWidth")}, {QStringLiteral("x"), tile->x},
+                    {QStringLiteral("y"), tile->y}, {QStringLiteral("elevation"), elevation},
                     {QStringLiteral("npc"), tile->creature_is_npc}});
             }
         }
@@ -1057,8 +1044,7 @@ QVariantList MapView::findNumberedZoneAreas(int id, bool selectionOnly) const
                 const auto *tile = m_otbm->tileAt(selX(key), selY(key), selZ(key));
                 if (!tile) continue;
                 for (auto zone : tile->zone_ids.values()) {
-                    if (id == 0 || zone == id)
-                        selectedZones[zone][tile->z] |= QRect(tile->x, tile->y, 1, 1);
+                    if (id == 0 || zone == id) selectedZones[zone][tile->z] |= QRect(tile->x, tile->y, 1, 1);
                 }
             }
             for (auto it = selectedZones.cbegin(); it != selectedZones.cend(); ++it)

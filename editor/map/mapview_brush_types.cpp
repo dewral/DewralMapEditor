@@ -29,7 +29,7 @@ void MapView::paintGroundBrushAt(int cx, int cy)
     std::vector<std::pair<int, int>> footprint;
     for (int dy = -m_brushController.size(); dy <= m_brushController.size(); ++dy)
         for (int dx = -m_brushController.size(); dx <= m_brushController.size(); ++dx)
-            if (brushCovers(dx, dy)) footprint.push_back({ cx + dx, cy + dy });
+            if (brushCovers(dx, dy)) footprint.push_back({cx + dx, cy + dy});
     if (footprint.empty()) return;
 
     beginEditBatch();
@@ -55,6 +55,7 @@ void MapView::paintGroundBrushAt(int cx, int cy)
     m_brushController.bulkEdit() = savedBulk;
     endEditBatch();
 }
+
 void MapView::paintDoodadBrushAt(int cx, int cy)
 {
     std::lock_guard<std::recursive_mutex> dlk(m_dataMutex);
@@ -63,7 +64,7 @@ void MapView::paintDoodadBrushAt(int cx, int cy)
     std::vector<std::pair<int, int>> footprint;
     for (int dy = -m_brushController.size(); dy <= m_brushController.size(); ++dy)
         for (int dx = -m_brushController.size(); dx <= m_brushController.size(); ++dx)
-            if (brushCovers(dx, dy)) footprint.push_back({ cx + dx, cy + dy });
+            if (brushCovers(dx, dy)) footprint.push_back({cx + dx, cy + dy});
     if (footprint.empty()) return;
 
     beginEditBatch();
@@ -78,9 +79,9 @@ void MapView::paintDoodadBrushAt(int cx, int cy)
         if (m_brushController.placed().contains(pk)) continue;
         m_brushController.placed().insert(pk);
 
-        QVector<BrushStore::DoodadTile> tiles =
-            m_brushController.doodadVariant() >= 0 ? m_brushController.store()->doodadVariantTiles(name, m_brushController.doodadVariant())
-                                 : m_brushController.store()->pickDoodad(name);
+        QVector<BrushStore::DoodadTile> tiles = m_brushController.doodadVariant() >= 0
+            ? m_brushController.store()->doodadVariantTiles(name, m_brushController.doodadVariant())
+            : m_brushController.store()->pickDoodad(name);
         tiles = rotatedDoodadTiles(std::move(tiles), m_brushController.doodadRotation());
         for (const BrushStore::DoodadTile &t : tiles) {
             const int tx = p.first + t.dx, ty = p.second + t.dy;
@@ -101,8 +102,7 @@ bool MapView::tileHasCarpetBrush(int x, int y, const QString &name) const
     const OtbmTile *tile = currentFloorTileAt(x, y);
     if (!tile || !m_brushController.store()) return false;
     for (const OtbmMapItem &item : tile->items)
-        if (m_brushController.store()->carpetBrushForServerId(item.server_id) == name)
-            return true;
+        if (m_brushController.store()->carpetBrushForServerId(item.server_id) == name) return true;
     return false;
 }
 
@@ -111,8 +111,7 @@ bool MapView::tileHasTableBrush(int x, int y, const QString &name) const
     const OtbmTile *tile = currentFloorTileAt(x, y);
     if (!tile || !m_brushController.store()) return false;
     for (const OtbmMapItem &item : tile->items)
-        if (m_brushController.store()->tableBrushForServerId(item.server_id) == name)
-            return true;
+        if (m_brushController.store()->tableBrushForServerId(item.server_id) == name) return true;
     return false;
 }
 
@@ -122,29 +121,23 @@ void MapView::recomputeCarpetAt(int x, int y, const QString &name)
     if (!tile || !m_brushController.store() || !m_otbm) return;
     int itemIndex = -1;
     for (int i = 0; i < static_cast<int>(tile->items.size()); ++i) {
-        if (m_brushController.store()->carpetBrushForServerId(
-                tile->items[static_cast<size_t>(i)].server_id) == name) {
+        if (m_brushController.store()->carpetBrushForServerId(tile->items[static_cast<size_t>(i)].server_id)
+            == name) {
             itemIndex = i;
             break;
         }
     }
     if (itemIndex < 0) return;
 
-    const int id = m_brushController.store()->computeCarpetItem(
-        name,
-        tileHasCarpetBrush(x - 1, y - 1, name),
-        tileHasCarpetBrush(x, y - 1, name),
-        tileHasCarpetBrush(x + 1, y - 1, name),
-        tileHasCarpetBrush(x - 1, y, name),
-        tileHasCarpetBrush(x + 1, y, name),
-        tileHasCarpetBrush(x - 1, y + 1, name),
-        tileHasCarpetBrush(x, y + 1, name),
+    const int id = m_brushController.store()->computeCarpetItem(name, tileHasCarpetBrush(x - 1, y - 1, name),
+        tileHasCarpetBrush(x, y - 1, name), tileHasCarpetBrush(x + 1, y - 1, name),
+        tileHasCarpetBrush(x - 1, y, name), tileHasCarpetBrush(x + 1, y, name),
+        tileHasCarpetBrush(x - 1, y + 1, name), tileHasCarpetBrush(x, y + 1, name),
         tileHasCarpetBrush(x + 1, y + 1, name));
-    if (id <= 0
-        || tile->items[static_cast<size_t>(itemIndex)].server_id == id) return;
+    if (id <= 0 || tile->items[static_cast<size_t>(itemIndex)].server_id == id) return;
     ensureItemSprites(id);
-    if (m_otbm->setItemServerIdAt(x, y, m_navigationController.floor(), itemIndex,
-                                  static_cast<uint16_t>(id))) {
+    if (m_otbm->setItemServerIdAt(
+            x, y, m_navigationController.floor(), itemIndex, static_cast<uint16_t>(id))) {
         onTileEdited(x, y, m_navigationController.floor());
     }
 }
@@ -155,25 +148,21 @@ void MapView::recomputeTableAt(int x, int y, const QString &name)
     if (!tile || !m_brushController.store() || !m_otbm) return;
     int itemIndex = -1;
     for (int i = 0; i < static_cast<int>(tile->items.size()); ++i) {
-        if (m_brushController.store()->tableBrushForServerId(
-                tile->items[static_cast<size_t>(i)].server_id) == name) {
+        if (m_brushController.store()->tableBrushForServerId(tile->items[static_cast<size_t>(i)].server_id)
+            == name) {
             itemIndex = i;
             break;
         }
     }
     if (itemIndex < 0) return;
 
-    const int id = m_brushController.store()->computeTableItem(
-        name,
-        tileHasTableBrush(x, y - 1, name),
-        tileHasTableBrush(x - 1, y, name),
-        tileHasTableBrush(x + 1, y, name),
+    const int id = m_brushController.store()->computeTableItem(name, tileHasTableBrush(x, y - 1, name),
+        tileHasTableBrush(x - 1, y, name), tileHasTableBrush(x + 1, y, name),
         tileHasTableBrush(x, y + 1, name));
-    if (id <= 0
-        || tile->items[static_cast<size_t>(itemIndex)].server_id == id) return;
+    if (id <= 0 || tile->items[static_cast<size_t>(itemIndex)].server_id == id) return;
     ensureItemSprites(id);
-    if (m_otbm->setItemServerIdAt(x, y, m_navigationController.floor(), itemIndex,
-                                  static_cast<uint16_t>(id))) {
+    if (m_otbm->setItemServerIdAt(
+            x, y, m_navigationController.floor(), itemIndex, static_cast<uint16_t>(id))) {
         onTileEdited(x, y, m_navigationController.floor());
     }
 }
@@ -194,17 +183,14 @@ void MapView::paintCarpetBrushAt(int cx, int cy)
             m_brushController.placed().insert(key);
             if (!tileHasCarpetBrush(x, y, name)) {
                 const int id = m_brushController.store()->computeCarpetItem(
-                    name, false, false, false, false,
-                    false, false, false, false);
+                    name, false, false, false, false, false, false, false, false);
                 if (id > 0) placeItemAt(x, y, id);
             }
             for (int ay = -1; ay <= 1; ++ay)
-                for (int ax = -1; ax <= 1; ++ax)
-                    affected.insert({x + ax, y + ay});
+                for (int ax = -1; ax <= 1; ++ax) affected.insert({x + ax, y + ay});
         }
     }
-    for (const auto &position : affected)
-        recomputeCarpetAt(position.first, position.second, name);
+    for (const auto &position : affected) recomputeCarpetAt(position.first, position.second, name);
 }
 
 void MapView::paintTableBrushAt(int cx, int cy)
@@ -222,8 +208,7 @@ void MapView::paintTableBrushAt(int cx, int cy)
             if (m_brushController.placed().contains(key)) continue;
             m_brushController.placed().insert(key);
             if (!tileHasTableBrush(x, y, name)) {
-                const int id = m_brushController.store()->computeTableItem(
-                    name, false, false, false, false);
+                const int id = m_brushController.store()->computeTableItem(name, false, false, false, false);
                 if (id > 0) placeItemAt(x, y, id);
             }
             affected.insert({x, y});
@@ -233,8 +218,7 @@ void MapView::paintTableBrushAt(int cx, int cy)
             affected.insert({x, y + 1});
         }
     }
-    for (const auto &position : affected)
-        recomputeTableAt(position.first, position.second, name);
+    for (const auto &position : affected) recomputeTableAt(position.first, position.second, name);
 }
 
 void MapView::paintDoorBrushAt(int cx, int cy)
@@ -250,13 +234,11 @@ void MapView::paintDoorBrushAt(int cx, int cy)
             m_brushController.placed().insert(key);
             const OtbmTile *tile = currentFloorTileAt(x, y);
             if (!tile) continue;
-            for (int index = static_cast<int>(tile->items.size()) - 1;
-                 index >= 0; --index) {
-                const int source =
-                    tile->items[static_cast<size_t>(index)].server_id;
+            for (int index = static_cast<int>(tile->items.size()) - 1; index >= 0; --index) {
+                const int source = tile->items[static_cast<size_t>(index)].server_id;
                 if (m_brushController.store()->wallBrushForServerId(source).isEmpty()) continue;
-                const int target =
-                    m_brushController.store()->doorBrushItem(source, m_brushController.doorBrushId());
+                const int target
+                    = m_brushController.store()->doorBrushItem(source, m_brushController.doorBrushId());
                 if (target <= 0) break;
                 int doorId = 0;
                 if (tile->is_house) {
@@ -274,8 +256,9 @@ void MapView::paintDoorBrushAt(int cx, int cy)
                 bool changed = m_otbm->setItemServerIdAt(
                     x, y, m_navigationController.floor(), index, static_cast<uint16_t>(target));
                 if (doorId > 0)
-                    changed = m_otbm->setItemDoorIdAt(x, y, m_navigationController.floor(),
-                                                     index, static_cast<uint8_t>(doorId)) || changed;
+                    changed = m_otbm->setItemDoorIdAt(
+                                  x, y, m_navigationController.floor(), index, static_cast<uint8_t>(doorId))
+                        || changed;
                 if (changed) {
                     onTileEdited(x, y, m_navigationController.floor());
                 }
@@ -291,8 +274,7 @@ bool MapView::tileHasWallBrush(int x, int y, const QString &name) const
     const OtbmTile *tile = currentFloorTileAt(x, y);
     if (!tile) return false;
     for (const OtbmMapItem &it : tile->items)
-        if (m_brushController.store()->wallBrushForServerId(it.server_id) == name)
-            return true;
+        if (m_brushController.store()->wallBrushForServerId(it.server_id) == name) return true;
     return false;
 }
 
@@ -324,19 +306,16 @@ void MapView::recomputeWallAt(int x, int y, const QString &name)
             }
 
     if (existingDoor > 0) {
-        const int matchingDoor =
-            m_brushController.store()->doorBrushItem(newId, existingDoor);
+        const int matchingDoor = m_brushController.store()->doorBrushItem(newId, existingDoor);
         if (matchingDoor > 0) newId = matchingDoor;
     }
 
     if (oldWalls.size() == 1 && oldWalls[0] == static_cast<uint16_t>(newId)) return;
 
     std::lock_guard<std::recursive_mutex> dlk(m_dataMutex);
-    if (!oldWalls.empty())
-        m_otbm->removeItemsById(x, y, m_navigationController.floor(), oldWalls);
+    if (!oldWalls.empty()) m_otbm->removeItemsById(x, y, m_navigationController.floor(), oldWalls);
     replacement.server_id = static_cast<uint16_t>(newId);
-    if (!isHouseDoorItem(replacement.server_id) && replacement.extra)
-        replacement.extra->door_id = 0;
+    if (!isHouseDoorItem(replacement.server_id) && replacement.extra) replacement.extra->door_id = 0;
     placeItemOnFloor(x, y, m_navigationController.floor(), replacement);
 }
 
@@ -348,7 +327,7 @@ void MapView::paintWallBrushAt(int cx, int cy)
     std::vector<std::pair<int, int>> footprint;
     for (int dy = -m_brushController.size(); dy <= m_brushController.size(); ++dy)
         for (int dx = -m_brushController.size(); dx <= m_brushController.size(); ++dx)
-            if (brushCovers(dx, dy)) footprint.push_back({ cx + dx, cy + dy });
+            if (brushCovers(dx, dy)) footprint.push_back({cx + dx, cy + dy});
     if (footprint.empty()) return;
 
     beginEditBatch();
@@ -359,19 +338,16 @@ void MapView::paintWallBrushAt(int cx, int cy)
 
     const int pole = m_brushController.store()->wallPoleItem(name);
     for (const auto &p : footprint)
-        if (pole > 0 && !tileHasWallBrush(p.first, p.second, name))
-            placeItemAt(p.first, p.second, pole);
+        if (pole > 0 && !tileHasWallBrush(p.first, p.second, name)) placeItemAt(p.first, p.second, pole);
 
     std::set<std::pair<int, int>> toWall;
-    static const int dxs[4] = { 0, -1, 1, 0 };
-    static const int dys[4] = { -1, 0, 0, 1 };
+    static const int dxs[4] = {0, -1, 1, 0};
+    static const int dys[4] = {-1, 0, 0, 1};
     for (const auto &p : footprint) {
         toWall.insert(p);
-        for (int i = 0; i < 4; ++i)
-            toWall.insert({ p.first + dxs[i], p.second + dys[i] });
+        for (int i = 0; i < 4; ++i) toWall.insert({p.first + dxs[i], p.second + dys[i]});
     }
-    for (const auto &p : toWall)
-        recomputeWallAt(p.first, p.second, name);
+    for (const auto &p : toWall) recomputeWallAt(p.first, p.second, name);
 
     m_placeEffect = savedFx;
     m_brushController.bulkEdit() = savedBulk;

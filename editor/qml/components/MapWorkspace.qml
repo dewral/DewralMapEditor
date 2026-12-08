@@ -52,15 +52,18 @@ Item {
         Backend.fileTools.setClipboard(positionText(format));
     }
 
-
-
     Loader {
         objectName: "mapChatBackground"
         anchors.fill: parent
         active: workspace.tibiaUi
         sourceComponent: BorderImage {
             source: Qt.resolvedUrl("../themes/tibia/images/2pixel-up-frame-borderimage-upside-down.png")
-            border { left: 2; top: 2; right: 2; bottom: 2 }
+            border {
+                left: 2
+                top: 2
+                right: 2
+                bottom: 2
+            }
             horizontalTileMode: BorderImage.Repeat
             verticalTileMode: BorderImage.Repeat
             rotation: 180
@@ -71,21 +74,36 @@ Item {
         objectName: "tibiaMapVerticalScroll"
         visible: workspace.tibiaUi && Backend.otbmReader.loaded
         mapView: workspace.mapView
-        anchors.right: parent.right; anchors.top: parent.top; anchors.bottom: parent.bottom
-        anchors.margins: 4; anchors.bottomMargin: 16; width: 12
+        anchors.right: parent.right
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
+        anchors.margins: 4
+        anchors.bottomMargin: 16
+        width: 12
     }
     TibiaSkin.TibiaMapScrollBar {
         objectName: "tibiaMapHorizontalScroll"
         visible: workspace.tibiaUi && Backend.otbmReader.loaded
-        mapView: workspace.mapView; horizontal: true
-        anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
-        anchors.margins: 4; anchors.rightMargin: 16; height: 12
+        mapView: workspace.mapView
+        horizontal: true
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        anchors.margins: 4
+        anchors.rightMargin: 16
+        height: 12
     }
     Loader {
         visible: workspace.tibiaUi && Backend.otbmReader.loaded
-        active: visible; width: 12; height: 12
-        anchors.right: parent.right; anchors.bottom: parent.bottom; anchors.margins: 4
-        sourceComponent: TibiaSkin.TibiaClassicFrame { kind: "button" }
+        active: visible
+        width: 12
+        height: 12
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        anchors.margins: 4
+        sourceComponent: TibiaSkin.TibiaClassicFrame {
+            kind: "button"
+        }
     }
     Column {
         id: errorArea
@@ -196,8 +214,7 @@ Item {
             }
             onContextMenuRequested: (x, y) => {
                 mapArea.ctx = mapView.contextInfo();
-                mapArea.brushOptions = ContextBrushes.options(mapArea.ctx, mapView,
-                    Backend.tilesetStore, Backend.brushStore);
+                mapArea.brushOptions = ContextBrushes.options(mapArea.ctx, mapView, Backend.tilesetStore, Backend.brushStore);
                 contextMenu.popup(x, y);
             }
             onPropertiesRequested: {
@@ -228,7 +245,12 @@ Item {
             z: 6
         }
 
-        GenerationMaskOverlay { anchors.fill: parent; mapView: workspace.mapView; session: workspace.proceduralBrushSession; z: 4 }
+        GenerationMaskOverlay {
+            anchors.fill: parent
+            mapView: workspace.mapView
+            session: workspace.proceduralBrushSession
+            z: 4
+        }
 
         WeatherLayer {
             visible: weatherRegionLayer.testingMap || !weatherRegionLayer.previewEnabled
@@ -253,7 +275,7 @@ Item {
         }
 
         IngamePreviewPanel {
-            dockHost:workspace.previewDockHost
+            dockHost: workspace.previewDockHost
             mapView: mapView
             settings: workspace.settings
         }
@@ -385,9 +407,7 @@ Item {
                 text: "Select Creature"
                 visible: mapArea.ctx.singleTile && mapArea.ctx.creatureName !== ""
                 height: visible ? implicitHeight : 0
-                onTriggered: workspace.paletteNavigator.selectCreature(
-                                 mapArea.ctx.creatureName,
-                                 mapArea.ctx.creatureIsNpc === true)
+                onTriggered: workspace.paletteNavigator.selectCreature(mapArea.ctx.creatureName, mapArea.ctx.creatureIsNpc === true)
             }
             DmeMenuItem {
                 objectName: "selectSpawnBrush"
@@ -463,11 +483,7 @@ Item {
             }
             MenuSeparator {}
             Action {
-                text: mapArea.ctx.creatureName !== ""
-                      ? "Creature properties - " + mapArea.ctx.creatureSpawntime + " s"
-                      : (mapArea.ctx.spawnRadius > 0
-                         ? "Spawn properties"
-                         : "Properties")
+                text: mapArea.ctx.creatureName !== "" ? "Creature properties - " + mapArea.ctx.creatureSpawntime + " s" : (mapArea.ctx.spawnRadius > 0 ? "Spawn properties" : "Properties")
                 enabled: mapArea.ctx.hasItem || mapArea.ctx.creatureName !== "" || mapArea.ctx.spawnRadius > 0 || mapArea.ctx.npcSpawnRadius > 0
                 onTriggered: workspace.propertiesDialog.open()
             }
@@ -477,8 +493,7 @@ Item {
             id: collectionDialog
             mapCtrl: mapView
             tilesetStore: Backend.tilesetStore
-            onCollectionCreated: (name, firstServerId) =>
-                workspace.paletteNavigator.showItemLocation("collection", name, firstServerId)
+            onCollectionCreated: (name, firstServerId) => workspace.paletteNavigator.showItemLocation("collection", name, firstServerId)
         }
 
         DmeDialog {
@@ -495,13 +510,14 @@ Item {
                 prefabError.text = "";
                 prefabPalette.currentIndex = paletteNames.length > 0 ? 0 : paletteNames.length;
                 open();
-                Qt.callLater(function() { prefabName.forceActiveFocus(); });
+                Qt.callLater(function () {
+                    prefabName.forceActiveFocus();
+                });
             }
 
             function commit() {
                 const creatingPalette = prefabPalette.currentIndex >= paletteNames.length;
-                const palette = creatingPalette ? newPrefabPalette.text.trim()
-                                                : prefabPalette.currentText;
+                const palette = creatingPalette ? newPrefabPalette.text.trim() : prefabPalette.currentText;
                 if (prefabName.text.trim() === "") {
                     prefabError.text = "Enter a prefab name.";
                     return;
@@ -596,8 +612,7 @@ Item {
             property var prefabNames: []
 
             function loadPrefabs() {
-                const rows = pathPalette.currentIndex >= 0
-                           ? Backend.brushStore.prefabsForPalette(pathPalette.currentText) : [];
+                const rows = pathPalette.currentIndex >= 0 ? Backend.brushStore.prefabsForPalette(pathPalette.currentText) : [];
                 const names = [];
                 for (let i = 0; i < rows.length; ++i)
                     names.push(rows[i].name);
@@ -621,13 +636,9 @@ Item {
                     pathError.text = "This category does not contain any prefabs.";
                     return;
                 }
-                const ending = endPrefab.currentIndex > 0
-                             ? prefabNames[endPrefab.currentIndex - 1] : "";
+                const ending = endPrefab.currentIndex > 0 ? prefabNames[endPrefab.currentIndex - 1] : "";
                 mapView.pathPreserveGround = preservePathGround.checked;
-                const result = mapView.startPathBuilder(straightPrefab.currentText,
-                                                        cornerPrefab.currentText,
-                                                        ending,
-                                                        pathSpacing.value);
+                const result = mapView.startPathBuilder(straightPrefab.currentText, cornerPrefab.currentText, ending, pathSpacing.value);
                 if (!result.success) {
                     pathError.text = result.error || "Could not start the path generator.";
                     return;
@@ -646,7 +657,11 @@ Item {
                     font.pixelSize: 10
                     wrapMode: Text.WordWrap
                 }
-                Text { text: "Doodad category"; color: "#D0D0D0"; font.pixelSize: 11 }
+                Text {
+                    text: "Doodad category"
+                    color: "#D0D0D0"
+                    font.pixelSize: 11
+                }
                 DmeCheckBox {
                     id: preservePathGround
                     text: "Preserve existing ground (borders and objects only)"
@@ -659,11 +674,31 @@ Item {
                     model: pathBuilderDialog.paletteNames
                     onActivated: pathBuilderDialog.loadPrefabs()
                 }
-                Text { text: "Straight prefab (west - east)"; color: "#D0D0D0"; font.pixelSize: 11 }
-                DmeComboBox { id: straightPrefab; width: parent.width; model: pathBuilderDialog.prefabNames }
-                Text { text: "Corner prefab (west - north)"; color: "#D0D0D0"; font.pixelSize: 11 }
-                DmeComboBox { id: cornerPrefab; width: parent.width; model: pathBuilderDialog.prefabNames }
-                Text { text: "Optional end prefab (opening to west)"; color: "#D0D0D0"; font.pixelSize: 11 }
+                Text {
+                    text: "Straight prefab (west - east)"
+                    color: "#D0D0D0"
+                    font.pixelSize: 11
+                }
+                DmeComboBox {
+                    id: straightPrefab
+                    width: parent.width
+                    model: pathBuilderDialog.prefabNames
+                }
+                Text {
+                    text: "Corner prefab (west - north)"
+                    color: "#D0D0D0"
+                    font.pixelSize: 11
+                }
+                DmeComboBox {
+                    id: cornerPrefab
+                    width: parent.width
+                    model: pathBuilderDialog.prefabNames
+                }
+                Text {
+                    text: "Optional end prefab (opening to west)"
+                    color: "#D0D0D0"
+                    font.pixelSize: 11
+                }
                 DmeComboBox {
                     id: endPrefab
                     width: parent.width
@@ -677,7 +712,13 @@ Item {
                         color: "#D0D0D0"
                         font.pixelSize: 11
                     }
-                    DmeSpinBox { id: pathSpacing; from: 1; to: 64; value: 4; width: 90 }
+                    DmeSpinBox {
+                        id: pathSpacing
+                        from: 1
+                        to: 64
+                        value: 4
+                        width: 90
+                    }
                 }
                 Text {
                     id: pathError
@@ -689,8 +730,16 @@ Item {
                 Row {
                     spacing: 8
                     anchors.horizontalCenter: parent.horizontalCenter
-                    DmeButton { text: "Start drawing"; width: 120; onClicked: pathBuilderDialog.start() }
-                    DmeButton { text: "Cancel"; width: 90; onClicked: pathBuilderDialog.close() }
+                    DmeButton {
+                        text: "Start drawing"
+                        width: 120
+                        onClicked: pathBuilderDialog.start()
+                    }
+                    DmeButton {
+                        text: "Cancel"
+                        width: 90
+                        onClicked: pathBuilderDialog.close()
+                    }
                 }
             }
         }
@@ -706,15 +755,15 @@ Item {
                 topMargin: 12
             }
 
-            DmePanel { anchors.fill: parent }
+            DmePanel {
+                anchors.fill: parent
+            }
             Column {
                 anchors.centerIn: parent
                 spacing: 6
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    text: mapView.pathPreviewCount > 0
-                          ? "Path preview: " + mapView.pathPreviewCount + " segments"
-                          : "Drag on the map to draw a path"
+                    text: mapView.pathPreviewCount > 0 ? "Path preview: " + mapView.pathPreviewCount + " segments" : "Drag on the map to draw a path"
                     color: "#E0E0E0"
                     font.pixelSize: 11
                 }
@@ -732,7 +781,11 @@ Item {
                         enabled: mapView.pathPreviewCount > 0
                         onClicked: mapView.clearPathPreview()
                     }
-                    DmeButton { text: "Close"; width: 90; onClicked: mapView.cancelPathBuilder() }
+                    DmeButton {
+                        text: "Close"
+                        width: 90
+                        onClicked: mapView.cancelPathBuilder()
+                    }
                 }
             }
         }
@@ -796,7 +849,6 @@ Item {
             }
         }
 
-
         Rectangle {
             anchors {
                 horizontalCenter: parent.horizontalCenter
@@ -816,10 +868,7 @@ Item {
                 font.pixelSize: 12
             }
         }
-
     }
-
-
 
     Rectangle {
         id: loadingOverlay
@@ -834,7 +883,10 @@ Item {
         border.color: (("#777"))
 
         Column {
-            anchors { fill: parent; margins: 16 }
+            anchors {
+                fill: parent
+                margins: 16
+            }
             spacing: 10
 
             Text {
@@ -862,7 +914,10 @@ Item {
                     color: (("#4FAE62"))
 
                     Behavior on width {
-                        NumberAnimation { duration: 25; easing.type: Easing.OutCubic }
+                        NumberAnimation {
+                            duration: 25
+                            easing.type: Easing.OutCubic
+                        }
                     }
                 }
             }

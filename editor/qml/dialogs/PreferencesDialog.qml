@@ -12,7 +12,7 @@ DmeDialog {
     required property var settings
     required property var mapRenderer
     required property var mapView
-    signal colorizeRequested()
+    signal colorizeRequested
 
     title: tibiaTheme ? "Options" : "Preferences"
     width: Math.min(tibiaTheme ? 740 : 820, Overlay.overlay ? Overlay.overlay.width - 32 : 820)
@@ -60,16 +60,43 @@ DmeDialog {
             }
 
             Column {
-                anchors { fill: parent; margins: 8 }
+                anchors {
+                    fill: parent
+                    margins: 8
+                }
                 spacing: 5
                 Repeater {
                     model: [
-                        { name: "General", description: "Startup and updates", icon: "\uE713" },
-                        { name: "Interface", description: "Theme and palette", icon: "\uE790" },
-                        { name: "Performance", description: "Graphics and frame rate", icon: "\uE9D9" },
-                        { name: "Editor", description: "Editing and autosave", icon: "\uE70F" },
-                        { name: "Zone display", description: "Map zone overlays", icon: "\uE81E" },
-                        { name: "Hotkeys", description: "Keyboard shortcuts", icon: "\uE765" }
+                        {
+                            name: "General",
+                            description: "Startup and updates",
+                            icon: "\uE713"
+                        },
+                        {
+                            name: "Interface",
+                            description: "Theme and palette",
+                            icon: "\uE790"
+                        },
+                        {
+                            name: "Performance",
+                            description: "Graphics and frame rate",
+                            icon: "\uE9D9"
+                        },
+                        {
+                            name: "Editor",
+                            description: "Editing and autosave",
+                            icon: "\uE70F"
+                        },
+                        {
+                            name: "Zone display",
+                            description: "Map zone overlays",
+                            icon: "\uE81E"
+                        },
+                        {
+                            name: "Hotkeys",
+                            description: "Keyboard shortcuts",
+                            icon: "\uE765"
+                        }
                     ]
                     delegate: Rectangle {
                         id: tab
@@ -126,18 +153,41 @@ DmeDialog {
                             wrapMode: Text.WordWrap
                         }
                         Rectangle {
-                            x: 0; anchors.verticalCenter: parent.verticalCenter
-                            width: 3; height: 22; radius: 2
+                            x: 0
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 3
+                            height: 22
+                            radius: 2
                             visible: !dialog.tibiaTheme && dialog.page === index
                             color: Colors.c("accent")
                         }
                         Row {
                             visible: !dialog.tibiaTheme
-                            x: 14; anchors.verticalCenter: parent.verticalCenter; spacing: 12
-                            Text { text: modelData.icon; color: dialog.page === index ? Colors.c("accent") : Colors.c("muted"); font.family: "Segoe Fluent Icons"; font.pixelSize: 19; anchors.verticalCenter: parent.verticalCenter }
-                            Text { text: modelData.name; color: Colors.c("text"); font.family: Colors.family(); font.pixelSize: 12; anchors.verticalCenter: parent.verticalCenter }
+                            x: 14
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 12
+                            Text {
+                                text: modelData.icon
+                                color: dialog.page === index ? Colors.c("accent") : Colors.c("muted")
+                                font.family: "Segoe Fluent Icons"
+                                font.pixelSize: 19
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
+                            Text {
+                                text: modelData.name
+                                color: Colors.c("text")
+                                font.family: Colors.family()
+                                font.pixelSize: 12
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
                         }
-                        MouseArea { id: navMouse; anchors.fill: parent; visible: !dialog.tibiaTheme; hoverEnabled: true; onClicked: dialog.page = index }
+                        MouseArea {
+                            id: navMouse
+                            anchors.fill: parent
+                            visible: !dialog.tibiaTheme
+                            hoverEnabled: true
+                            onClicked: dialog.page = index
+                        }
                     }
                 }
             }
@@ -200,9 +250,7 @@ DmeDialog {
                     Text {
                         objectName: "interfaceScaleRestartNotice"
                         width: parent.width
-                        text: Backend.uiTheme.uiScaleRestartRequired
-                            ? "Restart DME to apply " + Backend.uiTheme.uiScalePercent + "%. Current scale: " + Backend.uiTheme.activeUiScalePercent + "%."
-                            : "Scales all windows, panels, icons and text. Changes apply after restarting DME. Map zoom is controlled separately."
+                        text: Backend.uiTheme.uiScaleRestartRequired ? "Restart DME to apply " + Backend.uiTheme.uiScalePercent + "%. Current scale: " + Backend.uiTheme.activeUiScalePercent + "%." : "Scales all windows, panels, icons and text. Changes apply after restarting DME. Map zoom is controlled separately."
                         color: dialog.descriptionColor
                         font.pixelSize: 11
                         wrapMode: Text.WordWrap
@@ -210,8 +258,22 @@ DmeDialog {
                 }
                 PrefCard {
                     title: "UI Colorize"
-                    Text { width: parent.width; text: "Edit Fluent Dark colors, preview changes and locate UI elements."; color: dialog.descriptionColor; font.pixelSize: 11; wrapMode: Text.WordWrap }
-                    DmeButton { text: "Open UI Colorize…"; width: 180; enabled: dialog.fluentUi; onClicked: { dialog.colorizeRequested(); dialog.close(); } }
+                    Text {
+                        width: parent.width
+                        text: "Edit Fluent Dark colors, preview changes and locate UI elements."
+                        color: dialog.descriptionColor
+                        font.pixelSize: 11
+                        wrapMode: Text.WordWrap
+                    }
+                    DmeButton {
+                        text: "Open UI Colorize…"
+                        width: 180
+                        enabled: dialog.fluentUi
+                        onClicked: {
+                            dialog.colorizeRequested();
+                            dialog.close();
+                        }
+                    }
                 }
                 PrefCard {
                     title: "Selection"
@@ -224,7 +286,15 @@ DmeDialog {
                                 selectionPicker.selectedColor = dialog.mapView.selectionColor;
                                 selectionPicker.open();
                             }
-                            Rectangle { x: 10; anchors.verticalCenter: parent.verticalCenter; width: 16; height: 16; radius: 4; color: dialog.mapView.selectionColor; border.color: Colors.c("border") }
+                            Rectangle {
+                                x: 10
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 16
+                                height: 16
+                                radius: 4
+                                color: dialog.mapView.selectionColor
+                                border.color: Colors.c("border")
+                            }
                         }
                     }
                     PrefRow {
@@ -236,24 +306,38 @@ DmeDialog {
 
                                 objectName: "selectionOpacitySlider"
                                 width: 160
-                                from: 0; to: 100; stepSize: 1
+                                from: 0
+                                to: 100
+                                stepSize: 1
                                 value: dialog.mapView.selectionOpacity * 100
                                 background: Rectangle {
                                     x: parent.leftPadding
                                     y: parent.topPadding + parent.availableHeight / 2 - height / 2
-                                    width: parent.availableWidth; height: 4; radius: 2
+                                    width: parent.availableWidth
+                                    height: 4
+                                    radius: 2
                                     color: Colors.c("border")
-                                    Rectangle { width: parent.width * parent.parent.visualPosition; height: parent.height; radius: 2; color: Colors.c("accent") }
+                                    Rectangle {
+                                        width: parent.width * parent.parent.visualPosition
+                                        height: parent.height
+                                        radius: 2
+                                        color: Colors.c("accent")
+                                    }
                                 }
                                 handle: Rectangle {
                                     x: parent.leftPadding + parent.visualPosition * (parent.availableWidth - width)
                                     y: parent.topPadding + parent.availableHeight / 2 - height / 2
-                                    width: 16; height: 16; radius: 8
+                                    width: 16
+                                    height: 16
+                                    radius: 8
                                     color: Colors.c("accent")
-                                    border.width: 3; border.color: Colors.c("surface")
+                                    border.width: 3
+                                    border.color: Colors.c("surface")
                                 }
                                 onMoved: dialog.mapView.selectionOpacity = value / 100
-                                TibiaSkin.TibiaSliderSkin { control: selectionOpacitySlider }
+                                TibiaSkin.TibiaSliderSkin {
+                                    control: selectionOpacitySlider
+                                }
                             }
                             Text {
                                 anchors.verticalCenter: parent.verticalCenter
@@ -283,24 +367,38 @@ DmeDialog {
 
                                 objectName: "tooltipMinimumZoomSlider"
                                 width: 160
-                                from: 0; to: 100; stepSize: 5
+                                from: 0
+                                to: 100
+                                stepSize: 5
                                 value: dialog.settings.tooltipMinimumZoom
                                 background: Rectangle {
                                     x: parent.leftPadding
                                     y: parent.topPadding + parent.availableHeight / 2 - height / 2
-                                    width: parent.availableWidth; height: 4; radius: 2
+                                    width: parent.availableWidth
+                                    height: 4
+                                    radius: 2
                                     color: Colors.c("border")
-                                    Rectangle { width: parent.width * parent.parent.visualPosition; height: parent.height; radius: 2; color: Colors.c("accent") }
+                                    Rectangle {
+                                        width: parent.width * parent.parent.visualPosition
+                                        height: parent.height
+                                        radius: 2
+                                        color: Colors.c("accent")
+                                    }
                                 }
                                 handle: Rectangle {
                                     x: parent.leftPadding + parent.visualPosition * (parent.availableWidth - width)
                                     y: parent.topPadding + parent.availableHeight / 2 - height / 2
-                                    width: 16; height: 16; radius: 8
+                                    width: 16
+                                    height: 16
+                                    radius: 8
                                     color: Colors.c("accent")
-                                    border.width: 3; border.color: Colors.c("surface")
+                                    border.width: 3
+                                    border.color: Colors.c("surface")
                                 }
                                 onMoved: dialog.settings.tooltipMinimumZoom = Math.round(value)
-                                TibiaSkin.TibiaSliderSkin { control: tooltipMinimumZoomSlider }
+                                TibiaSkin.TibiaSliderSkin {
+                                    control: tooltipMinimumZoomSlider
+                                }
                             }
                             Text {
                                 anchors.verticalCenter: parent.verticalCenter
@@ -330,24 +428,38 @@ DmeDialog {
 
                                 objectName: "creatureNamesMinimumZoomSlider"
                                 width: 160
-                                from: 0; to: 100; stepSize: 5
+                                from: 0
+                                to: 100
+                                stepSize: 5
                                 value: dialog.settings.creatureNamesMinimumZoom
                                 background: Rectangle {
                                     x: parent.leftPadding
                                     y: parent.topPadding + parent.availableHeight / 2 - height / 2
-                                    width: parent.availableWidth; height: 4; radius: 2
+                                    width: parent.availableWidth
+                                    height: 4
+                                    radius: 2
                                     color: Colors.c("border")
-                                    Rectangle { width: parent.width * parent.parent.visualPosition; height: parent.height; radius: 2; color: Colors.c("accent") }
+                                    Rectangle {
+                                        width: parent.width * parent.parent.visualPosition
+                                        height: parent.height
+                                        radius: 2
+                                        color: Colors.c("accent")
+                                    }
                                 }
                                 handle: Rectangle {
                                     x: parent.leftPadding + parent.visualPosition * (parent.availableWidth - width)
                                     y: parent.topPadding + parent.availableHeight / 2 - height / 2
-                                    width: 16; height: 16; radius: 8
+                                    width: 16
+                                    height: 16
+                                    radius: 8
                                     color: Colors.c("accent")
-                                    border.width: 3; border.color: Colors.c("surface")
+                                    border.width: 3
+                                    border.color: Colors.c("surface")
                                 }
                                 onMoved: dialog.settings.creatureNamesMinimumZoom = Math.round(value)
-                                TibiaSkin.TibiaSliderSkin { control: creatureNamesMinimumZoomSlider }
+                                TibiaSkin.TibiaSliderSkin {
+                                    control: creatureNamesMinimumZoomSlider
+                                }
                             }
                             Text {
                                 anchors.verticalCenter: parent.verticalCenter
@@ -377,24 +489,38 @@ DmeDialog {
 
                                 objectName: "lightingMinimumZoomSlider"
                                 width: 160
-                                from: 0; to: 100; stepSize: 5
+                                from: 0
+                                to: 100
+                                stepSize: 5
                                 value: dialog.settings.lightingMinimumZoom
                                 background: Rectangle {
                                     x: parent.leftPadding
                                     y: parent.topPadding + parent.availableHeight / 2 - height / 2
-                                    width: parent.availableWidth; height: 4; radius: 2
+                                    width: parent.availableWidth
+                                    height: 4
+                                    radius: 2
                                     color: Colors.c("border")
-                                    Rectangle { width: parent.width * parent.parent.visualPosition; height: parent.height; radius: 2; color: Colors.c("accent") }
+                                    Rectangle {
+                                        width: parent.width * parent.parent.visualPosition
+                                        height: parent.height
+                                        radius: 2
+                                        color: Colors.c("accent")
+                                    }
                                 }
                                 handle: Rectangle {
                                     x: parent.leftPadding + parent.visualPosition * (parent.availableWidth - width)
                                     y: parent.topPadding + parent.availableHeight / 2 - height / 2
-                                    width: 16; height: 16; radius: 8
+                                    width: 16
+                                    height: 16
+                                    radius: 8
                                     color: Colors.c("accent")
-                                    border.width: 3; border.color: Colors.c("surface")
+                                    border.width: 3
+                                    border.color: Colors.c("surface")
                                 }
                                 onMoved: dialog.settings.lightingMinimumZoom = Math.round(value)
-                                TibiaSkin.TibiaSliderSkin { control: lightingMinimumZoomSlider }
+                                TibiaSkin.TibiaSliderSkin {
+                                    control: lightingMinimumZoomSlider
+                                }
                             }
                             Text {
                                 anchors.verticalCenter: parent.verticalCenter
@@ -417,11 +543,21 @@ DmeDialog {
                     title: "Palette style"
                     PrefRow {
                         label: "View mode"
-                        DmeComboBox { width: 190; model: ["Grid view", "List view"]; currentIndex: dialog.settings.paletteViewMode === "list" ? 1 : 0; onActivated: dialog.settings.paletteViewMode = currentIndex === 1 ? "list" : "grid" }
+                        DmeComboBox {
+                            width: 190
+                            model: ["Grid view", "List view"]
+                            currentIndex: dialog.settings.paletteViewMode === "list" ? 1 : 0
+                            onActivated: dialog.settings.paletteViewMode = currentIndex === 1 ? "list" : "grid"
+                        }
                     }
                     PrefRow {
                         label: "Item scale"
-                        DmeComboBox { width: 190; model: ["Small (75%)", "Medium (100%)", "Large (135%)"]; currentIndex: dialog.settings.iconSize === 50 ? 0 : dialog.settings.iconSize === 88 ? 2 : 1; onActivated: dialog.settings.iconSize = [50, 66, 88][currentIndex] }
+                        DmeComboBox {
+                            width: 190
+                            model: ["Small (75%)", "Medium (100%)", "Large (135%)"]
+                            currentIndex: dialog.settings.iconSize === 50 ? 0 : dialog.settings.iconSize === 88 ? 2 : 1
+                            onActivated: dialog.settings.iconSize = [50, 66, 88][currentIndex]
+                        }
                     }
                 }
             }
@@ -433,9 +569,22 @@ DmeDialog {
                     title: "Rendering"
                     PrefRow {
                         label: "Frame rate limit"
-                        DmeComboBox { width: 190; model: ["Unlimited", "30 FPS", "60 FPS", "120 FPS", "144 FPS", "240 FPS"]; property var values: [0,30,60,120,144,240]; currentIndex: Math.max(0, values.indexOf(dialog.settings.renderMaxFps)); onActivated: { dialog.settings.renderMaxFps = values[currentIndex]; dialog.mapRenderer.maxFps = values[currentIndex]; } }
+                        DmeComboBox {
+                            width: 190
+                            model: ["Unlimited", "30 FPS", "60 FPS", "120 FPS", "144 FPS", "240 FPS"]
+                            property var values: [0, 30, 60, 120, 144, 240]
+                            currentIndex: Math.max(0, values.indexOf(dialog.settings.renderMaxFps))
+                            onActivated: {
+                                dialog.settings.renderMaxFps = values[currentIndex];
+                                dialog.mapRenderer.maxFps = values[currentIndex];
+                            }
+                        }
                     }
-                    DmeCheckBox { text: "Vertical synchronization (V-Sync, restart required)"; checked: dialog.settings.vsyncEnabled; onClicked: dialog.settings.vsyncEnabled = !dialog.settings.vsyncEnabled }
+                    DmeCheckBox {
+                        text: "Vertical synchronization (V-Sync, restart required)"
+                        checked: dialog.settings.vsyncEnabled
+                        onClicked: dialog.settings.vsyncEnabled = !dialog.settings.vsyncEnabled
+                    }
                 }
             }
 
@@ -446,20 +595,50 @@ DmeDialog {
                     title: "History"
                     PrefRow {
                         label: "Maximum undo steps"
-                        DmeComboBox { width: 190; model: ["100 steps", "500 steps", "1000 steps", "5000 steps"]; property var values: [100,500,1000,5000]; currentIndex: Math.max(0, values.indexOf(dialog.settings.undoLimit)); onActivated: { dialog.settings.undoLimit = values[currentIndex]; Backend.otbmReader.setUndoLimit(values[currentIndex]); } }
+                        DmeComboBox {
+                            width: 190
+                            model: ["100 steps", "500 steps", "1000 steps", "5000 steps"]
+                            property var values: [100, 500, 1000, 5000]
+                            currentIndex: Math.max(0, values.indexOf(dialog.settings.undoLimit))
+                            onActivated: {
+                                dialog.settings.undoLimit = values[currentIndex];
+                                Backend.otbmReader.setUndoLimit(values[currentIndex]);
+                            }
+                        }
                     }
                 }
                 PrefCard {
                     title: "Autosave"
-                    DmeCheckBox { text: "Enable autosave recovery"; checked: dialog.settings.autosaveEnabled; onClicked: { dialog.settings.autosaveEnabled = !dialog.settings.autosaveEnabled; Backend.docMgr.configureAutosave(dialog.settings.autosaveEnabled, dialog.settings.autosaveIntervalMinutes); } }
+                    DmeCheckBox {
+                        text: "Enable autosave recovery"
+                        checked: dialog.settings.autosaveEnabled
+                        onClicked: {
+                            dialog.settings.autosaveEnabled = !dialog.settings.autosaveEnabled;
+                            Backend.docMgr.configureAutosave(dialog.settings.autosaveEnabled, dialog.settings.autosaveIntervalMinutes);
+                        }
+                    }
                     PrefRow {
                         label: "Recovery interval"
-                        DmeComboBox { width: 190; enabled: dialog.settings.autosaveEnabled; model: ["1 minute", "3 minutes", "5 minutes", "10 minutes"]; property var values: [1,3,5,10]; currentIndex: Math.max(0, values.indexOf(dialog.settings.autosaveIntervalMinutes)); onActivated: { dialog.settings.autosaveIntervalMinutes = values[currentIndex]; Backend.docMgr.configureAutosave(dialog.settings.autosaveEnabled, values[currentIndex]); } }
+                        DmeComboBox {
+                            width: 190
+                            enabled: dialog.settings.autosaveEnabled
+                            model: ["1 minute", "3 minutes", "5 minutes", "10 minutes"]
+                            property var values: [1, 3, 5, 10]
+                            currentIndex: Math.max(0, values.indexOf(dialog.settings.autosaveIntervalMinutes))
+                            onActivated: {
+                                dialog.settings.autosaveIntervalMinutes = values[currentIndex];
+                                Backend.docMgr.configureAutosave(dialog.settings.autosaveEnabled, values[currentIndex]);
+                            }
+                        }
                     }
                     Flow {
                         width: parent.width
                         spacing: 8
-                        DmeButton { text: "Save recovery now"; width: 170; onClicked: Backend.docMgr.autosaveNow() }
+                        DmeButton {
+                            text: "Save recovery now"
+                            width: 170
+                            onClicked: Backend.docMgr.autosaveNow()
+                        }
                         DmeButton {
                             text: "Open recovery folder"
                             width: 170
@@ -498,12 +677,20 @@ DmeDialog {
     footer: Item {
         implicitHeight: dialog.tibiaTheme ? 44 : 52
         Rectangle {
-            anchors { left: parent.left; right: parent.right; top: parent.top }
+            anchors {
+                left: parent.left
+                right: parent.right
+                top: parent.top
+            }
             height: 1
             color: Colors.c("separator")
         }
         DmeButton {
-            anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter }
+            anchors {
+                right: parent.right
+                rightMargin: 16
+                verticalCenter: parent.verticalCenter
+            }
             width: dialog.tibiaTheme ? 52 : 100
             height: dialog.tibiaTheme ? 24 : implicitHeight
             text: dialog.tibiaTheme ? "OK" : "Close"
@@ -524,8 +711,23 @@ DmeDialog {
             id: pageColumn
             width: prefPage.availableWidth - 12
             spacing: 12
-            Text { text: prefPage.title; color: Colors.c("text"); font { family: Colors.family(); pixelSize: dialog.tibiaTheme ? 13 : 20; bold: true } }
-            Text { width: parent.width; text: prefPage.description; color: dialog.tibiaTheme ? dialog.descriptionColor : Colors.c("muted"); font.family: Colors.family(); font.pixelSize: 12; wrapMode: Text.WordWrap }
+            Text {
+                text: prefPage.title
+                color: Colors.c("text")
+                font {
+                    family: Colors.family()
+                    pixelSize: dialog.tibiaTheme ? 13 : 20
+                    bold: true
+                }
+            }
+            Text {
+                width: parent.width
+                text: prefPage.description
+                color: dialog.tibiaTheme ? dialog.descriptionColor : Colors.c("muted")
+                font.family: Colors.family()
+                font.pixelSize: 12
+                wrapMode: Text.WordWrap
+            }
         }
     }
 
@@ -537,10 +739,26 @@ DmeDialog {
         implicitHeight: cardColumn.implicitHeight + 28
         Column {
             id: cardColumn
-            anchors { left: parent.left; right: parent.right; top: parent.top; margins: 14 }
+            anchors {
+                left: parent.left
+                right: parent.right
+                top: parent.top
+                margins: 14
+            }
             spacing: 11
-            Text { text: card.title; color: "#F0F6FC"; font { pixelSize: 13; bold: true } }
-            Rectangle { width: parent.width; height: 1; color: Colors.c("separator") }
+            Text {
+                text: card.title
+                color: "#F0F6FC"
+                font {
+                    pixelSize: 13
+                    bold: true
+                }
+            }
+            Rectangle {
+                width: parent.width
+                height: 1
+                color: Colors.c("separator")
+            }
         }
     }
 
@@ -551,14 +769,20 @@ DmeDialog {
         width: parent ? parent.width : 400
         height: 30
         Text {
-            anchors { left: parent.left; verticalCenter: parent.verticalCenter }
+            anchors {
+                left: parent.left
+                verticalCenter: parent.verticalCenter
+            }
             text: prefRow.label
             color: "#C9D1D9"
             font.pixelSize: 11
         }
         Item {
             id: rowControl
-            anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+            anchors {
+                right: parent.right
+                verticalCenter: parent.verticalCenter
+            }
             width: childrenRect.width
             height: childrenRect.height
         }

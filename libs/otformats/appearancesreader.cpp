@@ -20,11 +20,12 @@ constexpr int kSheetBytes = kSheetSize * kSheetSize * 4;
 constexpr int kCell = 32;
 
 // Minimal protobuf wire reader for the proto2 subset used by appearances.proto.
-class Pb
-{
+class Pb {
 public:
-    Pb(const uchar *data, qsizetype size) : m_p(data), m_end(data + size) {}
+    Pb(const uchar *data, qsizetype size) : m_p(data), m_end(data + size) { }
+
     bool atEnd() const { return m_p >= m_end; }
+
     bool ok() const { return m_ok; }
 
     bool next(uint32_t &field, uint32_t &wire)
@@ -35,11 +36,15 @@ public:
         wire = static_cast<uint32_t>(key & 7);
         return m_ok;
     }
+
     uint64_t varint()
     {
         uint64_t result = 0;
         for (int shift = 0; shift < 64; shift += 7) {
-            if (m_p >= m_end) { m_ok = false; return 0; }
+            if (m_p >= m_end) {
+                m_ok = false;
+                return 0;
+            }
             const uchar b = *m_p++;
             result |= uint64_t(b & 0x7f) << shift;
             if (!(b & 0x80)) return result;
@@ -47,19 +52,25 @@ public:
         m_ok = false;
         return 0;
     }
+
     Pb sub()
     {
         const uint64_t len = varint();
-        if (!m_ok || len > uint64_t(m_end - m_p)) { m_ok = false; return Pb(m_end, 0); }
+        if (!m_ok || len > uint64_t(m_end - m_p)) {
+            m_ok = false;
+            return Pb(m_end, 0);
+        }
         Pb child(m_p, qsizetype(len));
         m_p += len;
         return child;
     }
+
     QByteArray bytes()
     {
         Pb child = sub();
         return QByteArray(reinterpret_cast<const char *>(child.m_p), child.m_end - child.m_p);
     }
+
     void skip(uint32_t wire)
     {
         switch (wire) {
@@ -70,6 +81,7 @@ public:
         default: m_ok = false; break;
         }
     }
+
     // Packed or unpacked repeated varint.
     void repeatedVarint(uint32_t wire, std::vector<uint32_t> &out)
     {
@@ -87,9 +99,14 @@ public:
 private:
     void advance(qsizetype n)
     {
-        if (m_end - m_p < n) { m_ok = false; m_p = m_end; return; }
+        if (m_end - m_p < n) {
+            m_ok = false;
+            m_p = m_end;
+            return;
+        }
         m_p += n;
     }
+
     const uchar *m_p;
     const uchar *m_end;
     bool m_ok = true;
@@ -100,8 +117,10 @@ uint32_t subField(Pb msg, uint32_t wanted)
 {
     uint32_t field = 0, wire = 0, value = 0;
     while (msg.next(field, wire)) {
-        if (field == wanted && wire == 0) value = uint32_t(msg.varint());
-        else msg.skip(wire);
+        if (field == wanted && wire == 0)
+            value = uint32_t(msg.varint());
+        else
+            msg.skip(wire);
     }
     return value;
 }
@@ -139,9 +158,12 @@ void parseAnimation(Pb msg, ParsedGroup &group)
             Pb phase = msg.sub();
             uint32_t f = 0, w = 0, minimum = 0, maximum = 0;
             while (phase.next(f, w)) {
-                if (f == 1 && w == 0) minimum = uint32_t(phase.varint());
-                else if (f == 2 && w == 0) maximum = uint32_t(phase.varint());
-                else phase.skip(w);
+                if (f == 1 && w == 0)
+                    minimum = uint32_t(phase.varint());
+                else if (f == 2 && w == 0)
+                    maximum = uint32_t(phase.varint());
+                else
+                    phase.skip(w);
             }
             group.animation.durations.push_back({minimum, std::max(minimum, maximum)});
             break;
@@ -151,7 +173,8 @@ void parseAnimation(Pb msg, ParsedGroup &group)
     }
     group.animated = true;
     group.animation.asynchronous = !synchronized;
-    group.animation.loops = loopType < 0 ? -1 : (loopType == 1 ? qint32(std::max<uint32_t>(1, loopCount)) : 0);
+    group.animation.loops
+        = loopType < 0 ? -1 : (loopType == 1 ? qint32(std::max<uint32_t>(1, loopCount)) : 0);
     group.animation.start = randomStart ? qint8(-1) : qint8(std::min<uint32_t>(defaultStart, 127));
 }
 
@@ -193,20 +216,53 @@ void parseFlags(Pb msg, ClientItem &item, AppearanceItemInfo &info)
             const bool on = boolean();
             if (!on) continue;
             switch (field) {
-            case 2: item.enable(P::Bottom); info.topOrder = std::max<uint8_t>(info.topOrder, 1); break; // clip
-            case 3: item.enable(P::Bottom); info.topOrder = std::max<uint8_t>(info.topOrder, 2); break;
-            case 4: item.enable(P::Top); info.topOrder = 3; break;
+            case 2:
+                item.enable(P::Bottom);
+                info.topOrder = std::max<uint8_t>(info.topOrder, 1);
+                break; // clip
+            case 3:
+                item.enable(P::Bottom);
+                info.topOrder = std::max<uint8_t>(info.topOrder, 2);
+                break;
+            case 4:
+                item.enable(P::Top);
+                info.topOrder = 3;
+                break;
             case 5: item.enable(P::Container); break;
             case 6: item.enable(P::Stackable); break;
-            case 7: item.enable(P::Useable); info.usable = true; break; // usable
-            case 9: item.enable(P::Useable); info.usable = true; break; // multiuse
-            case 12: item.enable(P::Fluid); info.liquidPool = true; break;
+            case 7:
+                item.enable(P::Useable);
+                info.usable = true;
+                break; // usable
+            case 9:
+                item.enable(P::Useable);
+                info.usable = true;
+                break; // multiuse
+            case 12:
+                item.enable(P::Fluid);
+                info.liquidPool = true;
+                break;
             case 13: item.enable(P::Solid); break;
-            case 14: item.enable(P::Fixed); info.unmove = true; break;
-            case 15: item.enable(P::MissileBlock); info.unsight = true; break;
-            case 16: item.enable(P::PathBlock); info.avoid = true; break;
-            case 18: item.enable(P::Pickup); info.take = true; break;
-            case 19: item.enable(P::FluidContainer); info.liquidContainer = true; break;
+            case 14:
+                item.enable(P::Fixed);
+                info.unmove = true;
+                break;
+            case 15:
+                item.enable(P::MissileBlock);
+                info.unsight = true;
+                break;
+            case 16:
+                item.enable(P::PathBlock);
+                info.avoid = true;
+                break;
+            case 18:
+                item.enable(P::Pickup);
+                info.take = true;
+                break;
+            case 19:
+                item.enable(P::FluidContainer);
+                info.liquidContainer = true;
+                break;
             case 20: item.enable(P::Hangable); break;
             case 22: item.enable(P::Rotatable); break;
             case 24: item.enable(P::AlwaysVisible); break;
@@ -219,24 +275,43 @@ void parseFlags(Pb msg, ClientItem &item, AppearanceItemInfo &info)
             }
             continue;
         }
-        if (wire != 2) { msg.skip(wire); continue; }
+        if (wire != 2) {
+            msg.skip(wire);
+            continue;
+        }
         Pb sub = msg.sub();
         switch (field) {
-        case 1: item.enable(P::Ground); item.ground_speed = uint16_t(subField(sub, 1)); break;
-        case 10: item.enable(P::Writable); info.writable = true; item.max_text_length = uint16_t(subField(sub, 1)); break;
-        case 11: item.enable(P::Writable); info.writable = true; item.max_text_length = uint16_t(subField(sub, 1)); break;
+        case 1:
+            item.enable(P::Ground);
+            item.ground_speed = uint16_t(subField(sub, 1));
+            break;
+        case 10:
+            item.enable(P::Writable);
+            info.writable = true;
+            item.max_text_length = uint16_t(subField(sub, 1));
+            break;
+        case 11:
+            item.enable(P::Writable);
+            info.writable = true;
+            item.max_text_length = uint16_t(subField(sub, 1));
+            break;
         case 21: {
             const uint32_t direction = subField(sub, 1);
-            if (direction == 1) item.enable(P::SouthHook);
-            else if (direction == 2) item.enable(P::EastHook);
+            if (direction == 1)
+                item.enable(P::SouthHook);
+            else if (direction == 2)
+                item.enable(P::EastHook);
             break;
         }
         case 23: {
             uint32_t f = 0, w = 0;
             while (sub.next(f, w)) {
-                if (f == 1 && w == 0) item.light_level = uint16_t(sub.varint());
-                else if (f == 2 && w == 0) item.light_color = uint16_t(sub.varint());
-                else sub.skip(w);
+                if (f == 1 && w == 0)
+                    item.light_level = uint16_t(sub.varint());
+                else if (f == 2 && w == 0)
+                    item.light_color = uint16_t(sub.varint());
+                else
+                    sub.skip(w);
             }
             item.enable(P::Light);
             info.lightLevel = uint8_t(std::min<uint16_t>(item.light_level, 255));
@@ -246,15 +321,24 @@ void parseFlags(Pb msg, ClientItem &item, AppearanceItemInfo &info)
         case 26: {
             uint32_t f = 0, w = 0;
             while (sub.next(f, w)) {
-                if (f == 1 && w == 0) item.offset_x = int16_t(sub.varint());
-                else if (f == 2 && w == 0) item.offset_y = int16_t(sub.varint());
-                else sub.skip(w);
+                if (f == 1 && w == 0)
+                    item.offset_x = int16_t(sub.varint());
+                else if (f == 2 && w == 0)
+                    item.offset_y = int16_t(sub.varint());
+                else
+                    sub.skip(w);
             }
             item.enable(P::Offset);
             break;
         }
-        case 27: item.enable(P::Elevation); item.elevation = uint16_t(subField(sub, 1)); break;
-        case 30: item.enable(P::Minimap); item.minimap_color = uint16_t(subField(sub, 1)); break;
+        case 27:
+            item.enable(P::Elevation);
+            item.elevation = uint16_t(subField(sub, 1));
+            break;
+        case 30:
+            item.enable(P::Minimap);
+            item.minimap_color = uint16_t(subField(sub, 1));
+            break;
         case 31: item.lens_help = uint16_t(subField(sub, 1)); break;
         default: break;
         }
@@ -281,14 +365,22 @@ bool parseAppearance(Pb msg, ParsedAppearance &out)
     return msg.ok();
 }
 
-void *lzmaAlloc(ISzAllocPtr, size_t size) { return std::malloc(size); }
-void lzmaFree(ISzAllocPtr, void *address) { std::free(address); }
+void *lzmaAlloc(ISzAllocPtr, size_t size)
+{
+    return std::malloc(size);
+}
+
+void lzmaFree(ISzAllocPtr, void *address)
+{
+    std::free(address);
+}
 
 std::mutex &registryMutex()
 {
     static std::mutex mutex;
     return mutex;
 }
+
 QHash<QString, std::weak_ptr<AppearanceSpriteSource>> &registry()
 {
     static QHash<QString, std::weak_ptr<AppearanceSpriteSource>> sources;
@@ -341,8 +433,8 @@ bool AppearanceSpriteSource::loadCatalog(const QString &catalogPath, QString *er
             m_sheets.push_back(std::move(sheet));
         }
     }
-    std::sort(m_sheets.begin(), m_sheets.end(),
-              [](const Sheet &a, const Sheet &b) { return a.last < b.last; });
+    std::sort(
+        m_sheets.begin(), m_sheets.end(), [](const Sheet &a, const Sheet &b) { return a.last < b.last; });
     if (m_appearancesPath.isEmpty() || m_sheets.empty()) {
         if (error) *error = QStringLiteral("catalog-content.json lists no appearances file or sprite sheets");
         return false;
@@ -373,7 +465,9 @@ void AppearanceSpriteSource::buildVirtualTable(std::vector<uint32_t> realIds)
     std::sort(realIds.begin(), realIds.end());
     realIds.erase(std::unique(realIds.begin(), realIds.end()), realIds.end());
     realIds.erase(std::remove(realIds.begin(), realIds.end(), 0u), realIds.end());
-    m_realIds.clear(); m_virtualBase.clear(); m_virtualToReal.clear();
+    m_realIds.clear();
+    m_virtualBase.clear();
+    m_virtualToReal.clear();
     m_realIds.reserve(realIds.size());
     m_virtualBase.reserve(realIds.size());
     m_virtualToReal.reserve(realIds.size() * 2);
@@ -425,8 +519,8 @@ bool AppearanceSpriteSource::decodeSheet(const QString &path, QByteArray &pixels
     SizeT inSize = SizeT(size - pos);
     ELzmaStatus status = LZMA_STATUS_NOT_SPECIFIED;
     const ISzAlloc allocator = {lzmaAlloc, lzmaFree};
-    const SRes result = LzmaDecode(reinterpret_cast<Byte *>(bmp.data()), &outSize,
-        data + pos, &inSize, props, LZMA_PROPS_SIZE, LZMA_FINISH_ANY, &status, &allocator);
+    const SRes result = LzmaDecode(reinterpret_cast<Byte *>(bmp.data()), &outSize, data + pos, &inSize, props,
+        LZMA_PROPS_SIZE, LZMA_FINISH_ANY, &status, &allocator);
     if (result != SZ_OK || outSize < 14) return false;
 
     uint32_t pixelOffset = 0;
@@ -437,7 +531,7 @@ bool AppearanceSpriteSource::decodeSheet(const QString &path, QByteArray &pixels
     const int stride = kSheetSize * 4;
     for (int y = 0; y < kSheetSize; ++y) {
         std::memcpy(pixels.data() + qsizetype(y) * stride,
-                    bmp.constData() + pixelOffset + qsizetype(kSheetSize - 1 - y) * stride, stride);
+            bmp.constData() + pixelOffset + qsizetype(kSheetSize - 1 - y) * stride, stride);
     }
     return true;
 }
@@ -518,8 +612,7 @@ QImage AppearanceSpriteSource::image(uint32_t virtualId) const
             dst[x * 4 + 1] = line[x * 4 + 1];
             dst[x * 4 + 2] = line[x * 4 + 0];
             dst[x * 4 + 3] = line[x * 4 + 3];
-            if ((dst[x * 4] == 255 && dst[x * 4 + 1] == 0 && dst[x * 4 + 2] == 255)
-                || dst[x * 4 + 3] == 0)
+            if ((dst[x * 4] == 255 && dst[x * 4 + 1] == 0 && dst[x * 4 + 2] == 255) || dst[x * 4 + 3] == 0)
                 std::memset(dst + x * 4, 0, 4);
         }
     }
@@ -560,8 +653,8 @@ bool AppearancesReader::isAppearanceFolder(const QString &folder)
 
 namespace {
 
-void convert(const ParsedAppearance &parsed, const AppearanceSpriteSource &source,
-             ClientItem &item, bool keepGroups)
+void convert(
+    const ParsedAppearance &parsed, const AppearanceSpriteSource &source, ClientItem &item, bool keepGroups)
 {
     const ClientItem flags = parsed.flags;
     item = flags;
@@ -601,10 +694,14 @@ void convert(const ParsedAppearance &parsed, const AppearanceSpriteSource &sourc
                         = source.virtualId(real, w, h);
         }
         if (item.sprite_ids.empty()) {
-            item.width = out.width; item.height = out.height;
-            item.exact_size = out.exact_size; item.layers = out.layers;
-            item.pattern_x = out.pattern_x; item.pattern_y = out.pattern_y;
-            item.pattern_z = out.pattern_z; item.frames = out.frames;
+            item.width = out.width;
+            item.height = out.height;
+            item.exact_size = out.exact_size;
+            item.layers = out.layers;
+            item.pattern_x = out.pattern_x;
+            item.pattern_y = out.pattern_y;
+            item.pattern_z = out.pattern_z;
+            item.frames = out.frames;
             item.sprite_ids = out.sprite_ids;
             item.frame_durations = out.frame_durations;
             item.animation = out.animation;
@@ -614,8 +711,8 @@ void convert(const ParsedAppearance &parsed, const AppearanceSpriteSource &sourc
 }
 
 template <typename Fill>
-std::vector<ClientItem> denseCategory(const std::vector<ParsedAppearance> &parsed, uint32_t minId,
-                                      uint32_t maxId, Fill fill)
+std::vector<ClientItem> denseCategory(
+    const std::vector<ParsedAppearance> &parsed, uint32_t minId, uint32_t maxId, Fill fill)
 {
     std::vector<ClientItem> result;
     if (maxId < minId) return result;
@@ -633,7 +730,11 @@ std::vector<ClientItem> denseCategory(const std::vector<ParsedAppearance> &parse
 bool AppearancesReader::load(const QString &folder)
 {
     m_error.clear();
-    m_items.clear(); m_outfits.clear(); m_effects.clear(); m_missiles.clear(); m_info.clear();
+    m_items.clear();
+    m_outfits.clear();
+    m_effects.clear();
+    m_missiles.clear();
+    m_info.clear();
     auto source = std::make_shared<AppearanceSpriteSource>();
     if (!source->loadCatalog(catalogPathFor(folder), &m_error)) return false;
 
@@ -648,13 +749,20 @@ bool AppearancesReader::load(const QString &folder)
     std::vector<ParsedAppearance> objects, outfits, effects, missiles;
     uint32_t field = 0, wire = 0;
     while (root.next(field, wire)) {
-        if (wire != 2 || field < 1 || field > 4) { root.skip(wire); continue; }
+        if (wire != 2 || field < 1 || field > 4) {
+            root.skip(wire);
+            continue;
+        }
         ParsedAppearance appearance;
         if (!parseAppearance(root.sub(), appearance)) {
             m_error = QStringLiteral("Corrupt appearance record in %1").arg(source->appearancesPath());
             return false;
         }
-        (field == 1 ? objects : field == 2 ? outfits : field == 3 ? effects : missiles).push_back(std::move(appearance));
+        (field == 1          ? objects
+                : field == 2 ? outfits
+                : field == 3 ? effects
+                             : missiles)
+            .push_back(std::move(appearance));
     }
     if (!root.ok()) {
         m_error = QStringLiteral("Corrupt appearances file: %1").arg(source->appearancesPath());
@@ -695,15 +803,12 @@ bool AppearancesReader::load(const QString &folder)
         convert(a, src, item, false);
         m_info.insert(uint16_t(a.id), a.info);
     });
-    m_outfits = denseCategory(outfits, 1, maxOutfit, [&](const ParsedAppearance &a, ClientItem &item) {
-        convert(a, src, item, true);
-    });
-    m_effects = denseCategory(effects, 1, maxEffect, [&](const ParsedAppearance &a, ClientItem &item) {
-        convert(a, src, item, false);
-    });
-    m_missiles = denseCategory(missiles, 1, maxMissile, [&](const ParsedAppearance &a, ClientItem &item) {
-        convert(a, src, item, false);
-    });
+    m_outfits = denseCategory(outfits, 1, maxOutfit,
+        [&](const ParsedAppearance &a, ClientItem &item) { convert(a, src, item, true); });
+    m_effects = denseCategory(effects, 1, maxEffect,
+        [&](const ParsedAppearance &a, ClientItem &item) { convert(a, src, item, false); });
+    m_missiles = denseCategory(missiles, 1, maxMissile,
+        [&](const ParsedAppearance &a, ClientItem &item) { convert(a, src, item, false); });
     m_maxItemId = uint16_t(maxObject);
     m_source = std::move(source);
     return true;

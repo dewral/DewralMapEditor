@@ -63,6 +63,8 @@ Control {
     }
 
     padding: 6
+    font.family: Colors.family()
+    font.pixelSize: Colors.size(12)
     palette {
         window: Colors.c("surface")
         windowText: Colors.c("text")
@@ -73,10 +75,10 @@ Control {
         button: Colors.c("button")
         buttonText: Colors.c("buttonText")
         highlight: Colors.c("accent")
-        highlightedText: "#ffffff"
+        highlightedText: Colors.c("heading")
         mid: Colors.c("border")
         dark: Colors.c("background")
-        light: "#737d84"
+        light: Colors.c("hover")
     }
     background: Rectangle { color: Colors.c("background") }
 
@@ -113,7 +115,7 @@ Control {
     Shortcut {
         sequence: "Ctrl+F"
         enabled: root.visible && root.backend.loaded
-        onActivated: findDialog.open()
+        onActivated: objectsPanel.focusSearch()
     }
 
     contentItem: SplitView {
@@ -139,7 +141,6 @@ Control {
                 Layout.fillHeight: true
                 backend: root.backend
                 owner: root
-                onFindRequested: findDialog.open()
                 onContextMenuRequested: (x, y) => objectMenu.popup(x, y)
                 onAttributesRequested: inspector.showProperties()
                 onAssignRequested: assignDialog.open()
@@ -165,7 +166,6 @@ Control {
                         DmeButton { text: "Redo"; enabled: root.backend.canRedo; onClicked: root.backend.redo() }
                         DmeButton { text: "Import OBD…"; enabled: root.objectEditable && root.backend.info.spriteDimension === "32x32"; onClicked: obdImportDialog.open() }
                         DmeButton { text: "Export OBD/PNG…"; enabled: root.backend.selected >= 0; onClicked: root.openObjectExport() }
-                        DmeButton { text: "Find…"; enabled: root.backend.loaded; onClicked: findDialog.open() }
                     }
                     RowLayout {
                         Layout.fillWidth: true
@@ -221,36 +221,35 @@ Control {
         }
     }
 
-    Menu {
+    DmeMenu {
         id: objectMenu
         objectName: "objectContextMenu"
         parent: root
         width: 200
-        MenuItem { text: "Edit properties"; enabled: root.editable; onTriggered: inspector.showProperties() }
-        MenuItem { text: "Duplicate"; enabled: root.objectEditable; onTriggered: root.backend.create(true) }
-        MenuItem { text: "Import OBD…"; enabled: root.objectEditable && root.backend.info.spriteDimension === "32x32"; onTriggered: obdImportDialog.open() }
-        MenuItem { text: "Export…"; enabled: root.backend.selected >= 0; onTriggered: root.openObjectExport() }
+        DmeMenuItem { text: "Edit properties"; enabled: root.editable; onTriggered: inspector.showProperties() }
+        DmeMenuItem { text: "Duplicate"; enabled: root.objectEditable; onTriggered: root.backend.create(true) }
+        DmeMenuItem { text: "Import OBD…"; enabled: root.objectEditable && root.backend.info.spriteDimension === "32x32"; onTriggered: obdImportDialog.open() }
+        DmeMenuItem { text: "Export…"; enabled: root.backend.selected >= 0; onTriggered: root.openObjectExport() }
         MenuSeparator {}
-        MenuItem { text: "Copy object"; enabled: root.editable; onTriggered: root.backend.copyObjectPart("object") }
-        MenuItem { text: "Paste object"; enabled: root.editable && !!root.backend.objectClipboard.object; onTriggered: root.backend.pasteObjectPart("object") }
-        MenuItem { text: "Copy properties"; enabled: root.editable; onTriggered: root.backend.copyObjectPart("properties") }
-        MenuItem { text: "Paste properties"; enabled: root.editable && !!root.backend.objectClipboard.properties; onTriggered: root.backend.pasteObjectPart("properties") }
-        MenuItem { text: "Copy server attributes"; enabled: root.backend.serverId >= 0; onTriggered: root.backend.copyServerAttributes() }
-        MenuItem { text: "Paste server attributes"; enabled: root.backend.serverId >= 0 && root.backend.hasCopiedServerAttributes; onTriggered: root.backend.pasteServerAttributes() }
+        DmeMenuItem { text: "Copy object"; enabled: root.editable; onTriggered: root.backend.copyObjectPart("object") }
+        DmeMenuItem { text: "Paste object"; enabled: root.editable && !!root.backend.objectClipboard.object; onTriggered: root.backend.pasteObjectPart("object") }
+        DmeMenuItem { text: "Copy properties"; enabled: root.editable; onTriggered: root.backend.copyObjectPart("properties") }
+        DmeMenuItem { text: "Paste properties"; enabled: root.editable && !!root.backend.objectClipboard.properties; onTriggered: root.backend.pasteObjectPart("properties") }
+        DmeMenuItem { text: "Copy server attributes"; enabled: root.backend.serverId >= 0; onTriggered: root.backend.copyServerAttributes() }
+        DmeMenuItem { text: "Paste server attributes"; enabled: root.backend.serverId >= 0 && root.backend.hasCopiedServerAttributes; onTriggered: root.backend.pasteServerAttributes() }
         MenuSeparator {}
-        MenuItem { text: "Copy client ID: " + (root.d.itemId ?? "-"); enabled: root.backend.selected >= 0; onTriggered: root.backend.copyId() }
-        MenuItem { text: "Copy server ID: " + (root.backend.serverId >= 0 ? root.backend.serverId : "-"); enabled: root.backend.serverId >= 0; onTriggered: root.backend.copyId(true) }
+        DmeMenuItem { text: "Copy client ID: " + (root.d.itemId ?? "-"); enabled: root.backend.selected >= 0; onTriggered: root.backend.copyId() }
+        DmeMenuItem { text: "Copy server ID: " + (root.backend.serverId >= 0 ? root.backend.serverId : "-"); enabled: root.backend.serverId >= 0; onTriggered: root.backend.copyId(true) }
         MenuSeparator {}
-        MenuItem { text: "Remove object"; enabled: root.objectEditable; onTriggered: removeConfirm.open() }
+        DmeMenuItem { text: "Remove object"; enabled: root.objectEditable; onTriggered: removeConfirm.open() }
     }
-    Menu {
+    DmeMenu {
         id: spriteMenu
         parent: root
         width: 180
-        MenuItem { text: "Export PNG…"; enabled: root.backend.loaded && root.selectedSprite > 0; onTriggered: spriteExportDialog.open() }
+        DmeMenuItem { text: "Export PNG…"; enabled: root.backend.loaded && root.selectedSprite > 0; onTriggered: spriteExportDialog.open() }
     }
 
-    FindObjectsDialog { id: findDialog; backend: root.backend; owner: root }
     ExportObjectsDialog { id: exportDialog; backend: root.backend; owner: root }
     CompileProgressPopup { backend: root.backend; owner: root }
 
@@ -300,25 +299,27 @@ Control {
         message: "The sprite slot will become transparent. Later IDs stay unchanged. Objects referencing this ID will display an empty sprite."
         onAccepted: root.backend.removeSprite(root.selectedSprite)
     }
-    Dialog {
+    DmeDialog {
         id: assignDialog
         title: "Assign sprite"
-        parent: root
-        anchors.centerIn: parent
         width: 420
-        modal: true
-        standardButtons: Dialog.Ok | Dialog.Cancel
-        ColumnLayout {
-            anchors.fill: parent
+        contentItem: ColumnLayout {
             spacing: 10
-            Label { text: "Item " + (root.d.itemId ?? "") + " · sprite " + root.selectedSprite; font.pixelSize: 15 }
+            Label { text: "Item " + (root.d.itemId ?? "") + " · sprite " + root.selectedSprite; font.bold: true; color: Colors.c("heading") }
             Label { text: "Choose a slot in the object's sprite array. Slots include tiles, layers, patterns and animation frames."; wrapMode: Text.WordWrap; Layout.fillWidth: true; color: Colors.c("muted") }
             RowLayout {
-                Label { text: "Slot" }
-                SpinBox { id: assignSlot; from: 0; to: Math.max(0, (root.d.spriteIds || []).length - 1); editable: true }
+                spacing: 10
+                Label { text: "Slot"; color: Colors.c("muted") }
+                DmeSpinBox { id: assignSlot; from: 0; to: Math.max(0, (root.d.spriteIds || []).length - 1); Layout.preferredWidth: 120 }
             }
             Label { text: "Current sprite: " + ((root.d.spriteIds || [])[assignSlot.value] ?? "—"); color: Colors.c("muted") }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+                Item { Layout.fillWidth: true }
+                DmeButton { text: "Assign"; variant: "primary"; onClicked: { root.backend.assignSprite(assignSlot.value, root.selectedSprite); assignDialog.close(); } }
+                DmeButton { text: "Cancel"; onClicked: assignDialog.close() }
+            }
         }
-        onAccepted: root.backend.assignSprite(assignSlot.value, root.selectedSprite)
     }
 }

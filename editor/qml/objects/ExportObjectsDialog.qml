@@ -1,138 +1,105 @@
+import "../themes/fluent/Colors.js" as Colors
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Dialogs
+import "../style"
 
-Dialog {
+/** Exports the selected objects as images or Object Builder OBD files. */
+DmeDialog {
     id: objectExportDialog
     property var backend
     property var owner
+    property string format: "png"
+    property bool transparent: true
+    property string exportError: ""
+    readonly property bool obdAvailable: Number(String(backend.info.spriteDimension || "32x32").split("x")[0]) === 32
     objectName: "objectExportDialog"
     title: "Export"
-    anchors.centerIn: parent
     width: 420
-    modal: true
-    standardButtons: Dialog.NoButton
-    property string exportError: ""
     onOpened: {
         const categories = ["item", "outfit", "effect", "missile"];
         exportName.text = categories[backend.category];
-        const preferences=backend.preferences();
+        const preferences = backend.preferences();
         exportFolder.text = preferences.exportFolder;
-        formatPng.checked = preferences.exportFormat === "png";
-        formatBmp.checked = preferences.exportFormat === "bmp";
-        formatJpg.checked = preferences.exportFormat === "jpg";
-        transparentExport.checked = Boolean(preferences.transparentBackground);
+        format = ["png", "bmp", "jpg"].includes(preferences.exportFormat) ? preferences.exportFormat : "png";
+        transparent = Boolean(preferences.transparentBackground);
         exportError = "";
     }
-    ColumnLayout {
-        anchors.fill: parent
-        spacing: 9
-        Label {
-            text: "Name:"
-            color: "#c9d8e8"
-        }
-        TextField {
+    contentItem: ColumnLayout {
+        spacing: 8
+        Label { text: "Name"; color: Colors.c("muted") }
+        DmeTextField {
             id: exportName
             objectName: "exportNameField"
             Layout.fillWidth: true
-            selectByMouse: true
         }
-        Label {
-            text: "Output Folder:"
-            color: "#c9d8e8"
-        }
+        Label { text: "Output folder"; color: Colors.c("muted") }
         RowLayout {
             Layout.fillWidth: true
             spacing: 6
-            TextField {
+            DmeTextField {
                 id: exportFolder
                 objectName: "exportFolderField"
                 Layout.fillWidth: true
-                selectByMouse: true
             }
-            Button {
-                text: "Browse"
-                onClicked: objectExportFolderDialog.open()
-            }
+            DmeButton { text: "Browse…"; onClicked: objectExportFolderDialog.open() }
         }
-        GroupBox {
-            title: "Format"
-            Layout.fillWidth: true
-            RowLayout {
-                anchors.fill: parent
-                spacing: 12
-                RadioButton {
-                    id: formatPng
-                    objectName: "exportPngFormat"
-                    text: "PNG"
-                    checked: true
-                }
-                RadioButton {
-                    id: formatBmp
-                    objectName: "exportBmpFormat"
-                    text: "BMP"
-                }
-                RadioButton {
-                    id: formatJpg
-                    objectName: "exportJpgFormat"
-                    text: "JPG"
-                }
-                RadioButton {
-                    id: formatObd
-                    text: "OBD"
-                    enabled: Number(String(backend.info.spriteDimension || "32x32").split("x")[0]) === 32
+        Label { text: "Format"; color: Colors.c("muted") }
+        RowLayout {
+            spacing: 4
+            Repeater {
+                model: [["PNG", "png", "exportPngFormat"], ["BMP", "bmp", "exportBmpFormat"],
+                        ["JPG", "jpg", "exportJpgFormat"], ["OBD", "obd", "exportObdFormat"]]
+                DmeButton {
+                    required property var modelData
+                    objectName: modelData[2]
+                    text: modelData[0]
+                    checked: objectExportDialog.format === modelData[1]
+                    enabled: modelData[1] !== "obd" || objectExportDialog.obdAvailable
+                    onClicked: objectExportDialog.format = modelData[1]
                 }
             }
         }
-        GroupBox {
-            title: "Options"
-            Layout.fillWidth: true
-            AssetToggle {
-                id: transparentExport
-                objectName: "transparentExportToggle"
-                text: "Transparent background"
-                checked: true
-                enabled: formatPng.checked
-            }
+        DmeCheckBox {
+            objectName: "transparentExportToggle"
+            text: "Transparent background"
+            enabled: objectExportDialog.format === "png"
+            opacity: enabled ? 1 : 0.45
+            checked: objectExportDialog.transparent
+            onClicked: objectExportDialog.transparent = !checked
         }
         Label {
             text: objectExportDialog.exportError
             visible: text.length > 0
-            color: "#ed9b9b"
+            color: "#e06c6c"
             wrapMode: Text.Wrap
             Layout.fillWidth: true
         }
-        Item {
-            Layout.fillWidth: true
-            Layout.preferredHeight: 40
-        }
         RowLayout {
             Layout.fillWidth: true
-            Item {
-                Layout.fillWidth: true
-            }
-            Button {
+            Layout.topMargin: 8
+            spacing: 8
+            Item { Layout.fillWidth: true }
+            DmeButton {
                 objectName: "confirmObjectExport"
-                text: "Confirm"
+                text: "Export"
+                variant: "primary"
                 onClicked: {
-                    const format = formatPng.checked ? "png" : formatBmp.checked ? "bmp" : formatJpg.checked ? "jpg" : "obd";
-                    const count = backend.exportObjects(exportFolder.text, exportName.text, format, transparentExport.checked);
+                    const count = objectExportDialog.backend.exportObjects(exportFolder.text, exportName.text,
+                        objectExportDialog.format, objectExportDialog.transparent);
                     if (count > 0)
                         objectExportDialog.close();
                     else
-                        objectExportDialog.exportError = backend.status;
+                        objectExportDialog.exportError = objectExportDialog.backend.status;
                 }
             }
-            Button {
-                text: "Cancel"
-                onClicked: objectExportDialog.close()
-            }
+            DmeButton { text: "Cancel"; onClicked: objectExportDialog.close() }
         }
     }
     FolderDialog {
         id: objectExportFolderDialog
         title: "Choose output folder"
-        onAccepted: exportFolder.text = backend.localPath(selectedFolder.toString())
+        onAccepted: exportFolder.text = objectExportDialog.backend.localPath(selectedFolder.toString())
     }
 }

@@ -3,6 +3,8 @@ import QtQuick
 import Tibia 1.0
 import QtQuick.Controls
 import QtQuick.Layouts
+import "../style"
+import "../themes/tibia" as TibiaSkin
 
 Item {
     id: inspector
@@ -185,7 +187,9 @@ Item {
         property int fieldWidth: 144
         spacing: 6
         Label { visible: numberField.labelWidth !== 0; text: caption; color: Colors.c("muted"); Layout.preferredWidth: numberField.labelWidth > 0 ? numberField.labelWidth : implicitWidth }
-        SpinBox { from: minimum; to: maximum; value: dataSource[field] ?? minimum; enabled: available && (inspector.editable || (textureField && Backend.objectEditor.loaded && Backend.objectEditor.selected>=0)); editable: true; implicitWidth: numberField.fieldWidth; implicitHeight: 26; onValueModified: {
+        DmeSpinBox { id: numberSpin; from: minimum; to: maximum; value: dataSource[field] ?? minimum; enabled: available && (inspector.editable || (textureField && Backend.objectEditor.loaded && Backend.objectEditor.selected>=0)); Layout.preferredWidth: numberField.fieldWidth; onValueModified: {
+            const value = numberSpin.value
+            numberSpin.value = Qt.binding(() => numberField.dataSource[numberField.field] ?? numberField.minimum)
             if (textureField && !inspector.isItem) {
                 if (Backend.objectEditor.setTextureValue(inspector.outfitGroup,field,value)) {
                     inspector.saveError=""
@@ -220,63 +224,36 @@ Item {
         property int labelWidth: 120
         Layout.fillWidth: wide
         Label { visible: choiceRow.labelWidth !== 0; text: choiceRow.caption; color: Colors.c("muted"); Layout.preferredWidth: choiceRow.labelWidth }
-        ComboBox {
+        DmeComboBox {
+            id: choiceBox
+            readonly property int storedValue: Number(inspector.draft[choiceRow.field]||0)
             Layout.fillWidth: choiceRow.wide
-            implicitWidth: 170; implicitHeight: 26
+            Layout.preferredWidth: 170
             enabled: inspector.editable && choiceRow.available
-            textRole: "label"; valueRole: "value"
-            model: {
-                let entries=choiceRow.choices.map((label,i)=>({label:label,value:i}))
-                let value=Number(inspector.draft[choiceRow.field]||0)
-                if(value>=entries.length) entries.push({label:String(value),value:value})
-                return entries
+            model: choiceBox.storedValue < choiceRow.choices.length ? choiceRow.choices : choiceRow.choices.concat([String(choiceBox.storedValue)])
+            currentIndex: Math.min(choiceBox.storedValue, model.length - 1)
+            onActivated: index => {
+                if (index < choiceRow.choices.length) inspector.edit(choiceRow.field, index)
+                currentIndex = Qt.binding(() => Math.min(choiceBox.storedValue, choiceBox.model.length - 1))
             }
-            currentIndex: { let n=Number(inspector.draft[choiceRow.field]||0);return n<choiceRow.choices.length ? n : model.length-1 }
-            onActivated: inspector.edit(choiceRow.field,currentValue)
         }
     }
     /** Square check box used for flags; with `field` set it edits that draft flag. */
-    component FlagBox: CheckBox {
-        id: flagBox
+    component FlagBox: DmeCheckBox {
         property string field: ""
-        spacing: 6
-        leftPadding: 0; rightPadding: 0
-        implicitHeight: 24
+        implicitHeight: 22
         enabled: field.length === 0 || inspector.editable
         checked: field.length > 0 && Boolean(inspector.draft[field])
-        onClicked: if (field.length > 0) inspector.edit(field, checked)
+        onClicked: if (field.length > 0) inspector.edit(field, !checked)
         opacity: enabled ? 1 : 0.45
-        indicator: Rectangle {
-            implicitWidth: 14; implicitHeight: 14
-            x: 0; y: Math.round((flagBox.height - height) / 2)
-            radius: 2
-            color: flagBox.checked ? Colors.c("accent") : Colors.c("field")
-            border.color: flagBox.checked ? Colors.c("accent") : Colors.c("placeholder")
-            Text {
-                anchors.centerIn: parent
-                visible: flagBox.checked
-                text: "✓"
-                color: "#ffffff"
-                font.pixelSize: 11
-                font.bold: true
-            }
-        }
-        contentItem: Text {
-            leftPadding: flagBox.indicator.width + flagBox.spacing
-            text: flagBox.text
-            color: Colors.c("text")
-            font: flagBox.font
-            verticalAlignment: Text.AlignVCenter
-            elide: Text.ElideRight
-        }
     }
     component SectionTitle: Label {
         Layout.fillWidth: true
         Layout.topMargin: 6
         font.bold: true
-        color: Colors.c("text")
+        color: Colors.c("heading")
         bottomPadding: 3
-        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Colors.c("border") }
+        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Colors.c("separator") }
     }
     /** One attribute: a flag that enables it, followed by its value fields. */
     component AttributeRow: RowLayout {
@@ -329,10 +306,10 @@ Item {
                             onClicked: inspector.outfitDirection=index
                         }
                     }
-                    FlagBox { text: "Grid"; checked: inspector.gridVisible; onClicked: inspector.gridVisible=checked }
-                    FlagBox { text: "Crop"; checked: inspector.cropVisible; onClicked: inspector.cropVisible=checked }
-                    FlagBox { text: "Frames"; checked: inspector.filmVisible; onClicked: inspector.filmVisible=checked }
-                    FlagBox { text: "Edit pixels"; enabled: Backend.objectEditor.loaded && Backend.objectEditor.selected>=0; checked: inspector.editPixelsMode; onClicked: inspector.editPixelsMode=checked; ToolTip.visible: hovered; ToolTip.text: "Choose a sprite cell in the preview to paint its pixels." }
+                    FlagBox { text: "Grid"; checked: inspector.gridVisible; onClicked: inspector.gridVisible=!checked }
+                    FlagBox { text: "Crop"; checked: inspector.cropVisible; onClicked: inspector.cropVisible=!checked }
+                    FlagBox { text: "Frames"; checked: inspector.filmVisible; onClicked: inspector.filmVisible=!checked }
+                    FlagBox { text: "Edit pixels"; enabled: Backend.objectEditor.loaded && Backend.objectEditor.selected>=0; checked: inspector.editPixelsMode; onClicked: inspector.editPixelsMode=!checked }
                 }
                 Item {
                     Layout.fillWidth: true
@@ -353,8 +330,6 @@ Item {
                     onContentHeightChanged: Qt.callLater(centerPreview)
                     onWidthChanged: Qt.callLater(centerPreview)
                     onHeightChanged: Qt.callLater(centerPreview)
-                    ScrollBar.horizontal: ScrollBar { policy: previewFlick.contentWidth>previewFlick.width ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
-                    ScrollBar.vertical: ScrollBar { policy: previewFlick.contentHeight>previewFlick.height ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
                     Item {
                         id: previewSurface
                         objectName: "patternPreviewSurface"
@@ -413,7 +388,8 @@ Item {
                             onPaint: {
                                 let c=getContext("2d")
                                 c.clearRect(0,0,width,height)
-                                c.strokeStyle="rgba(131,202,250,0.72)"
+                                const accent=Qt.color(Colors.c("accent"))
+                                c.strokeStyle=Qt.rgba(accent.r,accent.g,accent.b,0.7)
                                 c.lineWidth=1
                                 c.beginPath()
                                 let cell=inspector.spriteSize*inspector.textureZoom
@@ -491,12 +467,12 @@ Item {
                     model: inspector.activeFrameGroup.frames||1
                     delegate: Rectangle {
                         required property int index
-                        width: 62; height: 66; color: inspector.previewFrame===index ? Colors.c("selected") : Colors.c("surface"); border.color: Colors.c("border")
+                        width: 62; height: 66; color: inspector.previewFrame===index ? Colors.c("selected") : Colors.c("cell"); border.color: inspector.previewFrame===index ? Colors.c("selectedBorder") : Colors.c("cellBorder"); border.width: Colors.isTibia() ? 0 : 1
+                        Loader { anchors.fill: parent; active: Colors.isTibia(); sourceComponent: TibiaSkin.TibiaSlot { selected: inspector.previewFrame===index } }
                         Image { anchors.horizontalCenter: parent.horizontalCenter; y: 3; width: 44; height: 44; fillMode: Image.PreserveAspectFit; smooth: false; source: { let rev=Backend.objectEditor.revision; return Backend.objectEditor.preview(Backend.objectEditor.selected,index,inspector.outfitPattern,inspector.outfitGroup,inspector.isOutfit ? inspector.outfitLayer : -1) } }
-                        Label { anchors.horizontalCenter: parent.horizontalCenter; y: 48; text: index+1; font.pixelSize: 11 }
+                        Label { anchors.horizontalCenter: parent.horizontalCenter; y: 48; text: index+1; font.pixelSize: Colors.size(11); color: Colors.c("text") }
                         MouseArea { anchors.fill: parent; onClicked: { inspector.previewFrame=index; inspector.animate=false } }
                     }
-                    ScrollBar.horizontal: ScrollBar {}
                 }
                 Rectangle { Layout.fillWidth: true; height: 1; color: Colors.c("border") }
                 RowLayout {
@@ -512,19 +488,19 @@ Item {
                         visible: (inspector.isItem || Backend.objectEditor.category===2) && Boolean(Backend.objectEditor.info.durations) && Number(inspector.activeFrameGroup.frames||1)>1
                         spacing: 4
                         Label { text: "ms"; color: Colors.c("muted"); ToolTip.visible: durationHover.hovered; ToolTip.text: "Frame duration range. Whole animation: " + inspector.totalDuration("minimum") + "–" + inspector.totalDuration("maximum") + " ms"; HoverHandler { id: durationHover } }
-                        SpinBox { id: minimumDuration; objectName: "minimumFrameDuration"; from: 1; to: 60000; value: 100; editable: true; implicitWidth: 120; implicitHeight: 26; onValueModified: inspector.applyFrameDuration("minimum") }
+                        DmeSpinBox { id: minimumDuration; objectName: "minimumFrameDuration"; from: 1; to: 60000; value: 100; Layout.preferredWidth: 120; onValueModified: inspector.applyFrameDuration("minimum") }
                         Label { text: "–"; color: Colors.c("muted") }
-                        SpinBox { id: maximumDuration; objectName: "maximumFrameDuration"; from: 1; to: 60000; value: 100; editable: true; implicitWidth: 120; implicitHeight: 26; onValueModified: inspector.applyFrameDuration("maximum") }
+                        DmeSpinBox { id: maximumDuration; objectName: "maximumFrameDuration"; from: 1; to: 60000; value: 100; Layout.preferredWidth: 120; onValueModified: inspector.applyFrameDuration("maximum") }
                     }
                     RowLayout {
                         visible: inspector.isOutfit && Number(inspector.draft.frameGroupCount||1)>1
                         Label { text: "Group"; color: Colors.c("muted") }
-                        ComboBox { model: ["Idle / Stand","Walking"]; currentIndex: inspector.outfitGroup; implicitWidth: 120; implicitHeight: 26; onActivated: { inspector.outfitGroup=currentIndex; inspector.outfitLayer=0; inspector.previewFrame=0 } }
+                        DmeComboBox { model: ["Idle / Stand","Walking"]; currentIndex: inspector.outfitGroup; Layout.preferredWidth: 120; onActivated: index => { inspector.outfitGroup=index; inspector.outfitLayer=0; inspector.previewFrame=0; currentIndex=Qt.binding(() => inspector.outfitGroup) } }
                     }
                     RowLayout {
                         visible: inspector.isOutfit && Number(inspector.activeFrameGroup.layers||1)>1
                         Label { text: "Layer"; color: Colors.c("muted") }
-                        SpinBox { from: 1; to: Math.max(1,Number(inspector.activeFrameGroup.layers||1)); value: inspector.outfitLayer+1; implicitWidth: 104; implicitHeight: 26; onValueModified: inspector.outfitLayer=value-1 }
+                        DmeSpinBox { id: layerSpin; from: 1; to: Math.max(1,Number(inspector.activeFrameGroup.layers||1)); value: inspector.outfitLayer+1; Layout.preferredWidth: 104; onValueModified: { inspector.outfitLayer=layerSpin.value-1; layerSpin.value=Qt.binding(() => inspector.outfitLayer+1) } }
                     }
                     Item { Layout.fillWidth: true }
                     Label { text: "Zoom"; font.bold: true; color: Colors.c("text") }
@@ -564,22 +540,23 @@ Item {
                         delegate: Rectangle {
                             required property int index
                             required property var modelData
+                            readonly property bool chosen: inspector.owner && inspector.owner.selectedSprite===Number(modelData) && Number(modelData)>0
                             width: 54; height: 54
-                            color: Colors.c("field")
-                            border.color: inspector.owner && inspector.owner.selectedSprite===Number(modelData) && Number(modelData)>0 ? Colors.c("accent") : Colors.c("border")
-                            border.width: border.color===Colors.c("accent") ? 2 : 1
+                            color: chosen ? Colors.c("selected") : Colors.c("cell")
+                            border.color: chosen ? Colors.c("selectedBorder") : Colors.c("cellBorder")
+                            border.width: Colors.isTibia() ? 0 : chosen ? 2 : 1
+                            Loader { anchors.fill: parent; active: Colors.isTibia(); sourceComponent: TibiaSkin.TibiaSlot { selected: chosen } }
                             Image { anchors.centerIn: parent; width: 36; height: 36; smooth: false; fillMode: Image.PreserveAspectFit; source: { let rev=Backend.objectEditor.revision; return Number(modelData)>0 ? Backend.objectEditor.spriteSource(Number(modelData)) : "" } }
-                            Label { anchors { right: parent.right; bottom: parent.bottom; margins: 2 } text: Number(modelData)>0 ? "#"+modelData : "—"; font.pixelSize: 9; color: Colors.c("muted") }
+                            Label { anchors { right: parent.right; bottom: parent.bottom; margins: 2 } text: Number(modelData)>0 ? "#"+modelData : "—"; font.pixelSize: Colors.size(9); color: Colors.c("muted") }
                             MouseArea { anchors.fill: parent; onClicked: if (inspector.owner && Number(modelData)>0) inspector.owner.selectedSprite=Number(modelData) }
                         }
-                        ScrollBar.horizontal: ScrollBar { policy: spriteSlots.contentWidth>spriteSlots.width ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
                     }
                     Label {
                         Layout.preferredWidth: 170
                         text: "Drop a PNG or library sprite on a preview tile to replace it."
                         wrapMode: Text.WordWrap
                         color: Colors.c("muted")
-                        font.pixelSize: 11
+                        font.pixelSize: Colors.size(11)
                     }
                     Tool {
                         objectName: "spriteLibraryToggle"
@@ -612,6 +589,9 @@ Item {
                     Layout.fillWidth: true; Layout.fillHeight: true
                     ScrollView {
                         id: propertiesScroll; enabled: Backend.objectEditor.loaded && Backend.objectEditor.selected>=0; clip: true; contentWidth: availableWidth
+                        ScrollBar.vertical.policy: ScrollBar.AlwaysOff
+                        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                        DmeScrollBar { parent: propertiesScroll; anchors { right: parent.right; top: parent.top; bottom: parent.bottom } flickable: propertiesScroll.contentItem }
                         ColumnLayout {
                             width: propertiesScroll.availableWidth - 12; spacing: 6
                             Label {
@@ -619,7 +599,7 @@ Item {
                                 Layout.fillWidth: true
                                 text: inspector.headerText
                                 font.bold: true
-                                color: Colors.c("text")
+                                color: Colors.c("heading")
                                 elide: Text.ElideRight
                             }
                             GridLayout {
@@ -627,14 +607,16 @@ Item {
                                 Layout.fillWidth: true
                                 columns: 2; columnSpacing: 10; rowSpacing: 4
                                 Label { text: "Placement"; color: Colors.c("muted"); Layout.preferredWidth: 110 }
-                                ComboBox {
+                                DmeComboBox {
+                                    id: placementBox
                                     objectName: "objectPlacement"
-                                    Layout.fillWidth: true; implicitHeight: 28
+                                    readonly property var values: inspector.clientVersion>=755 ? [0,1,2,3] : [0,2,3]
+                                    readonly property int storedIndex: Math.max(0,values.indexOf(inspector.draft.isOnTop ? 3 : inspector.draft.isOnBottom ? 2 : inspector.draft.isGroundBorder ? 1 : 0))
+                                    Layout.fillWidth: true
                                     enabled: inspector.editable
-                                    textRole: "label"; valueRole: "value"
-                                    model: (inspector.clientVersion>=755 ? [{label:"Common",value:0},{label:"Ground border",value:1}] : [{label:"Common",value:0}]).concat([{label:"Bottom",value:2},{label:"Top",value:3}])
-                                    currentIndex: { let placement=inspector.draft.isOnTop ? 3 : inspector.draft.isOnBottom ? 2 : inspector.draft.isGroundBorder ? 1 : 0; return Math.max(0,model.findIndex(entry=>entry.value===placement)) }
-                                    onActivated: inspector.placement(currentValue)
+                                    model: inspector.clientVersion>=755 ? ["Common","Ground border","Bottom","Top"] : ["Common","Bottom","Top"]
+                                    currentIndex: storedIndex
+                                    onActivated: index => { inspector.placement(values[index]); currentIndex=Qt.binding(() => placementBox.storedIndex) }
                                 }
                                 FlagBox { text: "Ground"; field: "isGround"; Layout.preferredWidth: 110 }
                                 NumberField { caption: "speed"; field: "groundSpeed"; labelWidth: -1; fieldWidth: 110; available: Boolean(inspector.draft.isGround); Layout.alignment: Qt.AlignLeft }
@@ -651,8 +633,8 @@ Item {
                             }
                             SectionTitle { text: "Attributes" }
                             AttributeRow { caption: "Light"; field: "hasLight"
-                                NumberField { caption: "level"; field: "lightLevel"; labelWidth: -1; fieldWidth: 100; available: Boolean(inspector.draft.hasLight) }
-                                NumberField { caption: "color"; field: "lightColor"; labelWidth: -1; fieldWidth: 100; available: Boolean(inspector.draft.hasLight) }
+                                NumberField { caption: "level"; field: "lightLevel"; labelWidth: -1; fieldWidth: 84; available: Boolean(inspector.draft.hasLight) }
+                                NumberField { caption: "color"; field: "lightColor"; labelWidth: -1; fieldWidth: 84; available: Boolean(inspector.draft.hasLight) }
                             }
                             AttributeRow { caption: "Offset"; field: "hasOffset"
                                 NumberField { caption: "X"; field: "offsetX"; minimum: -32768; maximum: 32767; labelWidth: -1; fieldWidth: 112; available: Boolean(inspector.draft.hasOffset) }
@@ -673,14 +655,14 @@ Item {
                             RowLayout {
                                 visible: inspector.isItem
                                 spacing: 6
-                                FlagBox { text: "Writable"; Layout.preferredWidth: 110; checked: Boolean(inspector.draft.isWritable); onClicked: { inspector.edit("isWritable",checked); if (!checked) inspector.edit("writableOnce",false) } }
-                                FlagBox { text: "once"; enabled: inspector.editable && Boolean(inspector.draft.isWritable); checked: Boolean(inspector.draft.writableOnce); onClicked: inspector.edit("writableOnce",checked) }
+                                FlagBox { text: "Writable"; Layout.preferredWidth: 110; checked: Boolean(inspector.draft.isWritable); onClicked: { inspector.edit("isWritable",!checked); if (checked) inspector.edit("writableOnce",false) } }
+                                FlagBox { text: "once"; enabled: inspector.editable && Boolean(inspector.draft.isWritable); checked: Boolean(inspector.draft.writableOnce); onClicked: inspector.edit("writableOnce",!checked) }
                                 NumberField { caption: "max length"; field: "maxTextLength"; labelWidth: -1; fieldWidth: 112; available: Boolean(inspector.draft.isWritable) }
                             }
                             RowLayout {
                                 visible: inspector.isItem
                                 spacing: 6
-                                FlagBox { text: "Lens help"; Layout.preferredWidth: 110; checked: (inspector.draft.lensHelp||0)>0; onClicked: inspector.edit("lensHelp",checked ? 1100 : 0) }
+                                FlagBox { text: "Lens help"; Layout.preferredWidth: 110; checked: (inspector.draft.lensHelp||0)>0; onClicked: inspector.edit("lensHelp",checked ? 0 : 1100) }
                                 NumberField { caption: ""; field: "lensHelp"; labelWidth: 0; fieldWidth: 112; available: (inspector.draft.lensHelp||0)>0 }
                             }
                             SectionTitle { text: "Market"; visible: inspector.isItem && inspector.clientVersion>=940 }
@@ -690,7 +672,7 @@ Item {
                                 columns: 2; columnSpacing: 10; rowSpacing: 4
                                 FlagBox { text: "On market"; field: "hasMarket"; Layout.columnSpan: 2 }
                                 Label { text: "Name"; color: Colors.c("muted"); Layout.preferredWidth: 110 }
-                                TextField { Layout.fillWidth: true; implicitHeight: 28; text: inspector.draft.marketName||""; enabled: inspector.editable && Boolean(inspector.draft.hasMarket); onTextEdited: inspector.edit("marketName",text) }
+                                DmeTextField { id: marketName; Layout.fillWidth: true; text: inspector.draft.marketName||""; enabled: inspector.editable && Boolean(inspector.draft.hasMarket); onTextChanged: if (text !== (inspector.draft.marketName||"")) { inspector.edit("marketName",text); text=Qt.binding(() => inspector.draft.marketName||"") } }
                                 Label { text: "Category"; color: Colors.c("muted") }
                                 ChoiceField { caption: ""; field: "marketCategory"; labelWidth: 0; wide: true; available: Boolean(inspector.draft.hasMarket); choices: ["All","Armors","Amulets","Boots","Containers","Decoration","Food","Helmets and Hats","Legs","Others","Potions","Rings","Runes","Shields","Tools","Valuables","Ammunition","Axes","Clubs","Distance Weapons","Swords","Wands and Rods","Premium Scrolls","Tibia Coins","Creature Products"] }
                                 Repeater { model: [["Trade as","marketTradeAs"],["Show as","marketShowAs"],["Vocation","marketVocation"],["Level","marketLevel"]]
@@ -702,35 +684,44 @@ Item {
                                 visible: inspector.isOutfit && inspector.clientVersion >= 780
                                 Layout.fillWidth: true
                                 columns: 2; columnSpacing: 10; rowSpacing: 4
-                                FlagBox { text: "Has bones"; Layout.columnSpan: 2; checked: Boolean(Backend.objectEditor.details.hasBones); onClicked: Backend.objectEditor.setOutfitBones(checked,boneDirection.currentIndex,boneX.value,boneY.value) }
+                                FlagBox { text: "Has bones"; Layout.columnSpan: 2; checked: Boolean(Backend.objectEditor.details.hasBones); onClicked: Backend.objectEditor.setOutfitBones(!checked,boneDirection.currentIndex,boneX.value,boneY.value) }
                                 Label { text: "Direction"; color: Colors.c("muted"); Layout.preferredWidth: 110 }
-                                ComboBox { id: boneDirection; model: ["North","South","East","West"]; Layout.fillWidth: true; implicitHeight: 28 }
+                                DmeComboBox { id: boneDirection; model: ["North","South","East","West"]; currentIndex: 0; Layout.fillWidth: true }
                                 Label { text: "Offset X"; color: Colors.c("muted") }
-                                SpinBox {
+                                DmeSpinBox {
                                     id: boneX
                                     enabled: Boolean(Backend.objectEditor.details.hasBones)
-                                    from: -32768; to: 32767; editable: true; implicitHeight: 28
+                                    from: -32768; to: 32767
                                     value: Number((Backend.objectEditor.details.boneOffsetX || [0,0,0,0])[boneDirection.currentIndex] || 0)
-                                    onValueModified: Backend.objectEditor.setOutfitBones(true,boneDirection.currentIndex,value,boneY.value)
+                                    onValueModified: {
+                                        Backend.objectEditor.setOutfitBones(true,boneDirection.currentIndex,boneX.value,boneY.value)
+                                        boneX.value=Qt.binding(() => Number((Backend.objectEditor.details.boneOffsetX || [0,0,0,0])[boneDirection.currentIndex] || 0))
+                                    }
                                 }
                                 Label { text: "Offset Y"; color: Colors.c("muted") }
-                                SpinBox {
+                                DmeSpinBox {
                                     id: boneY
                                     enabled: Boolean(Backend.objectEditor.details.hasBones)
-                                    from: -32768; to: 32767; editable: true; implicitHeight: 28
+                                    from: -32768; to: 32767
                                     value: Number((Backend.objectEditor.details.boneOffsetY || [0,0,0,0])[boneDirection.currentIndex] || 0)
-                                    onValueModified: Backend.objectEditor.setOutfitBones(true,boneDirection.currentIndex,boneX.value,value)
+                                    onValueModified: {
+                                        Backend.objectEditor.setOutfitBones(true,boneDirection.currentIndex,boneX.value,boneY.value)
+                                        boneY.value=Qt.binding(() => Number((Backend.objectEditor.details.boneOffsetY || [0,0,0,0])[boneDirection.currentIndex] || 0))
+                                    }
                                 }
                             }
                         }
                     }
                     ScrollView {
                         id: serverScroll; clip: true; contentWidth: availableWidth
+                        ScrollBar.vertical.policy: ScrollBar.AlwaysOff
+                        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                        DmeScrollBar { parent: serverScroll; anchors { right: parent.right; top: parent.top; bottom: parent.bottom } flickable: serverScroll.contentItem }
                     ColumnLayout {
-                        width: serverScroll.availableWidth; spacing: 10
+                        width: serverScroll.availableWidth - 14; spacing: 10
                         Label { text: Backend.objectEditor.info.otb ? (Backend.objectEditor.serverId>=0 ? "Server ID: "+Backend.objectEditor.serverId+"  ·  Client ID: "+(inspector.draft.itemId||"") : "No OTB entry for this item") : "No items.otb in this project"; color: Colors.c("muted"); wrapMode: Text.Wrap; Layout.fillWidth: true }
-                        Button { text: "Create items.otb"; visible: Backend.objectEditor.loaded && inspector.isItem && !Boolean(Backend.objectEditor.info.otb); onClicked: Backend.objectEditor.createOtbFile() }
-                        Button { text: "Create server item"; visible: inspector.isItem && Boolean(Backend.objectEditor.info.otb) && Backend.objectEditor.serverId<0; enabled: inspector.editable && Number(inspector.draft.itemId||0)<=65535; onClicked: Backend.objectEditor.createServerItem() }
+                        Tool { text: "Create items.otb"; visible: Backend.objectEditor.loaded && inspector.isItem && !Boolean(Backend.objectEditor.info.otb); onClicked: Backend.objectEditor.createOtbFile() }
+                        Tool { text: "Create server item"; visible: inspector.isItem && Boolean(Backend.objectEditor.info.otb) && Backend.objectEditor.serverId<0; enabled: inspector.editable && Number(inspector.draft.itemId||0)<=65535; onClicked: Backend.objectEditor.createServerItem() }
                         ServerAttributesPanel {
                             Layout.fillWidth: true
                             visible: Backend.objectEditor.serverId >= 0

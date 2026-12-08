@@ -1,9 +1,11 @@
 import "../themes/fluent/Colors.js" as Colors
+import "../themes/tibia" as TibiaSkin
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import QtQuick.Dialogs
+import "../style"
 
+/** Blocking progress window shown while the client files are compiled or exported. */
 Popup {
     id: compilePopup
     property var backend
@@ -12,37 +14,47 @@ Popup {
     parent: owner.contentItem
     anchors.centerIn: parent
     width: 400
-    padding: 20
+    padding: 16
     modal: true
     closePolicy: Popup.NoAutoClose
     visible: backend.compiling
-    background: Rectangle {
-        color: "#252c33"
-        border.color: "#737d84"
-        radius: 4
-    }
+    background: DmeDialogBackground {}
     ColumnLayout {
         width: parent.width
-        spacing: 12
+        spacing: 10
         Label {
-            text: backend.compileStage.startsWith("Import:") ? "Importing objects" : backend.compileStage.startsWith("Converting") ? "Converting project" : backend.compileStage.startsWith("Creating OTB items") ? "Creating OTB items" : backend.compileStage.startsWith("Exporting") ? "Exporting selected objects" : backend.compileStage === "Optimizing sprites" ? "Optimizing sprites" : "Compiling project"
+            text: compilePopup.backend.compileStage.startsWith("Import:") ? "Importing objects"
+                : compilePopup.backend.compileStage.startsWith("Converting") ? "Converting project"
+                : compilePopup.backend.compileStage.startsWith("Creating OTB items") ? "Creating OTB items"
+                : compilePopup.backend.compileStage.startsWith("Exporting") ? "Exporting selected objects"
+                : compilePopup.backend.compileStage === "Optimizing sprites" ? "Optimizing sprites" : "Compiling client"
             font.bold: true
-            font.pixelSize: 15
-            color: Colors.c("text")
+            color: Colors.c("heading")
         }
         Label {
-            text: backend.compileStage
-            color: Colors.c("muted")
-        }
-        ProgressBar {
             Layout.fillWidth: true
-            from: 0
-            to: 100
-            value: backend.compileProgress
+            text: compilePopup.backend.compileStage
+            color: Colors.c("muted")
+            elide: Text.ElideRight
+        }
+        Rectangle {
+            objectName: "compileProgressBar"
+            Layout.fillWidth: true
+            height: 14
+            color: Colors.c("field")
+            border.color: Colors.c("border")
+            TibiaSkin.TibiaSkin { anchors.fill: parent; kind: "field" }
+            Rectangle {
+                x: 2
+                y: 2
+                height: parent.height - 4
+                width: Math.max(0, (parent.width - 4) * Math.min(100, compilePopup.backend.compileProgress) / 100)
+                color: Colors.c("accent")
+            }
         }
         Label {
             Layout.alignment: Qt.AlignRight
-            text: backend.compileProgress + "%"
+            text: compilePopup.backend.compileProgress + "%"
             color: Colors.c("muted")
         }
     }

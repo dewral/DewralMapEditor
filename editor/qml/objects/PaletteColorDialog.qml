@@ -2,27 +2,20 @@ import "../themes/fluent/Colors.js" as Colors
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "../style"
 
-Dialog {
+/** Picks one of the 216 client palette colors for light or minimap color. */
+DmeDialog {
     id: picker
     property var owner
     property string field: ""
     property int selectedIndex: 0
-    title: field === "lightColor" ? "Light Color" : "Automap Color"
-    width: 420
-    modal: true
-    standardButtons: Dialog.Ok | Dialog.Cancel
-    onAccepted: owner.edit(field, selectedIndex)
-
-    ColumnLayout {
-        anchors.fill: parent
+    title: field === "lightColor" ? "Light color" : "Minimap color"
+    width: 410
+    contentItem: ColumnLayout {
         spacing: 10
-        Label {
-            text: "Choose a client palette color (0–215):"
-            color: "#c7d8e8"
-        }
+        Label { text: "Choose a client palette color (0–215):"; color: Colors.c("muted") }
         GridView {
-            id: paletteGrid
             Layout.alignment: Qt.AlignHCenter
             Layout.preferredWidth: 360
             Layout.preferredHeight: 240
@@ -32,11 +25,12 @@ Dialog {
             interactive: false
             clip: true
             delegate: Rectangle {
+                required property int index
                 width: 18
                 height: 18
-                color: owner.paletteColor(index)
+                color: picker.owner.paletteColor(index)
                 border.width: picker.selectedIndex === index ? 2 : 1
-                border.color: picker.selectedIndex === index ? "#ffffff" : "#707a81"
+                border.color: picker.selectedIndex === index ? Colors.c("selectedBorder") : Colors.c("cellBorder")
                 MouseArea {
                     anchors.fill: parent
                     cursorShape: Qt.PointingHandCursor
@@ -45,18 +39,18 @@ Dialog {
             }
         }
         RowLayout {
-            Layout.alignment: Qt.AlignHCenter
+            Layout.fillWidth: true
             spacing: 8
             Rectangle {
                 width: 24
                 height: 20
-                color: owner.paletteColor(picker.selectedIndex)
-                border.color: Colors.c("placeholder")
+                color: picker.owner.paletteColor(picker.selectedIndex)
+                border.color: Colors.c("border")
             }
-            Label {
-                text: "Color index: " + picker.selectedIndex
-                color: "#c7d8e8"
-            }
+            Label { text: "Color index: " + picker.selectedIndex; color: Colors.c("text") }
+            Item { Layout.fillWidth: true }
+            DmeButton { text: "OK"; variant: "primary"; onClicked: { picker.owner.edit(picker.field, picker.selectedIndex); picker.close(); } }
+            DmeButton { text: "Cancel"; onClicked: picker.close() }
         }
     }
 }

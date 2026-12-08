@@ -2,12 +2,17 @@ import "../themes/fluent/Colors.js" as Colors
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "../style"
+import "../themes/tibia" as TibiaSkin
 
 Panel {
     id: browserPanel
     property var backend
     property var owner
-    signal findRequested
+    /** Moves keyboard focus to the client ID search field. */
+    function focusSearch() {
+        searchField.focusEditor();
+    }
     signal contextMenuRequested(real x, real y)
     signal attributesRequested
     signal assignRequested
@@ -23,43 +28,41 @@ Panel {
     ColumnLayout {
         anchors.fill: parent
         spacing: 8
-        ComboBox {
+        DmeComboBox {
             id: categoryPicker
             objectName: "objectCategory"
             Layout.fillWidth: true
-            implicitHeight: 28
             model: ["Items", "Outfits", "Effects", "Missiles"]
             currentIndex: backend.category
-            onActivated: {
+            onActivated: index => {
                 owner.frame = 0;
-                owner.pattern = currentIndex === 1 ? 2 : 0;
-                backend.category = currentIndex;
+                owner.pattern = index === 1 ? 2 : 0;
+                backend.category = index;
+                currentIndex = Qt.binding(() => backend.category);
             }
         }
         Label {
             text: "Filter:"
             color: Colors.c("muted")
         }
-        ComboBox {
+        DmeComboBox {
             id: emptyFilter
             objectName: "objectEmptyFilter"
             Layout.fillWidth: true
-            implicitHeight: 28
             model: ["All objects", "Hide objects without sprites"]
-            onActivated: {
-                owner.hideEmptyObjects = currentIndex === 1;
+            currentIndex: owner.hideEmptyObjects ? 1 : 0
+            onActivated: index => {
+                owner.hideEmptyObjects = index === 1;
                 owner.refreshFilter();
             }
         }
-        TextField {
+        DmeTextField {
             id: searchField
             objectName: "objectSearch"
             Layout.fillWidth: true
-            implicitHeight: 28
             placeholderText: "Search: client ID…"
             text: owner.objectSearchQuery
-            inputMethodHints: Qt.ImhDigitsOnly
-            onTextEdited: searchDelay.restart()
+            onTextChanged: if (text.trim() !== owner.objectSearchQuery) searchDelay.restart()
             Timer {
                 id: searchDelay
                 interval: 200
@@ -86,23 +89,18 @@ Panel {
                     text: modelData[0]
                     tip: modelData[1]
                     implicitWidth: 28
-                    implicitHeight: 24
                     padding: 2
                     checked: owner.browserMode === index
                     onClicked: owner.browserMode = index
                 }
             }
-            SpinBox {
+            DmeSpinBox {
                 id: cellSize
                 objectName: "objectSize"
                 from: 24
                 to: 128
                 value: 54
-                editable: true
-                implicitWidth: 112
-                implicitHeight: 24
-                ToolTip.visible: hovered
-                ToolTip.text: "Thumbnail size"
+                Layout.preferredWidth: 96
             }
         }
         Item {
@@ -144,22 +142,6 @@ Panel {
                 cellWidth: owner.browserMode === 0 ? width - scrollbarSpace : Math.floor((width - scrollbarSpace) / actualColumns)
                 cellHeight: cellSize.value + 20
                 boundsBehavior: Flickable.StopAtBounds
-                ScrollBar.vertical: ScrollBar {
-                    id: objectScrollBar
-                    objectName: "objectsScrollBar"
-                    policy: ScrollBar.AsNeeded
-                    x: objects.width - width - 2
-                    width: 12
-                    minimumSize: 0.10
-                    background: Rectangle {
-                        color: Colors.c("surface")
-                        radius: 4
-                    }
-                    contentItem: Rectangle {
-                        color: objectScrollBar.pressed ? Colors.c("scrollThumb") : Colors.c("scrollThumb")
-                        radius: 4
-                    }
-                }
                 delegate: Rectangle {
                     required property int objectId
                     required property int sourceRow
@@ -173,10 +155,15 @@ Panel {
                     width: objects.cellWidth - 3
                     height: objects.cellHeight - 3
                     clip: true
-                    color: multiSelected ? Colors.c("selected") : mouse.containsMouse ? Colors.c("hover") : Colors.c("surface")
-                    border.color: multiSelected ? Colors.c("accent") : Colors.c("border")
-                    border.width: multiSelected ? 2 : 1
-                    radius: 1
+                    color: multiSelected ? Colors.c("selected") : mouse.containsMouse ? Colors.c("hover") : Colors.c("cell")
+                    border.color: multiSelected ? Colors.c("selectedBorder") : Colors.c("cellBorder")
+                    border.width: Colors.isTibia() ? 0 : multiSelected ? 2 : 1
+                    radius: Colors.isTibia() ? 0 : 2
+                    Loader {
+                        anchors.fill: parent
+                        active: Colors.isTibia()
+                        sourceComponent: TibiaSkin.TibiaSlot { selected: multiSelected; hovered: mouse.containsMouse }
+                    }
                     Image {
                         source: imageSource
                         smooth: false
@@ -189,7 +176,7 @@ Panel {
                     Label {
                         text: objectId
                         color: Colors.c("text")
-                        font.pixelSize: 11
+                        font.pixelSize: Colors.size(11)
                         x: owner.browserMode === 0 ? cellSize.value + 12 : 0
                         y: owner.browserMode === 0 ? 7 : parent.height - 18
                         width: owner.browserMode === 0 ? 80 : parent.width
@@ -228,6 +215,11 @@ Panel {
                     }
                 }
             }
+            DmeScrollBar {
+                objectName: "objectsScrollBar"
+                anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
+                flickable: objects
+            }
             Column {
                 anchors.centerIn: parent
                 spacing: 12
@@ -251,7 +243,7 @@ Panel {
             Label {
                 text: backend.selectedCount > 1 ? backend.selectedCount + " selected · active ID: " + (owner.d.itemId ?? "-") : backend.selected >= 0 && backend.visibleIndex() >= 0 ? "Selected ID: " + (owner.d.itemId ?? "-") : ""
                 color: Colors.c("muted")
-                font.pixelSize: 11
+                font.pixelSize: Colors.size(11)
             }
             Item {
                 Layout.fillWidth: true
@@ -259,7 +251,7 @@ Panel {
             Label {
                 text: backend.count + " objects"
                 color: Colors.c("muted")
-                font.pixelSize: 11
+                font.pixelSize: Colors.size(11)
             }
         }
     }

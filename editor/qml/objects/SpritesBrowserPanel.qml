@@ -2,6 +2,8 @@ import "../themes/fluent/Colors.js" as Colors
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "../style"
+import "../themes/tibia" as TibiaSkin
 
 Panel {
     id: spritePanel
@@ -43,19 +45,25 @@ Panel {
             GridView {
                 id: sprites
                 anchors.fill: parent
+                anchors.rightMargin: 14
                 clip: true
                 model: backend.loaded ? backend.spriteCount + 1 : 0
                 cellWidth: owner.spriteMode === 0 ? width : Math.floor(width / Math.max(1, Math.floor(width / 56)))
                 cellHeight: owner.spriteMode === 0 ? 39 : 58
                 boundsBehavior: Flickable.StopAtBounds
-                ScrollBar.vertical: ScrollBar {}
                 delegate: Rectangle {
                     id: spriteDelegate
                     required property int index
                     width: sprites.cellWidth - 1
                     height: sprites.cellHeight
-                    color: owner.selectedSprite === index ? Colors.c("selected") : index % 2 === 0 ? Colors.c("surface") : Colors.c("surface")
-                    border.color: owner.selectedSprite === index ? Colors.c("accent") : Colors.c("border")
+                    color: owner.selectedSprite === index ? Colors.c("selected") : Colors.c("cell")
+                    border.color: owner.selectedSprite === index ? Colors.c("selectedBorder") : Colors.c("cellBorder")
+                    border.width: Colors.isTibia() ? 0 : 1
+                    Loader {
+                        anchors.fill: parent
+                        active: Colors.isTibia()
+                        sourceComponent: TibiaSkin.TibiaSlot { selected: owner.selectedSprite === spriteDelegate.index; hovered: spriteDrag.containsMouse }
+                    }
                     Image {
                         id: spriteImage
                         property int spriteId: spriteDelegate.index
@@ -84,11 +92,12 @@ Panel {
                         width: owner.spriteMode === 0 ? 80 : parent.width
                         horizontalAlignment: owner.spriteMode === 0 ? Text.AlignLeft : Text.AlignHCenter
                         color: Colors.c("text")
-                        font.pixelSize: 11
+                        font.pixelSize: Colors.size(11)
                     }
                     MouseArea {
                         id: spriteDrag
                         anchors.fill: parent
+                        hoverEnabled: true
                         acceptedButtons: Qt.LeftButton | Qt.RightButton
                         preventStealing: true
                         drag.target: spriteImage
@@ -109,6 +118,10 @@ Panel {
                     }
                 }
             }
+            DmeScrollBar {
+                anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
+                flickable: sprites
+            }
             Column {
                 anchors.centerIn: parent
                 spacing: 6
@@ -116,13 +129,13 @@ Panel {
                 Label {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: "No sprites"
-                    color: "#9eb0c2"
+                    color: Colors.c("muted")
                 }
                 Label {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: "Select an item to view its sprites."
                     color: Colors.c("placeholder")
-                    font.pixelSize: 11
+                    font.pixelSize: Colors.size(11)
                 }
             }
         }
@@ -136,16 +149,14 @@ Panel {
                     sprites.positionViewAtBeginning();
                 }
             }
-            TextField {
-                text: owner.selectedSprite
+            DmeSpinBox {
                 Layout.fillWidth: true
-                horizontalAlignment: Text.AlignHCenter
-                validator: IntValidator {
-                    bottom: 0
-                    top: backend.spriteCount
-                }
-                onAccepted: {
-                    owner.selectedSprite = Number(text);
+                from: 0
+                to: Math.max(0, backend.spriteCount)
+                value: owner.selectedSprite
+                onValueModified: {
+                    owner.selectedSprite = value;
+                    value = Qt.binding(() => owner.selectedSprite);
                     sprites.positionViewAtIndex(owner.selectedSprite, GridView.Beginning);
                 }
             }

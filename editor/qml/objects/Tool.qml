@@ -1,38 +1,54 @@
 import "../themes/fluent/Colors.js" as Colors
+import "../themes/tibia" as TibiaSkin
 import QtQuick
 import QtQuick.Controls
+
+/**
+ * Compact button of the object workspace, drawn like DmeButton: theme colors
+ * in Fluent and the client's grey button slices in Tibia-UI. `accent` marks
+ * the primary action, `checked` a selected tab or toggle.
+ */
 Button {
     id: root
     property string tip: ""
     property bool accent: false
-    implicitWidth: Math.max(32, contentItem.implicitWidth + 22)
-    implicitHeight: 32
+    readonly property bool tibiaUi: Colors.isTibia()
+    implicitWidth: Math.max(32, contentItem.implicitWidth + 18)
+    implicitHeight: tibiaUi ? 22 : 30
     hoverEnabled: true
-    padding: 7
-    font.pixelSize: 12
-    background: Rectangle {
-        radius: 4
-        color: root.accent ? (root.down ? "#2787cb" : Colors.c("accent"))
-                          : root.checked ? (root.hovered ? Colors.c("selectedHover") : Colors.c("selected"))
-                          : root.down ? Colors.c("pressed") : root.hovered ? Colors.c("hover") : Colors.c("button")
-        border.color: root.accent ? "transparent" : Colors.c("border")
-        opacity: root.enabled ? 1 : 0.4
+    padding: 5
+    font.family: Colors.family()
+    font.pixelSize: Colors.size(12)
+    font.bold: Colors.bold()
+    background: Item {
+        opacity: root.enabled ? 1 : 0.5
         Rectangle {
-            visible: root.checked && !root.accent
-            anchors.bottom: parent.bottom
-            anchors.horizontalCenter: parent.horizontalCenter
-            width: parent.width - 12
-            height: 3
-            radius: 1.5
+            anchors.fill: parent
+            visible: !root.tibiaUi
+            radius: 4
+            color: root.checked ? (root.hovered ? Colors.c("selectedHover") : Colors.c("selected"))
+                 : root.accent ? (root.down ? Qt.darker(Colors.c("accent"), 1.2) : root.hovered ? Qt.lighter(Colors.c("accent"), 1.15) : Colors.c("accent"))
+                 : root.down ? Colors.c("pressed") : root.hovered ? Colors.c("hover") : Colors.c("button")
+            border.width: 1
+            border.color: root.checked || root.accent ? Colors.c("selectedBorder") : Colors.c("border")
+        }
+        TibiaSkin.TibiaSkin { anchors.fill: parent; kind: "button"; pressed: root.down; hovered: root.hovered; selected: root.checked }
+        Rectangle {
+            visible: root.tibiaUi && (root.checked || root.accent)
+            anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 2 }
+            height: 2
             color: Colors.c("accent")
         }
     }
     contentItem: Text {
         text: root.text
         font: root.font
-        color: root.enabled ? (root.accent ? "#101b23" : Colors.c("text")) : Colors.c("disabled")
+        renderType: Text.NativeRendering
+        color: !root.enabled ? Colors.c("placeholder")
+             : root.accent && !root.tibiaUi && !root.checked ? "#101b23" : Colors.c("buttonText")
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
+        topPadding: root.tibiaUi && (root.down || root.checked) ? 1 : 0
     }
     ToolTip.visible: hovered && tip.length > 0
     ToolTip.text: tip

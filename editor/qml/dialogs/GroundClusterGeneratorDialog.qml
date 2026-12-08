@@ -191,12 +191,15 @@ DmeDialog {
 
     onOpened: {
         initializing = true;
-        resultText = ""; resultError = false; selectedDoodads = [];
+        resultText = "";
+        resultError = false;
+        selectedDoodads = [];
         groundNames = Backend.brushStore.groundBrushNames();
         doodadNames = Backend.brushStore.doodadBrushNames();
         groundA.currentIndex = groundNames.length > 0 ? 1 : 0;
         groundB.currentIndex = groundNames.length > 1 ? 2 : 0;
-        groundC.currentIndex = 0; groundD.currentIndex = 0;
+        groundC.currentIndex = 0;
+        groundD.currentIndex = 0;
         doodadPicker.currentIndex = 0;
         initializing = false;
         Qt.callLater(() => dialog.createStamp());

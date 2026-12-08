@@ -17,7 +17,10 @@ Item {
     readonly property var recent:startup.app.recentMaps.filter(path=>path.toLowerCase().indexOf(search.text.toLowerCase())>=0)
     readonly property string selectedMap:recentList.currentIndex>=0 && recentList.currentIndex<recent.length ? recent[recentList.currentIndex] : ""
     component Label:Text {color:"#d5d5ce";font.family:"Verdana";font.pixelSize:11;elide:Text.ElideRight}
-    function openSelected() { if(selectedMap && Backend.fileTools.exists(selectedMap))startup.beginLoadMap(selectedMap,selectedKey); }
+    function openSelected() {
+        if (selectedMap && Backend.fileTools.exists(selectedMap))
+            startup.beginLoadMap(selectedMap, selectedKey);
+    }
     Skin.TibiaWindowFrame {
         anchors.fill:parent;caption:"Dewral Map Editor";centerCaption:true;headerHeight:28
         onCloseRequested:root.startup.close();onDragStarted:root.startup.startSystemMove()

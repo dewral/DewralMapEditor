@@ -177,7 +177,10 @@ DmeDialog {
                     text: "Force select"
                     enabled: dialog.searchMode === "server"
                     opacity: enabled ? 1 : 0.6
-                    onClicked: { checked = !checked; dialog.runSearch(); }
+                    onClicked: {
+                        checked = !checked;
+                        dialog.runSearch();
+                    }
                 }
             }
             ColumnLayout {
@@ -392,7 +395,10 @@ DmeDialog {
                                 anchors.fill: parent
                                 hoverEnabled: true
                                 onClicked: resultList.currentIndex = resultRow.index
-                                onDoubleClicked: { resultList.currentIndex = resultRow.index; dialog.acceptSelection(); }
+                                onDoubleClicked: {
+                                    resultList.currentIndex = resultRow.index;
+                                    dialog.acceptSelection();
+                                }
                             }
                         }
                         Text {

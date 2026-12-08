@@ -154,7 +154,11 @@ Item {
                     }
                     MouseArea {
                         id: entry; anchors.fill: parent; hoverEnabled: true
-                        onClicked: { root.currentIndex = row.index; root.activated(row.index); popup.close(); }
+                        onClicked: {
+                            root.currentIndex = row.index;
+                            root.activated(row.index);
+                            popup.close();
+                        }
                     }
                 }
             }

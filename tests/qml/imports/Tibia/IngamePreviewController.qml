@@ -19,8 +19,16 @@ QtObject {
     property int z:7
     property real visualX:x
     property real visualY:y
-    function setPosition(nx,ny,nz) { x=nx; y=ny; z=nz; positioned=true; }
-    function walk(dx,dy) { x+=dx; y+=dy; }
+    function setPosition(nx, ny, nz) {
+        x = nx;
+        y = ny;
+        z = nz;
+        positioned = true;
+    }
+    function walk(dx, dy) {
+        x += dx;
+        y += dy;
+    }
     function clearQueuedWalk() {}
     function changeFloor(delta) { z+=delta; }
     function useTransitionAt(x,y) {}

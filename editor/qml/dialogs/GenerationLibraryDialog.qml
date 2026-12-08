@@ -40,18 +40,32 @@ DmeDialog {
     readonly property int roughnessValue: roughness.value
     readonly property bool replaceTerrain: replace.checked
     readonly property var brushPrefabs: {
-        const resources=library.entries;
-        const entry=library.load(styleId);
-        if(!entry.model)return [];
-        const prefabs=entry.model.prefabs||[],recipes=entry.model.recipes||[];
-        return prefabs.concat(recipes.map(recipe=>{
-            const tiles=[];
-            for(const p of recipe.parts||[]){const prefab=prefabs.find(v=>v.name===p.prefab);if(!prefab)continue;
-                const count=p.repeat?structureSpan:1;
-                for(let n=0;n<count;++n){const shift=p.afterSpan?structureSpan-1:n;for(const t of prefab.tiles||[])tiles.push({dx:t.dx+(p.dx||0)+shift*(p.stepX||0),dy:t.dy+(p.dy||0)+shift*(p.stepY||0),dz:t.dz+(p.dz||0)+shift*(p.stepZ||0),items:t.items});}
-            }
-            return {name:recipe.name,recipe:true,tiles:tiles};
-        }));
+        const resources = library.entries;
+        const entry = library.load(styleId);
+        if (!entry.model) return [];
+        const prefabs = entry.model.prefabs || [],
+            recipes = entry.model.recipes || [];
+        return prefabs.concat(
+            recipes.map(recipe => {
+                const tiles = [];
+                for (const p of recipe.parts || []) {
+                    const prefab = prefabs.find(v => v.name === p.prefab);
+                    if (!prefab) continue;
+                    const count = p.repeat ? structureSpan : 1;
+                    for (let n = 0; n < count; ++n) {
+                        const shift = p.afterSpan ? structureSpan - 1 : n;
+                        for (const t of prefab.tiles || [])
+                            tiles.push({
+                                dx: t.dx + (p.dx || 0) + shift * (p.stepX || 0),
+                                dy: t.dy + (p.dy || 0) + shift * (p.stepY || 0),
+                                dz: t.dz + (p.dz || 0) + shift * (p.stepZ || 0),
+                                items: t.items
+                            });
+                    }
+                }
+                return { name: recipe.name, recipe: true, tiles: tiles };
+            })
+        );
     }
     readonly property var examples: library.entries.filter(e => e.kind === "example")
     readonly property var styles: library.entries.filter(e => e.kind === "style")
@@ -73,250 +87,523 @@ DmeDialog {
     height: Math.min(730, parent ? parent.height - 24 : 730)
     closePolicy: Popup.NoAutoClose
     function styleIcon(id) {
-        const entry=library.load(id),examples=entry.examples||[];
-        if(!examples.length)return "";
-        const tiles=library.load(examples[0]).tiles||[];
-        let minX=65535,minY=65535,maxX=0,maxY=0;
-        for(const t of tiles){minX=Math.min(minX,t.x);minY=Math.min(minY,t.y);maxX=Math.max(maxX,t.x);maxY=Math.max(maxY,t.y);}
-        let nearest=Infinity,ground=0;
-        for(const t of tiles){
-            const g=(t.items||[]).find(i=>i.ground);
-            if(!g)continue;
-            const dx=2*t.x-minX-maxX,dy=2*t.y-minY-maxY,d=dx*dx+dy*dy;
-            if(d<nearest){nearest=d;ground=g.id;}
+        const entry = library.load(id),
+            examples = entry.examples || [];
+        if (!examples.length) return "";
+        const tiles = library.load(examples[0]).tiles || [];
+        let minX = 65535,
+            minY = 65535,
+            maxX = 0,
+            maxY = 0;
+        for (const t of tiles) {
+            minX = Math.min(minX, t.x);
+            minY = Math.min(minY, t.y);
+            maxX = Math.max(maxX, t.x);
+            maxY = Math.max(maxY, t.y);
         }
-        const row=Backend.otbReader.rowForServerId(ground);
-        if(row<0)return "";
-        const item=Backend.otbReader.detailsAt(row);
-        return item.spriteIds?Backend.sprReader.itemImageSource(item.spriteIds,item.itemWidth,item.itemHeight,item.layers):"";
+        let nearest = Infinity,
+            ground = 0;
+        for (const t of tiles) {
+            const g = (t.items || []).find(i => i.ground);
+            if (!g) continue;
+            const dx = 2 * t.x - minX - maxX,
+                dy = 2 * t.y - minY - maxY,
+                d = dx * dx + dy * dy;
+            if (d < nearest) {
+                nearest = d;
+                ground = g.id;
+            }
+        }
+        const row = Backend.otbReader.rowForServerId(ground);
+        if (row < 0) return "";
+        const item = Backend.otbReader.detailsAt(row);
+        return item.spriteIds
+            ? Backend.sprReader.itemImageSource(item.spriteIds, item.itemWidth, item.itemHeight, item.layers)
+            : "";
     }
     function startOnMap() {
-        if(!mapSessionActive)selectionBeforeMap=!!mapCtrl.selectionMode;
-        mapSessionActive=true;commitAfterStroke=false;mapCtrl.generationInputBlocked=false;
-        profileReady=library.selectProfile(clientKey);
-        prefabModel=mapCtrl.generationPrefabs();
-        replace.checked=true;
-        livePreview.checked=true;
-        if(visible)close();
-        if(profileReady&&styleId){chooseStyle(styleChoice.currentIndex);if(!quickLearning)armBrush(3);message="Maluj LPM na mapie. Po puszczeniu myszy zapiszę pociągnięcie. Ctrl+Z cofa.";}
-        else{mapCtrl.generationPaintMode=0;message=profileReady?"Zaznacz gotowy fragment mapy (minimum 3×3) i kliknij Zapamiętaj.":library.status;}
+        if (!mapSessionActive) selectionBeforeMap = !!mapCtrl.selectionMode;
+        mapSessionActive = true;
+        commitAfterStroke = false;
+        mapCtrl.generationInputBlocked = false;
+        profileReady = library.selectProfile(clientKey);
+        prefabModel = mapCtrl.generationPrefabs();
+        replace.checked = true;
+        livePreview.checked = true;
+        if (visible) close();
+        if (profileReady && styleId) {
+            chooseStyle(styleChoice.currentIndex);
+            if (!quickLearning) armBrush(3);
+            message = "Maluj LPM na mapie. Po puszczeniu myszy zapiszę pociągnięcie. Ctrl+Z cofa.";
+        } else {
+            mapCtrl.generationPaintMode = 0;
+            message = profileReady
+                ? "Zaznacz gotowy fragment mapy (minimum 3×3) i kliknij Zapamiętaj."
+                : library.status;
+        }
     }
     function endOnMap() {
-        mapSessionActive=false;commitAfterStroke=false;quickLearning=false;
-        liveTimer.stop();previewDirty=false;waitingForPreview=false;library.cancel();
-        mapCtrl.generationInputBlocked=false;mapCtrl.generationPaintMode=0;
-        mapCtrl.setGenerationMask([],[]);pins=[];previewCells=[];diagnosticCells=[];frozenStyle=({});
-        mapCtrl.selectionMode=selectionBeforeMap;
+        mapSessionActive = false;
+        commitAfterStroke = false;
+        quickLearning = false;
+        liveTimer.stop();
+        previewDirty = false;
+        waitingForPreview = false;
+        library.cancel();
+        mapCtrl.generationInputBlocked = false;
+        mapCtrl.generationPaintMode = 0;
+        mapCtrl.setGenerationMask([], []);
+        pins = [];
+        previewCells = [];
+        diagnosticCells = [];
+        frozenStyle = {};
+        mapCtrl.selectionMode = selectionBeforeMap;
     }
     function openLibrary() {open();}
     function chooseStyle(index) {
-        if(index<0||index>=styles.length||mapCtrl.generationInputBlocked)return;
-        frozenStyle=({});styleChoice.currentIndex=index;
-        const entry=library.load(styleId),model=entry.model;spacing.value=model?model.decorationSpacing||1:1;
-        if(mapSessionActive&&model&&(model.algorithm==="raw-patch-v1"||model.patterns)&&!library.busy) {
-            const converted=styles.findIndex(s=>s.parameters&&s.parameters.sourceStyleId===entry.id);
-            if(converted>=0){chooseStyle(converted);return;}
-            quickLearning=true;mapCtrl.generationPaintMode=0;message="Przygotowuję proceduralną wersję zapisanego wzorca…";
-            if(!library.learnStyle(entry.name+" · proceduralny",entry.examples||[],model.prefabs||[],{procedural:true,sourceStyleId:entry.id,recipes:model.recipes||[]})){quickLearning=false;message=library.status;}
+        if (index < 0 || index >= styles.length || mapCtrl.generationInputBlocked) return;
+        frozenStyle = {};
+        styleChoice.currentIndex = index;
+        const entry = library.load(styleId),
+            model = entry.model;
+        spacing.value = model ? model.decorationSpacing || 1 : 1;
+        if (
+            mapSessionActive &&
+            model &&
+            (model.algorithm === "raw-patch-v1" || model.patterns) &&
+            !library.busy
+        ) {
+            const converted = styles.findIndex(s => s.parameters && s.parameters.sourceStyleId === entry.id);
+            if (converted >= 0) {
+                chooseStyle(converted);
+                return;
+            }
+            quickLearning = true;
+            mapCtrl.generationPaintMode = 0;
+            message = "Przygotowuję proceduralną wersję zapisanego wzorca…";
+            if (
+                !library.learnStyle(
+                    entry.name + " · proceduralny",
+                    entry.examples || [],
+                    model.prefabs || [],
+                    { procedural: true, sourceStyleId: entry.id, recipes: model.recipes || [] }
+                )
+            ) {
+                quickLearning = false;
+                message = library.status;
+            }
             return;
         }
         mapCtrl.invalidateGeneration();
-        if(mapSessionActive)armBrush(3);
+        if (mapSessionActive) armBrush(3);
     }
     function choosePrefab(index) {stampPrefabChoice.currentIndex=index;}
-    function setMapWidth(value) {brushWidth.value=value;mapCtrl.generationBrushWidth=value;}
-    function setMapRoughness(value) {roughness.value=value;mapCtrl.generationBrushRoughness=value;}
+    function setMapWidth(value) {
+        brushWidth.value = value;
+        mapCtrl.generationBrushWidth = value;
+    }
+    function setMapRoughness(value) {
+        roughness.value = value;
+        mapCtrl.generationBrushRoughness = value;
+    }
     function setReplaceTerrain(value) {replace.checked=value;}
     function pickMapExample() {
-        if(library.busy||mapCtrl.generationInputBlocked)return;
-        discardPending();mapCtrl.generationPaintMode=0;mapCtrl.selectionMode=true;
-        message="Zaznacz gotowy fragment mapy (minimum 3×3), następnie kliknij Zapamiętaj.";
+        if (library.busy || mapCtrl.generationInputBlocked) return;
+        discardPending();
+        mapCtrl.generationPaintMode = 0;
+        mapCtrl.selectionMode = true;
+        message = "Zaznacz gotowy fragment mapy (minimum 3×3), następnie kliknij Zapamiętaj.";
     }
     function learnMapSelection() {
-        if(!profileReady||library.busy||mapCtrl.generationInputBlocked)return;
-        const snapshot=mapCtrl.generationExample();
-        if(!snapshot.success){message=snapshot.error;return;}
-        const name="Wzorzec z mapy "+(styles.length+1);
-        const saved=library.capture(name,snapshot);
-        if(!saved.success){message=saved.error;return;}
-        quickLearning=true;message="Pobieram teren i dekoracje z zaznaczenia…";
-        if(!library.learnStyle(name,[saved.id],mapCtrl.generationPrefabs(),{procedural:true,recipes:recipes.map(r=>library.load(r.id).recipe)})){quickLearning=false;message=library.status;}
+        if (!profileReady || library.busy || mapCtrl.generationInputBlocked) return;
+        const snapshot = mapCtrl.generationExample();
+        if (!snapshot.success) {
+            message = snapshot.error;
+            return;
+        }
+        const name = "Wzorzec z mapy " + (styles.length + 1);
+        const saved = library.capture(name, snapshot);
+        if (!saved.success) {
+            message = saved.error;
+            return;
+        }
+        quickLearning = true;
+        message = "Pobieram teren i dekoracje z zaznaczenia…";
+        if (
+            !library.learnStyle(name, [saved.id], mapCtrl.generationPrefabs(), {
+                procedural: true,
+                recipes: recipes.map(r => library.load(r.id).recipe)
+            })
+        ) {
+            quickLearning = false;
+            message = library.status;
+        }
     }
     function finishMapStroke() {
-        if(!mapSessionActive){queueLivePreview();return;}
-        if(!profileReady||!styleId){unlockMapStroke();mapCtrl.generationPaintMode=0;message="Najpierw pobierz lub wybierz wzorzec.";return;}
-        if(mapCtrl.generationPaintMode<3||!mapCtrl.generationMask.length)return;
-        commitAfterStroke=true;mapCtrl.generationInputBlocked=true;
-        if(mapCtrl.generationPreviewActive&&!library.busy){applyPending();return;}
-        message="Kończę pociągnięcie…";
-        if(!waitingForPreview){previewDirty=true;liveTimer.restart();}
+        if (!mapSessionActive) {
+            queueLivePreview();
+            return;
+        }
+        if (!profileReady || !styleId) {
+            unlockMapStroke();
+            mapCtrl.generationPaintMode = 0;
+            message = "Najpierw pobierz lub wybierz wzorzec.";
+            return;
+        }
+        if (mapCtrl.generationPaintMode < 3 || !mapCtrl.generationMask.length) return;
+        commitAfterStroke = true;
+        mapCtrl.generationInputBlocked = true;
+        if (mapCtrl.generationPreviewActive && !library.busy) {
+            applyPending();
+            return;
+        }
+        message = "Kończę pociągnięcie…";
+        if (!waitingForPreview) {
+            previewDirty = true;
+            liveTimer.restart();
+        }
     }
-    function unlockMapStroke() {commitAfterStroke=false;mapCtrl.generationInputBlocked=false;}
+    function unlockMapStroke() {
+        commitAfterStroke = false;
+        mapCtrl.generationInputBlocked = false;
+    }
     function toggle(array, id, checked) { return checked ? array.concat([id]) : array.filter(v => v !== id); }
     function report(result) { message = result.success ? "Saved to the current client library." : result.error; }
     function blueprint() {
-        return {version:2, styleId:styleId, mask:mapCtrl.generationMask, paths:mapCtrl.generationPaths,
-            pins:pins, styleSnapshot:Object.keys(frozenStyle).length?frozenStyle:undefined, seed:seed.value, replace:replace.checked, monsters:monsters.checked, spacing:spacing.value,
-            brush:{width:brushWidth.value,roughness:roughness.value,connectRooms:connectRooms.checked,walkable:proceduralPlan,liveMap:mapSessionActive,terrainPaint:false,rawLayout:false,procedural:mapSessionActive,closeArea:mapCtrl.generationPaintMode===6}};
+        return {
+            version: 2,
+            styleId: styleId,
+            mask: mapCtrl.generationMask,
+            paths: mapCtrl.generationPaths,
+            pins: pins,
+            styleSnapshot: Object.keys(frozenStyle).length ? frozenStyle : undefined,
+            seed: seed.value,
+            replace: replace.checked,
+            monsters: monsters.checked,
+            spacing: spacing.value,
+            brush: {
+                width: brushWidth.value,
+                roughness: roughness.value,
+                connectRooms: connectRooms.checked,
+                walkable: proceduralPlan,
+                liveMap: mapSessionActive,
+                terrainPaint: false,
+                rawLayout: false,
+                procedural: mapSessionActive,
+                closeArea: mapCtrl.generationPaintMode === 6
+            }
+        };
     }
     function generate(refine = false, keepPainting = false) {
-        if(!profileReady)return;
-        if(library.busy){if(keepPainting)previewDirty=true;return;}
-        previewDirty=false;
-        mapCtrl.generationBrushSeed=seed.value;
-        mapCtrl.generationBrushWidth=brushWidth.value;
-        mapCtrl.generationBrushRoughness=roughness.value;
-        mapCtrl.generationConnectRooms=connectRooms.checked;
-        if(!keepPainting)mapCtrl.generationPaintMode = 0;
+        if (!profileReady) return;
+        if (library.busy) {
+            if (keepPainting) previewDirty = true;
+            return;
+        }
+        previewDirty = false;
+        mapCtrl.generationBrushSeed = seed.value;
+        mapCtrl.generationBrushWidth = brushWidth.value;
+        mapCtrl.generationBrushRoughness = roughness.value;
+        mapCtrl.generationConnectRooms = connectRooms.checked;
+        if (!keepPainting) mapCtrl.generationPaintMode = 0;
         const context = mapCtrl.generationContext(refine);
-        if (!context.success) {unlockMapStroke();message=context.error;return;}
+        if (!context.success) {
+            unlockMapStroke();
+            message = context.error;
+            return;
+        }
         requestRevision = context.revision;
         const options = blueprint();
-        if(refine) {
+        if (refine) {
             options.mask = context.targetMask;
             const keys = new Set(options.mask.map(t => t.x + "," + t.y + "," + t.z));
             options.paths = options.paths.filter(t => keys.has(t.x + "," + t.y + "," + t.z));
             options.pins = options.pins.filter(t => keys.has(t.x + "," + t.y + "," + t.z));
         }
         waitingForPreview = library.generate(styleId, options, context);
-        if (!waitingForPreview) {unlockMapStroke();message=library.status;}
+        if (!waitingForPreview) {
+            unlockMapStroke();
+            message = library.status;
+        }
     }
     function armBrush(mode) {
-        if(mapCtrl.generationInputBlocked)return;
-        if(mode>=3){proceduralPlan=true;mapCtrl.selectionMode=false;}
-        mapCtrl.generationBrushWidth=brushWidth.value;
-        mapCtrl.generationBrushRoughness=roughness.value;
-        mapCtrl.generationBrushSeed=seed.value;
-        mapCtrl.generationConnectRooms=connectRooms.checked;
-        mapCtrl.generationPaintMode=mode;
-        message=mapSessionActive
-            ? (mode===5?"Kliknij na mapie, aby wstawić cały prefab. Ctrl+Z cofa.":"Maluj LPM na mapie. Puszczenie myszy zapisuje pociągnięcie. Ctrl+Z cofa.")
-            : (mode===5?"Click to stamp a complete prefab; right-click removes a pending stamp.":"Left drag builds the area; right drag erases. Preview updates after a short pause. Apply commits one undo step.");
+        if (mapCtrl.generationInputBlocked) return;
+        if (mode >= 3) {
+            proceduralPlan = true;
+            mapCtrl.selectionMode = false;
+        }
+        mapCtrl.generationBrushWidth = brushWidth.value;
+        mapCtrl.generationBrushRoughness = roughness.value;
+        mapCtrl.generationBrushSeed = seed.value;
+        mapCtrl.generationConnectRooms = connectRooms.checked;
+        mapCtrl.generationPaintMode = mode;
+        message = mapSessionActive
+            ? mode === 5
+                ? "Kliknij na mapie, aby wstawić cały prefab. Ctrl+Z cofa."
+                : "Maluj LPM na mapie. Puszczenie myszy zapisuje pociągnięcie. Ctrl+Z cofa."
+            : mode === 5
+              ? "Click to stamp a complete prefab; right-click removes a pending stamp."
+              : "Left drag builds the area; right drag erases. Preview updates after a short pause. Apply commits one undo step.";
     }
     function queueLivePreview() {
-        if(!sessionActive||!livePreview.checked||!profileReady||!styleId||mapCtrl.generationPaintMode<3)return;
-        if((waitingForPreview&&requestRevision===mapCtrl.generationRevision)||mapCtrl.generationPreviewActive)return;
-        previewDirty=mapCtrl.generationMask.length>0;
-        if(previewDirty&&!liveTimer.running)liveTimer.start();
+        if (
+            !sessionActive ||
+            !livePreview.checked ||
+            !profileReady ||
+            !styleId ||
+            mapCtrl.generationPaintMode < 3
+        )
+            return;
+        if (
+            (waitingForPreview && requestRevision === mapCtrl.generationRevision) ||
+            mapCtrl.generationPreviewActive
+        )
+            return;
+        previewDirty = mapCtrl.generationMask.length > 0;
+        if (previewDirty && !liveTimer.running) liveTimer.start();
     }
     function discardPending() {
         unlockMapStroke();
-        liveTimer.stop();previewDirty=false;waitingForPreview=false;library.cancel();
-        const mode=mapCtrl.generationPaintMode;mapCtrl.generationPaintMode=0;
-        mapCtrl.setGenerationMask([],[]);pins=[];previewCells=[];diagnosticCells=[];frozenStyle=({});blueprintId="";
-        mapCtrl.generationPaintMode=mode;
-        message="Pending area discarded. The committed map is unchanged.";
+        liveTimer.stop();
+        previewDirty = false;
+        waitingForPreview = false;
+        library.cancel();
+        const mode = mapCtrl.generationPaintMode;
+        mapCtrl.generationPaintMode = 0;
+        mapCtrl.setGenerationMask([], []);
+        pins = [];
+        previewCells = [];
+        diagnosticCells = [];
+        frozenStyle = {};
+        blueprintId = "";
+        mapCtrl.generationPaintMode = mode;
+        message = "Pending area discarded. The committed map is unchanged.";
     }
     function applyPending() {
-        liveTimer.stop();previewDirty=false;
-        const mode=mapCtrl.generationPaintMode;
-        const result=mapCtrl.applyGenerationPreview();
-        if(!result.success){unlockMapStroke();message=result.error;return;}
-        mapCtrl.generationPaintMode=0;
-        mapCtrl.setGenerationMask([],[]);pins=[];previewCells=[];diagnosticCells=[];frozenStyle=({});blueprintId="";
-        mapCtrl.generationPaintMode=mode;
-        unlockMapStroke();
-        message=mapSessionActive?"Zapisano pociągnięcie. Maluj dalej. Ctrl+Z cofa.":"Applied. Continue painting with the same style. Undo/Redo restores the whole committed area.";
-    }
-    function stampPrefab(x,y,z,erase) {
-        if(!profileReady||!styleId)return;
-        if(erase){
-            const remaining=pins.filter(pin=>{
-                const prefab=brushPrefabs.find(p=>p.name===pin.name);
-                if(!prefab||pin.z!==z)return true;
-                return !prefab.tiles.some(t=>pin.x+t.dx===x&&pin.y+t.dy===y);
-            });
-            if(remaining.length!==pins.length){pins=remaining;mapCtrl.invalidateGeneration();queueLivePreview();}
+        liveTimer.stop();
+        previewDirty = false;
+        const mode = mapCtrl.generationPaintMode;
+        const result = mapCtrl.applyGenerationPreview();
+        if (!result.success) {
+            unlockMapStroke();
+            message = result.error;
             return;
         }
-        const prefab=brushPrefabs[stampPrefabChoice.currentIndex];
-        if(!prefab||!prefab.tiles||!prefab.tiles.length){message="Choose a style learned with allowed prefabs, then choose its prefab.";return;}
-        let minX=65535,minY=65535,maxX=-65535,maxY=-65535;
-        for(const t of prefab.tiles){minX=Math.min(minX,t.dx);minY=Math.min(minY,t.dy);maxX=Math.max(maxX,t.dx);maxY=Math.max(maxY,t.dy);}
-        if((maxX-minX+1)*(maxY-minY+1)>100000||x+minX<0||y+minY<0||x+maxX>65535||y+maxY>65535){message="The whole prefab does not fit these coordinates.";return;}
-        const mask=mapCtrl.generationMask.slice();const keys=new Set(mask.map(t=>t.x+","+t.y+","+t.z));
-        for(let yy=minY;yy<=maxY;++yy)for(let xx=minX;xx<=maxX;++xx){const key=(x+xx)+","+(y+yy)+","+z;if(!keys.has(key)){keys.add(key);mask.push({x:x+xx,y:y+yy,z:z});}}
-        if(mask.length>100000){message="The pending area exceeds 100000 cells.";return;}
-        if(pins.some(p=>p.name===prefab.name&&p.x===x&&p.y===y&&p.z===z))return;
-        pins=pins.concat([{name:prefab.name,x:x,y:y,z:z,recipe:!!prefab.recipe,span:structureSpan}]);
-        const paths=mapCtrl.generationPaths.filter(t=>t.z!==z||t.x<x+minX||t.x>x+maxX||t.y<y+minY||t.y>y+maxY);
-        mapCtrl.setGenerationMask(mask,paths);queueLivePreview();
+        mapCtrl.generationPaintMode = 0;
+        mapCtrl.setGenerationMask([], []);
+        pins = [];
+        previewCells = [];
+        diagnosticCells = [];
+        frozenStyle = {};
+        blueprintId = "";
+        mapCtrl.generationPaintMode = mode;
+        unlockMapStroke();
+        message = mapSessionActive
+            ? "Zapisano pociągnięcie. Maluj dalej. Ctrl+Z cofa."
+            : "Applied. Continue painting with the same style. Undo/Redo restores the whole committed area.";
+    }
+    function stampPrefab(x, y, z, erase) {
+        if (!profileReady || !styleId) return;
+        if (erase) {
+            const remaining = pins.filter(pin => {
+                const prefab = brushPrefabs.find(p => p.name === pin.name);
+                if (!prefab || pin.z !== z) return true;
+                return !prefab.tiles.some(t => pin.x + t.dx === x && pin.y + t.dy === y);
+            });
+            if (remaining.length !== pins.length) {
+                pins = remaining;
+                mapCtrl.invalidateGeneration();
+                queueLivePreview();
+            }
+            return;
+        }
+        const prefab = brushPrefabs[stampPrefabChoice.currentIndex];
+        if (!prefab || !prefab.tiles || !prefab.tiles.length) {
+            message = "Choose a style learned with allowed prefabs, then choose its prefab.";
+            return;
+        }
+        let minX = 65535,
+            minY = 65535,
+            maxX = -65535,
+            maxY = -65535;
+        for (const t of prefab.tiles) {
+            minX = Math.min(minX, t.dx);
+            minY = Math.min(minY, t.dy);
+            maxX = Math.max(maxX, t.dx);
+            maxY = Math.max(maxY, t.dy);
+        }
+        if (
+            (maxX - minX + 1) * (maxY - minY + 1) > 100000 ||
+            x + minX < 0 ||
+            y + minY < 0 ||
+            x + maxX > 65535 ||
+            y + maxY > 65535
+        ) {
+            message = "The whole prefab does not fit these coordinates.";
+            return;
+        }
+        const mask = mapCtrl.generationMask.slice();
+        const keys = new Set(mask.map(t => t.x + "," + t.y + "," + t.z));
+        for (let yy = minY; yy <= maxY; ++yy)
+            for (let xx = minX; xx <= maxX; ++xx) {
+                const key = x + xx + "," + (y + yy) + "," + z;
+                if (!keys.has(key)) {
+                    keys.add(key);
+                    mask.push({ x: x + xx, y: y + yy, z: z });
+                }
+            }
+        if (mask.length > 100000) {
+            message = "The pending area exceeds 100000 cells.";
+            return;
+        }
+        if (pins.some(p => p.name === prefab.name && p.x === x && p.y === y && p.z === z)) return;
+        pins = pins.concat([
+            { name: prefab.name, x: x, y: y, z: z, recipe: !!prefab.recipe, span: structureSpan }
+        ]);
+        const paths = mapCtrl.generationPaths.filter(
+            t => t.z !== z || t.x < x + minX || t.x > x + maxX || t.y < y + minY || t.y > y + maxY
+        );
+        mapCtrl.setGenerationMask(mask, paths);
+        queueLivePreview();
     }
     Timer {
         id: liveTimer; interval: 180; repeat: false
         onTriggered: {
-            if(!dialog.sessionActive||!livePreview.checked||!dialog.profileReady||!dialog.styleId||!dialog.mapCtrl.generationMask.length){dialog.previewDirty=false;if(dialog.commitAfterStroke)dialog.unlockMapStroke();return;}
-            if(dialog.library.busy){dialog.previewDirty=true;return;}
-            dialog.generate(false,true);
+            if (
+                !dialog.sessionActive ||
+                !livePreview.checked ||
+                !dialog.profileReady ||
+                !dialog.styleId ||
+                !dialog.mapCtrl.generationMask.length
+            ) {
+                dialog.previewDirty = false;
+                if (dialog.commitAfterStroke) dialog.unlockMapStroke();
+                return;
+            }
+            if (dialog.library.busy) {
+                dialog.previewDirty = true;
+                return;
+            }
+            dialog.generate(false, true);
         }
     }
     function loadBlueprint(entry) {
         const plan = library.load(entry.id).blueprint;
-        frozenStyle=plan.styleSnapshot||({});
+        frozenStyle = plan.styleSnapshot || {};
         const index = styles.findIndex(s => s.id === plan.styleId);
-        if (index < 0) { message = "The style for this blueprint is unavailable in this profile."; return; }
+        if (index < 0) {
+            message = "The style for this blueprint is unavailable in this profile.";
+            return;
+        }
         styleChoice.currentIndex = index;
-        seed.value = plan.seed; replace.checked = !!plan.replace; monsters.checked = !!plan.monsters;
+        seed.value = plan.seed;
+        replace.checked = !!plan.replace;
+        monsters.checked = !!plan.monsters;
         spacing.value = plan.spacing === undefined ? 1 : plan.spacing;
-        proceduralPlan=!!plan.brush && plan.brush.walkable!==false;
-        if(plan.brush){brushWidth.value=plan.brush.width||7;roughness.value=plan.brush.roughness||0;connectRooms.checked=plan.brush.connectRooms!==false;}
-        pins = plan.pins || []; blueprintId = entry.id; resourceName.text = entry.name;
-        advanced.checked=true;
+        proceduralPlan = !!plan.brush && plan.brush.walkable !== false;
+        if (plan.brush) {
+            brushWidth.value = plan.brush.width || 7;
+            roughness.value = plan.brush.roughness || 0;
+            connectRooms.checked = plan.brush.connectRooms !== false;
+        }
+        pins = plan.pins || [];
+        blueprintId = entry.id;
+        resourceName.text = entry.name;
+        advanced.checked = true;
         mapCtrl.setGenerationMask(plan.mask, plan.paths || []);
         if (plan.mask.length) mapCtrl.centerOnTile(plan.mask[0].x, plan.mask[0].y, plan.mask[0].z);
         tab.currentIndex = 2;
         message = "Saved plan loaded. Continue with the brush or edit its area and prefab placements.";
     }
     onOpened: {
-        profileReady=library.selectProfile(clientKey);
-        if (!profileReady) { library.cancel();message = library.status; }
+        profileReady = library.selectProfile(clientKey);
+        if (!profileReady) {
+            library.cancel();
+            message = library.status;
+        }
         prefabModel = mapCtrl.generationPrefabs();
-        if(!mapSessionActive)tab.currentIndex=styles.length?2:0;
+        if (!mapSessionActive) tab.currentIndex = styles.length ? 2 : 0;
     }
     onClosed: {
-        if(!mapSessionActive){liveTimer.stop();previewDirty=false;mapCtrl.generationPaintMode=0;library.cancel();waitingForPreview=false;}
+        if (!mapSessionActive) {
+            liveTimer.stop();
+            previewDirty = false;
+            mapCtrl.generationPaintMode = 0;
+            library.cancel();
+            waitingForPreview = false;
+        }
     }
     onClientKeyChanged: {
-        if(mapSessionActive)endOnMap();
-        if (visible) { library.cancel(); waitingForPreview = false; mapCtrl.clearGenerationPreview(); message = "Client changed. Reopen the library to select its resources."; close(); }
+        if (mapSessionActive) endOnMap();
+        if (visible) {
+            library.cancel();
+            waitingForPreview = false;
+            mapCtrl.clearGenerationPreview();
+            message = "Client changed. Reopen the library to select its resources.";
+            close();
+        }
     }
     Connections {
         target: dialog.library
         function onStateChanged() {
-            if(!dialog.library.busy&&dialog.previewDirty&&dialog.sessionActive)liveTimer.restart();
+            if (!dialog.library.busy && dialog.previewDirty && dialog.sessionActive) liveTimer.restart();
         }
         function onResultChanged() {
             const result = dialog.library.result;
             if (!result || result.success === undefined) return;
-            if(dialog.sessionActive && !dialog.profileReady) {dialog.profileReady=dialog.library.selectProfile(dialog.clientKey);return;}
-            if(dialog.quickLearning&&!dialog.library.busy){
-                dialog.quickLearning=false;
-                if(result.success){
-                    const index=dialog.styles.findIndex(e=>e.id===result.id);
-                    if(index>=0)dialog.chooseStyle(index);
-                    dialog.message="Wzorzec gotowy. Wybierz korytarz lub komnatę i maluj LPM na mapie.";
-                }else dialog.message=String(result.error).indexOf("3 x 3")>=0
-                    ? "Zaznacz większy fragment podłoża — wzorzec potrzebuje co najmniej pełnego obszaru 3×3."
-                    : result.error;
+            if (dialog.sessionActive && !dialog.profileReady) {
+                dialog.profileReady = dialog.library.selectProfile(dialog.clientKey);
+                return;
+            }
+            if (dialog.quickLearning && !dialog.library.busy) {
+                dialog.quickLearning = false;
+                if (result.success) {
+                    const index = dialog.styles.findIndex(e => e.id === result.id);
+                    if (index >= 0) dialog.chooseStyle(index);
+                    dialog.message = "Wzorzec gotowy. Wybierz korytarz lub komnatę i maluj LPM na mapie.";
+                } else
+                    dialog.message =
+                        String(result.error).indexOf("3 x 3") >= 0
+                            ? "Zaznacz większy fragment podłoża — wzorzec potrzebuje co najmniej pełnego obszaru 3×3."
+                            : result.error;
                 return;
             }
             if (dialog.waitingForPreview && result.operation === "generate") {
                 dialog.waitingForPreview = false;
                 if (result.success) {
                     const preview = dialog.mapCtrl.setGenerationPreview(result.patch, dialog.requestRevision);
-                    dialog.previewCells=preview.success?result.patch.tiles||[]:[];dialog.diagnosticCells=[];
-                    dialog.message = preview.success ? "Preview ready. Apply commits all changes as one undo step." : preview.error;
-                    if (result.diagnostics && result.diagnostics.length) dialog.message += "\n" + result.diagnostics.slice(0, 5).join("\n");
-                    if(dialog.mapSessionActive&&dialog.commitAfterStroke){
-                        if(preview.success)dialog.applyPending();else dialog.unlockMapStroke();
+                    dialog.previewCells = preview.success ? result.patch.tiles || [] : [];
+                    dialog.diagnosticCells = [];
+                    dialog.message = preview.success
+                        ? "Preview ready. Apply commits all changes as one undo step."
+                        : preview.error;
+                    if (result.diagnostics && result.diagnostics.length)
+                        dialog.message += "\n" + result.diagnostics.slice(0, 5).join("\n");
+                    if (dialog.mapSessionActive && dialog.commitAfterStroke) {
+                        if (preview.success) dialog.applyPending();
+                        else dialog.unlockMapStroke();
                     }
-                } else {dialog.unlockMapStroke();dialog.message=result.error;
-                    dialog.diagnosticCells=(result.diagnostics||[]).map(s=>{const p=s.split(",");return {x:Number(p[0]),y:Number(p[1]),z:Number(p[2])};});
-                    if(result.diagnostics&&result.diagnostics.length)dialog.message+=" · "+result.diagnostics.join("; ");
+                } else {
+                    dialog.unlockMapStroke();
+                    dialog.message = result.error;
+                    dialog.diagnosticCells = (result.diagnostics || []).map(s => {
+                        const p = s.split(",");
+                        return { x: Number(p[0]), y: Number(p[1]), z: Number(p[2]) };
+                    });
+                    if (result.diagnostics && result.diagnostics.length)
+                        dialog.message += " · " + result.diagnostics.join("; ");
                 }
             } else {
-                if(!result.success&&!dialog.library.busy&&dialog.commitAfterStroke&&!dialog.previewDirty)dialog.unlockMapStroke();
-                dialog.message=result.success?"Resource saved. You can now use it from the library.":result.error;
+                if (
+                    !result.success &&
+                    !dialog.library.busy &&
+                    dialog.commitAfterStroke &&
+                    !dialog.previewDirty
+                )
+                    dialog.unlockMapStroke();
+                dialog.message = result.success
+                    ? "Resource saved. You can now use it from the library."
+                    : result.error;
             }
         }
     }
@@ -324,20 +611,42 @@ DmeDialog {
         target: dialog.mapCtrl
         function onGenerationMaskChanged() { dialog.queueLivePreview(); }
         function onGenerationStrokeFinished() { dialog.finishMapStroke(); }
-        function onGenerationBrushStopped() {if(dialog.mapSessionActive)dialog.endOnMap();}
+        function onGenerationBrushStopped() {
+            if (dialog.mapSessionActive) dialog.endOnMap();
+        }
         function onGenerationPrefabRequested(x,y,z,erase) { dialog.stampPrefab(x,y,z,erase); }
         function onGenerationInvalidated() {
-            dialog.previewCells=[];dialog.diagnosticCells=[];
-            if (dialog.waitingForPreview) {dialog.library.cancel();dialog.waitingForPreview=false;dialog.message="Mapa się zmieniła — odświeżam wynik.";}
-            if(dialog.mapSessionActive&&dialog.commitAfterStroke&&!dialog.previewDirty&&!dialog.library.busy)dialog.unlockMapStroke();
+            dialog.previewCells = [];
+            dialog.diagnosticCells = [];
+            if (dialog.waitingForPreview) {
+                dialog.library.cancel();
+                dialog.waitingForPreview = false;
+                dialog.message = "Mapa się zmieniła — odświeżam wynik.";
+            }
+            if (
+                dialog.mapSessionActive &&
+                dialog.commitAfterStroke &&
+                !dialog.previewDirty &&
+                !dialog.library.busy
+            )
+                dialog.unlockMapStroke();
         }
-        function onReadersChanged() {if(dialog.mapSessionActive)dialog.endOnMap();liveTimer.stop();dialog.previewDirty=false;dialog.library.cancel();dialog.mapCtrl.generationPaintMode=0;dialog.mapCtrl.clearGenerationPreview(); }
+        function onReadersChanged() {
+            if (dialog.mapSessionActive) dialog.endOnMap();
+            liveTimer.stop();
+            dialog.previewDirty = false;
+            dialog.library.cancel();
+            dialog.mapCtrl.generationPaintMode = 0;
+            dialog.mapCtrl.clearGenerationPreview();
+        }
     }
     Connections {
         target: Backend.brushStore
         function onBrushesChanged() {
-            dialog.library.cancel();dialog.waitingForPreview = false;
-            dialog.mapCtrl.invalidateGeneration(); dialog.prefabModel = dialog.mapCtrl.generationPrefabs();
+            dialog.library.cancel();
+            dialog.waitingForPreview = false;
+            dialog.mapCtrl.invalidateGeneration();
+            dialog.prefabModel = dialog.mapCtrl.generationPrefabs();
         }
     }
     contentItem: ColumnLayout {
@@ -399,8 +708,16 @@ DmeDialog {
                 DmeButton {
                     text: "Learn style from checked examples"; enabled: !dialog.library.busy && dialog.selectedExamples.length > 0
                     onClicked: {
-                        const prefabs = dialog.prefabModel.filter(p => dialog.selectedPrefabs.indexOf(p.name) >= 0);
-                        if (!dialog.library.learnStyle(resourceName.text, dialog.selectedExamples, prefabs, {procedural:true,recipes:dialog.recipes.map(r=>dialog.library.load(r.id).recipe)})) dialog.message = dialog.library.status;
+                        const prefabs = dialog.prefabModel.filter(
+                            p => dialog.selectedPrefabs.indexOf(p.name) >= 0
+                        );
+                        if (
+                            !dialog.library.learnStyle(resourceName.text, dialog.selectedExamples, prefabs, {
+                                procedural: true,
+                                recipes: dialog.recipes.map(r => dialog.library.load(r.id).recipe)
+                            })
+                        )
+                            dialog.message = dialog.library.status;
                     }
                 }
                 ListView {
@@ -583,9 +900,26 @@ DmeDialog {
         id: sourceFile; title: "Import a map example"; nameFilters: ["Tibia maps (*.otbm)"]
         onAccepted: {
             const materials = dialog.mapCtrl.generationContext();
-            if (!materials.success) { dialog.message = materials.error; return; }
-            if (!dialog.library.importExample(resourceName.text, selectedFile.toString(),
-                {x:importX.value,y:importY.value,z:importZ.value,width:importW.value,height:importH.value,floors:importFloors.value}, materials)) dialog.message = dialog.library.status;
+            if (!materials.success) {
+                dialog.message = materials.error;
+                return;
+            }
+            if (
+                !dialog.library.importExample(
+                    resourceName.text,
+                    selectedFile.toString(),
+                    {
+                        x: importX.value,
+                        y: importY.value,
+                        z: importZ.value,
+                        width: importW.value,
+                        height: importH.value,
+                        floors: importFloors.value
+                    },
+                    materials
+                )
+            )
+                dialog.message = dialog.library.status;
         }
     }
 }

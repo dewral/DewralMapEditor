@@ -17,14 +17,19 @@ Rectangle {
         id: pulse
         property int step: 0
         interval: 180; repeat: true
-        onTriggered: { step++; if (step >= 8) stop(); }
+        onTriggered: {
+            step++;
+            if (step >= 8) stop();
+        }
     }
     Connections {
         target: Backend.uiTheme
         ignoreUnknownSignals: true
         function onHighlightedColorChanged() {
-            pulse.stop(); pulse.step = 0;
-            if (Backend.uiTheme.style === "fluent-dark" && root.colorKeys.indexOf(root.selectedKey) >= 0) pulse.start();
+            pulse.stop();
+            pulse.step = 0;
+            if (Backend.uiTheme.style === "fluent-dark" && root.colorKeys.indexOf(root.selectedKey) >= 0)
+                pulse.start();
         }
     }
 }

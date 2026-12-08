@@ -119,7 +119,10 @@ DmeDialog {
                 checked: dialog.showAllIds || zoneId.value === 0
                 enabled: zoneId.value > 0
                 anchors.verticalCenter: parent.verticalCenter
-                onClicked: { dialog.showAllIds = !dialog.showAllIds; dialog.search(); }
+                onClicked: {
+                    dialog.showAllIds = !dialog.showAllIds;
+                    dialog.search();
+                }
             }
             DmeCheckBox {
                 id: selectionOnly; objectName: "zonesSelectionOnly"

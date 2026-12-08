@@ -27,16 +27,27 @@ Column {
     signal detailsRequested()
     spacing: root.tibiaUi ? 12 : 14
     objectName: "workTimerTaskPanel"
-    function chooseDraftIcon(icon) { draftIcon = icon; iconWasChosen = true; }
+    function chooseDraftIcon(icon) {
+        draftIcon = icon;
+        iconWasChosen = true;
+    }
     function begin() {
         const name = taskField.text.trim();
         if (!name) return;
         const existed = timerService.taskTimers.some(task => task.name === name);
         const started = timerService.active ? timerService.switchTask(name) : timerService.startSession(name);
         if (!started) return;
-        const saved = existed && !iconWasChosen ? true : (draftIcon.indexOf("file:") === 0
-            ? timerService.importTaskIcon(name, draftIcon) : timerService.setTaskIcon(name, draftIcon));
-        if (saved) { taskField.text = ""; draftIcon = "mapping"; iconWasChosen = false; }
+        const saved =
+            existed && !iconWasChosen
+                ? true
+                : draftIcon.indexOf("file:") === 0
+                  ? timerService.importTaskIcon(name, draftIcon)
+                  : timerService.setTaskIcon(name, draftIcon);
+        if (saved) {
+            taskField.text = "";
+            draftIcon = "mapping";
+            iconWasChosen = false;
+        }
     }
     Rectangle {
         id: hero
@@ -137,7 +148,11 @@ Column {
                     DmeButton {
                         objectName: "taskMenu_" + row.modelData.name
                         Layout.preferredWidth: 28; Layout.preferredHeight: 30; text: "⋯"
-                        onClicked: { taskMenu.task = row.modelData.name; taskMenu.taskIcon = row.modelData.icon || "mapping"; taskMenu.popup(this, 0, height); }
+                        onClicked: {
+                            taskMenu.task = row.modelData.name;
+                            taskMenu.taskIcon = row.modelData.icon || "mapping";
+                            taskMenu.popup(this, 0, height);
+                        }
                     }
                 }
             }

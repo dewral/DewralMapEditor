@@ -57,7 +57,10 @@ Item {
     function scheduleRefresh() {
         if (refreshQueued) return;
         refreshQueued = true;
-        Qt.callLater(function() { root.refreshQueued = false; root.refresh(false); });
+        Qt.callLater(function () {
+            root.refreshQueued = false;
+            root.refresh(false);
+        });
     }
     function refresh(force) {
         if (force) cacheValid = false;
@@ -66,16 +69,25 @@ Item {
         if (!visible) return;
         const columns = Math.ceil(width / 32);
         const rows = Math.ceil(height / 32);
-        if (cacheValid && cachedFloor === controller.z
-                && Math.abs(centerX - cachedX) + columns / 2 <= cachedColumns / 2
-                && Math.abs(centerY - cachedY) + rows / 2 <= cachedRows / 2) return;
+        if (
+            cacheValid &&
+            cachedFloor === controller.z &&
+            Math.abs(centerX - cachedX) + columns / 2 <= cachedColumns / 2 &&
+            Math.abs(centerY - cachedY) + rows / 2 <= cachedRows / 2
+        )
+            return;
         const queryColumns = Math.min(512, Math.ceil((columns + padding * 2) / 16) * 16);
         const queryRows = Math.min(512, Math.ceil((rows + padding * 2) / 16) * 16);
-        const next = source && typeof source.previewMonsterLabels === "function"
-                ? source.previewMonsterLabels(centerX, centerY, controller.z,
-                                              queryColumns, queryRows) : [];
-        cachedFloor = controller.z; cachedX = centerX; cachedY = centerY;
-        cachedColumns = queryColumns; cachedRows = queryRows; cacheValid = true;
+        const next =
+            source && typeof source.previewMonsterLabels === "function"
+                ? source.previewMonsterLabels(centerX, centerY, controller.z, queryColumns, queryRows)
+                : [];
+        cachedFloor = controller.z;
+        cachedX = centerX;
+        cachedY = centerY;
+        cachedColumns = queryColumns;
+        cachedRows = queryRows;
+        cacheValid = true;
         // syncLabels already compares individual roles; serializing PNG data URLs
         // for a second whole-list comparison adds work without avoiding updates.
         creatures = next;

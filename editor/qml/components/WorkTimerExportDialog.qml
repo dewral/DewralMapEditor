@@ -6,5 +6,8 @@ FileDialog {
     fileMode: FileDialog.SaveFile
     nameFilters: csv ? ["CSV files (*.csv)"] : ["JSON files (*.json)"]
     defaultSuffix: csv ? "csv" : "json"
-    onAccepted: { if (csv) timerService.exportCsv(selectedFile); else timerService.exportJson(selectedFile); }
+    onAccepted: {
+        if (csv) timerService.exportCsv(selectedFile);
+        else timerService.exportJson(selectedFile);
+    }
 }

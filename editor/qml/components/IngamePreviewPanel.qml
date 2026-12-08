@@ -21,9 +21,11 @@ Item {
     property point dragOrigin: Qt.point(0,0)
     property point windowOrigin: Qt.point(0,0)
     function dock(side) {
-        panel.releaseMovement(); outfitPopup.close(); previewWeatherDialog.close();
-        settings.ingamePreviewDockSide=side;
-        if (side==="window" && settings.showIngamePreviewWindow) floatingWindow.showNormal();
+        panel.releaseMovement();
+        outfitPopup.close();
+        previewWeatherDialog.close();
+        settings.ingamePreviewDockSide = side;
+        if (side === "window" && settings.showIngamePreviewWindow) floatingWindow.showNormal();
         Qt.callLater(() => panel.forceActiveFocus());
     }
     function showNormal() { floatingWindow.showNormal(); }
@@ -31,7 +33,11 @@ Item {
         if (docked) dock("window");
         floatingWindow.visibility === Window.FullScreen ? floatingWindow.showNormal() : floatingWindow.showFullScreen();
     }
-    function beginDrag(point) { dragging=false; dragOrigin=point; windowOrigin=Qt.point(floatingWindow.x,floatingWindow.y); }
+    function beginDrag(point) {
+        dragging = false;
+        dragOrigin = point;
+        windowOrigin = Qt.point(floatingWindow.x, floatingWindow.y);
+    }
     function moveDrag(point) {
         if (!dragging && Math.abs(point.x-dragOrigin.x)+Math.abs(point.y-dragOrigin.y)<8) return;
         dragging=true;
@@ -41,14 +47,19 @@ Item {
     }
     function finishDrag(point) {
         if (!dragging) return;
-        dragging=false;
+        dragging = false;
         if (!dockHost || !dockHost.Window.window) return;
-        const area=dockHost.Window.window.contentItem;
-        const topLeft=area.mapToGlobal(0,0);
-        const insideY=point.y>=topLeft.y+80 && point.y<=topLeft.y+area.height;
-        if (insideY && point.x>=topLeft.x-24 && point.x<=topLeft.x+96) dock("left");
-        else if (insideY && point.x>=topLeft.x+area.width-96 && point.x<=topLeft.x+area.width+24) dock("right");
-        else if (docked) { dock("window"); floatingWindow.x=point.x-120; floatingWindow.y=point.y-56; }
+        const area = dockHost.Window.window.contentItem;
+        const topLeft = area.mapToGlobal(0, 0);
+        const insideY = point.y >= topLeft.y + 80 && point.y <= topLeft.y + area.height;
+        if (insideY && point.x >= topLeft.x - 24 && point.x <= topLeft.x + 96) dock("left");
+        else if (insideY && point.x >= topLeft.x + area.width - 96 && point.x <= topLeft.x + area.width + 24)
+            dock("right");
+        else if (docked) {
+            dock("window");
+            floatingWindow.x = point.x - 120;
+            floatingWindow.y = point.y - 56;
+        }
     }
     Window {
         id: floatingWindow
@@ -65,8 +76,14 @@ Item {
     Connections {
         target:previewWindow.settings
         function onShowIngamePreviewWindowChanged() {
-            if (!previewWindow.settings.showIngamePreviewWindow) { panel.releaseMovement(); outfitPopup.close(); previewWeatherDialog.close(); }
-            else { panel.resetToEditorPosition(); Qt.callLater(() => panel.forceActiveFocus()); }
+            if (!previewWindow.settings.showIngamePreviewWindow) {
+                panel.releaseMovement();
+                outfitPopup.close();
+                previewWeatherDialog.close();
+            } else {
+                panel.resetToEditorPosition();
+                Qt.callLater(() => panel.forceActiveFocus());
+            }
         }
     }
     Binding {
@@ -110,11 +127,14 @@ Item {
         const path = Backend.previewScreenshotPath();
         if (!path) {
             screenshotMessage = "Could not create the screenshots folder";
-            screenshotNotice.restart(); return;
+            screenshotNotice.restart();
+            return;
         }
         screenshotBusy = true;
-        const started = scaledPreview.grabToImage(function(result) {
-            screenshotMessage = result.saveToFile(path) ? "Screenshot saved: " + path : "Could not save screenshot";
+        const started = scaledPreview.grabToImage(function (result) {
+            screenshotMessage = result.saveToFile(path)
+                ? "Screenshot saved: " + path
+                : "Could not save screenshot";
             screenshotBusy = false;
             screenshotNotice.restart();
         }, screenshotSize);
@@ -156,8 +176,12 @@ Item {
     }
     property int selectedOutfitPart: 0
     readonly property var savedOutfits: {
-        try { const entries = JSON.parse(settings.ingamePreviewOutfitsJson); return Array.isArray(entries) ? entries : []; }
-        catch (error) { return []; }
+        try {
+            const entries = JSON.parse(settings.ingamePreviewOutfitsJson);
+            return Array.isArray(entries) ? entries : [];
+        } catch (error) {
+            return [];
+        }
     }
     function outfitSource(lookType, head, body, legs, feet) {
         // Track reader readiness: DAT can finish before SPR during client loading.
@@ -264,7 +288,12 @@ Item {
     }
 
     // Reparenting between windows must not reset the explorer's position.
-    onVisibleChanged: { if (!visible) { releaseMovement(); previewWeatherDialog.close(); } }
+    onVisibleChanged: {
+        if (!visible) {
+            releaseMovement();
+            previewWeatherDialog.close();
+        }
+    }
 
     Component.onCompleted: {
         if (visible) resetToEditorPosition();
@@ -286,7 +315,10 @@ Item {
             movePlayer(movement.dx, movement.dy);
         else explorer.clearQueuedWalk();
     }
-    function releaseMovement() { heldKeys = ({}); explorer.clearQueuedWalk(); }
+    function releaseMovement() {
+        heldKeys = {};
+        explorer.clearQueuedWalk();
+    }
     Keys.onShortcutOverride: event => {
         if (Movement.direction(event.key, event.modifiers, Backend.hotkeys))
             event.accepted = true;
@@ -435,14 +467,20 @@ Item {
                 objectName: "previewLight"
                 width: panel.tibiaUi ? 40 : 30; height: panel.tibiaUi ? 44 : 32; svgIcon: "lighting"; checkable: true
                 checked: panel.settings.ingamePreviewLighting
-                onClicked: { panel.settings.ingamePreviewLighting = checked; panel.forceActiveFocus(); }
+                onClicked: {
+                    panel.settings.ingamePreviewLighting = checked;
+                    panel.forceActiveFocus();
+                }
                 ToolTip.visible: hovered; ToolTip.text: "Lighting" + (checked ? " · On" : " · Off")
             }
             PreviewButton {
                 objectName: "previewCollision"
                 width: panel.tibiaUi ? 40 : 30; height: panel.tibiaUi ? 44 : 32; svgIcon: "PZ"; checkable: true
                 checked: !explorer.noClip
-                onClicked: { explorer.noClip = !checked; panel.forceActiveFocus(); }
+                onClicked: {
+                    explorer.noClip = !checked;
+                    panel.forceActiveFocus();
+                }
                 ToolTip.visible: hovered; ToolTip.text: "Collision" + (checked ? " · On" : " · Off")
             }
             PreviewButton {
@@ -496,7 +534,10 @@ Item {
             PreviewButton {
                 objectName: "previewLightColor"
                 width: 76; height: 26; anchors.verticalCenter: parent.verticalCenter
-                onClicked: { previewPalette.paletteOpen = true; previewLightPopup.open(); }
+                onClicked: {
+                    previewPalette.paletteOpen = true;
+                    previewLightPopup.open();
+                }
                 contentItem: Row {
                     spacing: 6
                     Rectangle { width: 16; height: 16; color: previewPalette.paletteColor(panel.mapView.lightAmbientColor); border.color: Fluent.c("border") }
@@ -574,7 +615,10 @@ Item {
             PreviewButton {
                 objectName: "previewChangeOutfit"
                 width: parent.width; height: 32; text: "Change outfit…"
-                onClicked: { previewOptions.close(); outfitPopup.open(); }
+                onClicked: {
+                    previewOptions.close();
+                    outfitPopup.open();
+                }
             }
         }
     }
@@ -600,7 +644,9 @@ Item {
         }
         readonly property bool opened: visible
         function open() {
-            show(); raise(); requestActivate();
+            show();
+            raise();
+            requestActivate();
             Qt.callLater(() => availableOutfits.positionViewAtBeginning());
         }
         onClosing: panel.forceActiveFocus()
@@ -829,7 +875,10 @@ Item {
         outfitSource: panel.outfitSource
         onNavigationRequested: panel.forceActiveFocus()
         onOutfitRequested: outfitPopup.open()
-        onLightColorRequested: { previewPalette.paletteOpen=true; previewLightPopup.open(); }
+        onLightColorRequested: {
+            previewPalette.paletteOpen = true;
+            previewLightPopup.open();
+        }
     }
     Rectangle {
         id: viewport

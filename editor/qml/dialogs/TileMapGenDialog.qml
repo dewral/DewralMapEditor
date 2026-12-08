@@ -61,28 +61,72 @@ DmeDialog {
         return rows;
     }
     function selectGround(combo, name) {
-        for (let i = 0; i < combo.model.length; ++i) if (combo.model[i].name === name) { combo.currentIndex = i; return; }
-        if (name) { const copy = Array.from(combo.model); copy.push({name: name, label: name + " (unavailable)", clientId: 0, usable: false}); combo.model = copy; combo.currentIndex = copy.length - 1; }
-        else combo.currentIndex = -1;
+        for (let i = 0; i < combo.model.length; ++i)
+            if (combo.model[i].name === name) {
+                combo.currentIndex = i;
+                return;
+            }
+        if (name) {
+            const copy = Array.from(combo.model);
+            copy.push({ name: name, label: name + " (unavailable)", clientId: 0, usable: false });
+            combo.model = copy;
+            combo.currentIndex = copy.length - 1;
+        } else combo.currentIndex = -1;
     }
     function selectChoice(combo, name) {
         const names = Array.from(combo.model);
         let index = name ? names.indexOf(name) : 0;
-        if (index < 0) { names.push(name); combo.model = names; index = names.length - 1; }
+        if (index < 0) {
+            names.push(name);
+            combo.model = names;
+            index = names.length - 1;
+        }
         combo.currentIndex = index;
     }
     function refreshMaterials() {
-        const selected = [floorBrush.currentName, backgroundBrush.currentName, secondaryBrush.currentName, waterBrush.currentName, lavaBrush.currentName, outdoorBrush.currentName, streetBrush.currentName, interiorBrush.currentName, cellarBrush.currentName];
+        const selected = [
+            floorBrush.currentName,
+            backgroundBrush.currentName,
+            secondaryBrush.currentName,
+            waterBrush.currentName,
+            lavaBrush.currentName,
+            outdoorBrush.currentName,
+            streetBrush.currentName,
+            interiorBrush.currentName,
+            cellarBrush.currentName
+        ];
         const selectedWall = wallBrush.currentName;
         materials = Backend.tileMapGen.generationMaterials();
-        const combos = [floorBrush, backgroundBrush, secondaryBrush, waterBrush, lavaBrush, outdoorBrush, streetBrush, interiorBrush, cellarBrush];
-        const labels = ["", "Void", "None", "None", "None", "Same as walking floor", "Same as walking floor", "Same as walking floor", "Same as walking floor"];
+        const combos = [
+            floorBrush,
+            backgroundBrush,
+            secondaryBrush,
+            waterBrush,
+            lavaBrush,
+            outdoorBrush,
+            streetBrush,
+            interiorBrush,
+            cellarBrush
+        ];
+        const labels = [
+            "",
+            "Void",
+            "None",
+            "None",
+            "None",
+            "Same as walking floor",
+            "Same as walking floor",
+            "Same as walking floor",
+            "Same as walking floor"
+        ];
         for (let i = 0; i < combos.length; ++i) {
             combos[i].model = groundEntries(labels[i], i === 0 || i === 2 || i >= 5);
             if (selected[i]) selectGround(combos[i], selected[i]);
             else combos[i].currentIndex = combos[i].model.length ? 0 : -1;
         }
-        wallBrush.model = [{name: "", label: "None", clientId: 0, usable: true}].concat(Array.from(materials.wallChoices || []));
+        wallBrush.model = [{ name: "", label: "None", clientId: 0, usable: true }].concat(
+            Array.from(materials.wallChoices || [])
+        );
         selectGround(wallBrush, selectedWall);
     }
     function monsterChoices(index) {
@@ -101,10 +145,16 @@ DmeDialog {
         if (available.length) monsters = monsters.concat([{name: available[0], weight: 1}]);
     }
     function editMonster(index, field, value) {
-        const copy = monsters.slice(); copy[index] = Object.assign({}, copy[index]); copy[index][field] = value;
+        const copy = monsters.slice();
+        copy[index] = Object.assign({}, copy[index]);
+        copy[index][field] = value;
         monsters = copy;
     }
-    function removeMonster(index) { const copy = monsters.slice(); copy.splice(index, 1); monsters = copy; }
+    function removeMonster(index) {
+        const copy = monsters.slice();
+        copy.splice(index, 1);
+        monsters = copy;
+    }
     function profileNames() {
         const names = ["New profile"];
         for (let i = 0; i < profileEntries.length; ++i) names.push(profileEntries[i].name);
@@ -116,44 +166,88 @@ DmeDialog {
         savedProfiles.currentIndex = index;
     }
     function saveProfile(asNew) {
-        const result = Backend.tileMapGenProfiles.save({version: 1, name: profileName.text,
-            clientKey: Backend.docMgr.currentProfileKey || "", options: generationOptions()}, asNew ? "" : activeProfileId);
-        if (!result.success) { message = result.error; return; }
-        activeProfileId = result.profile.id; profileName.text = result.profile.name; syncProfileSelection();
+        const result = Backend.tileMapGenProfiles.save(
+            {
+                version: 1,
+                name: profileName.text,
+                clientKey: Backend.docMgr.currentProfileKey || "",
+                options: generationOptions()
+            },
+            asNew ? "" : activeProfileId
+        );
+        if (!result.success) {
+            message = result.error;
+            return;
+        }
+        activeProfileId = result.profile.id;
+        profileName.text = result.profile.name;
+        syncProfileSelection();
         message = "Saved profile: " + result.profile.name;
     }
     function loadProfile(id) {
         const p = Backend.tileMapGenProfiles.load(id);
-        if (!p || !p.options) { message = "Profile no longer exists."; return; }
+        if (!p || !p.options) {
+            message = "Profile no longer exists.";
+            return;
+        }
         Backend.tileMapGen.clearPreview();
-        const o = p.options, palette = o.palette, settings = o.settings;
+        const o = p.options,
+            palette = o.palette,
+            settings = o.settings;
         style.currentIndex = ["hunting", "cave", "linear", "settlement"].indexOf(o.generator);
-        mapWidth.value = o.width; mapHeight.value = o.height; floors.value = o.floors; seed.text = o.seed;
+        mapWidth.value = o.width;
+        mapHeight.value = o.height;
+        floors.value = o.floors;
+        seed.text = o.seed;
         destination.currentIndex = o.placement ? 0 : 1;
-        destinationX.value = o.x; destinationY.value = o.y; destinationZ.value = o.z;
-        downId.value = o.downId; upId.value = o.upId;
-        selectGround(floorBrush, palette.floor); selectGround(backgroundBrush, palette.background);
-        selectGround(secondaryBrush, palette.secondary); selectGround(waterBrush, palette.water); selectGround(lavaBrush, palette.lava);
-        selectGround(wallBrush, palette.wall); selectChoice(decoration, palette.decorations.length ? palette.decorations[0] : "");
-        monsters = palette.creatures.map(entry => ({name: entry.name, weight: entry.weight}));
-        rooms.value = settings.rooms; roomMin.value = settings.room_min; roomMax.value = settings.room_max;
-        corridorWidth.value = settings.corridor_width; loops.value = Math.round(settings.loops * 100);
-        caveDensity.value = Math.round(settings.cave_density * 100); smoothing.value = settings.smoothing;
-        chamberSize.value = settings.chamber_size; terrainScale.value = settings.terrain_scale;
-        waterAmount.value = Math.round(settings.water * 100); lavaAmount.value = Math.round(settings.lava * 100);
-        decorationDensity.value = Math.round(settings.decoration_density * 1000); spawnDensity.value = Math.round(settings.spawn_density * 1000);
-        spawnSpacing.value = settings.spawn_spacing; spawnRadius.value = settings.spawn_radius;
-        respawn.value = settings.respawn_seconds; safeRadius.value = settings.safe_radius;
+        destinationX.value = o.x;
+        destinationY.value = o.y;
+        destinationZ.value = o.z;
+        downId.value = o.downId;
+        upId.value = o.upId;
+        selectGround(floorBrush, palette.floor);
+        selectGround(backgroundBrush, palette.background);
+        selectGround(secondaryBrush, palette.secondary);
+        selectGround(waterBrush, palette.water);
+        selectGround(lavaBrush, palette.lava);
+        selectGround(wallBrush, palette.wall);
+        selectChoice(decoration, palette.decorations.length ? palette.decorations[0] : "");
+        monsters = palette.creatures.map(entry => ({ name: entry.name, weight: entry.weight }));
+        rooms.value = settings.rooms;
+        roomMin.value = settings.room_min;
+        roomMax.value = settings.room_max;
+        corridorWidth.value = settings.corridor_width;
+        loops.value = Math.round(settings.loops * 100);
+        caveDensity.value = Math.round(settings.cave_density * 100);
+        smoothing.value = settings.smoothing;
+        chamberSize.value = settings.chamber_size;
+        terrainScale.value = settings.terrain_scale;
+        waterAmount.value = Math.round(settings.water * 100);
+        lavaAmount.value = Math.round(settings.lava * 100);
+        decorationDensity.value = Math.round(settings.decoration_density * 1000);
+        spawnDensity.value = Math.round(settings.spawn_density * 1000);
+        spawnSpacing.value = settings.spawn_spacing;
+        spawnRadius.value = settings.spawn_radius;
+        respawn.value = settings.respawn_seconds;
+        safeRadius.value = settings.safe_radius;
         if (o.settlement) {
             const s = o.settlement;
-            buildingDensity.value = Math.round(s.building_density * 100); blockSize.value = s.block_size;
-            streetWidth.value = s.street_width; plazaCount.value = s.plaza_count; ruinAmount.value = Math.round(s.ruin_amount * 100);
-            upperLevels.value = s.upper_levels; basementLevels.value = s.basement_levels;
-            selectGround(outdoorBrush, s.materials.outdoor); selectGround(streetBrush, s.materials.street);
-            selectGround(interiorBrush, s.materials.interior); selectGround(cellarBrush, s.materials.cellar);
+            buildingDensity.value = Math.round(s.building_density * 100);
+            blockSize.value = s.block_size;
+            streetWidth.value = s.street_width;
+            plazaCount.value = s.plaza_count;
+            ruinAmount.value = Math.round(s.ruin_amount * 100);
+            upperLevels.value = s.upper_levels;
+            basementLevels.value = s.basement_levels;
+            selectGround(outdoorBrush, s.materials.outdoor);
+            selectGround(streetBrush, s.materials.street);
+            selectGround(interiorBrush, s.materials.interior);
+            selectGround(cellarBrush, s.materials.cellar);
             aiBlueprint = o.blueprint || null;
         }
-        activeProfileId = id; profileName.text = p.name; syncProfileSelection();
+        activeProfileId = id;
+        profileName.text = p.name;
+        syncProfileSelection();
         message = "Loaded profile: " + p.name;
     }
     function settlementOptions() {
@@ -268,7 +362,12 @@ DmeDialog {
                     columns: 4; columnSpacing: 12; rowSpacing: 8
                     Caption { text: "Style" }
                     Choice { id: style; objectName: "tileMapStyle"; model: ["Hunting grounds", "Cave", "Linear dungeon", "Ruins & settlements"]
-                        onActivated: { if (currentIndex === 3) { mapWidth.value = 128; mapHeight.value = 128; } }
+                        onActivated: {
+                            if (currentIndex === 3) {
+                                mapWidth.value = 128;
+                                mapHeight.value = 128;
+                            }
+                        }
                     }
                     Caption { text: "Seed" }
                     DmeTextField { id: seed; objectName: "tileMapSeed"; text: "dewral-forest"; Layout.fillWidth: true; Layout.preferredHeight: 30 }
@@ -342,7 +441,17 @@ DmeDialog {
                     }
                     DmeButton { text: Backend.tileMapGen.aiBusy ? "Cancel AI planning" : "Generate AI plan · paid request"
                         enabled: Backend.tileMapGen.aiBusy || (!dialog.busy && Backend.tileMapGen.settlementAvailable && Backend.tileMapGen.aiStatus.configured === true && aiPrompt.text.trim().length > 0)
-                        onClicked: { if (Backend.tileMapGen.aiBusy) Backend.tileMapGen.cancelAiPlan(); else { dialog.pendingAiContext = dialog.aiContextKey; Backend.tileMapGen.requestAiPlan(aiPrompt.text, dialog.generationOptions(false), aiModel.text); } }
+                        onClicked: {
+                            if (Backend.tileMapGen.aiBusy) Backend.tileMapGen.cancelAiPlan();
+                            else {
+                                dialog.pendingAiContext = dialog.aiContextKey;
+                                Backend.tileMapGen.requestAiPlan(
+                                    aiPrompt.text,
+                                    dialog.generationOptions(false),
+                                    aiModel.text
+                                );
+                            }
+                        }
                     }
                     Caption { Layout.fillWidth: true; wrapMode: Text.WordWrap; visible: dialog.aiBlueprint !== null; text: dialog.aiBlueprint ? dialog.aiBlueprint.summary + " — Generate builds this blueprint locally." : "" }
                     DmeButton { visible: dialog.aiBlueprint !== null; text: "Clear AI blueprint"; onClicked: dialog.aiBlueprint = null }

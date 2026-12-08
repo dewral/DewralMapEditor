@@ -102,12 +102,14 @@ DmeDialog {
             const result = Backend.creatureStore.importOtFiles(selectedFiles);
             dialog.statusError = result.success !== true;
             dialog.statusText = result.success
-                    ? "Imported " + result.imported + " creature(s) from "
-                      + result.selected + " selected file(s)"
-                      + (result.failed > 0 ? "; " + result.failed + " file(s) failed." : ".")
-                    : (result.error || "Import failed.");
-            if (result.success && creatureList.count > 0)
-                dialog.selectRow(0);
+                ? "Imported " +
+                  result.imported +
+                  " creature(s) from " +
+                  result.selected +
+                  " selected file(s)" +
+                  (result.failed > 0 ? "; " + result.failed + " file(s) failed." : ".")
+                : result.error || "Import failed.";
+            if (result.success && creatureList.count > 0) dialog.selectRow(0);
         }
     }
 
@@ -118,12 +120,14 @@ DmeDialog {
             const result = Backend.creatureStore.importOtDirectory(selectedFolder);
             dialog.statusError = result.success !== true;
             dialog.statusText = result.success
-                    ? "Imported " + result.imported + " creature(s) from "
-                      + result.scanned + " XML file(s)"
-                      + (result.failed > 0 ? "; " + result.failed + " file(s) failed." : ".")
-                    : (result.error || "Server directory import failed.");
-            if (result.success && creatureList.count > 0)
-                dialog.selectRow(0);
+                ? "Imported " +
+                  result.imported +
+                  " creature(s) from " +
+                  result.scanned +
+                  " XML file(s)" +
+                  (result.failed > 0 ? "; " + result.failed + " file(s) failed." : ".")
+                : result.error || "Server directory import failed.";
+            if (result.success && creatureList.count > 0) dialog.selectRow(0);
         }
     }
 

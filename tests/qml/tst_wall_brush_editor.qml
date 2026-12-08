@@ -23,7 +23,12 @@ Item {
         signal itemImagesChanged()
         function itemHasVisibleSprite(id) { return true }
         function itemImageSource(ids, width, height, layers) {
-            return "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><path fill="#8b8172" stroke="#403a33" d="M2 12h28v13H2z"/><path stroke="#b7aa94" d="M3 13h26M3 19h26M10 13v6M22 13v6M16 19v5"/></svg>')
+            return (
+                "data:image/svg+xml," +
+                encodeURIComponent(
+                    '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><path fill="#8b8172" stroke="#403a33" d="M2 12h28v13H2z"/><path stroke="#b7aa94" d="M3 13h26M3 19h26M10 13v6M22 13v6M16 19v5"/></svg>'
+                )
+            );
         }
     }
     QtObject {
@@ -135,24 +140,39 @@ Item {
                 .map(theme => ({tag: theme, theme: theme}))
         }
         function test_layout(data) {
-            Backend.uiTheme.style = data.theme
-            manager.wallEditor.load("stone wall")
-            compare(manager.modal, false)
-            compare(manager.dim, false)
+            Backend.uiTheme.style = data.theme;
+            manager.wallEditor.load("stone wall");
+            compare(manager.modal, false);
+            compare(manager.dim, false);
             for (const child of manager.contentData)
-                if (child.title === "Advanced brushes · Carpet / Doodad") compare(child.visible, false)
-            for (let slot = 0; slot < 17; ++slot) verify(findChild(manager.contentItem, "brushManagerWallSlot" + slot))
-            const panel = manager.wallEditor
-            verify(panel.visible)
-            verify(panel.y + panel.height <= manager.contentItem.height)
-            verify(findChild(manager.contentItem, "wallBrushSave").mapToItem(manager.contentItem, 0, 0).y < manager.contentItem.height)
-            const exportAll = findChild(manager.contentItem, "wallBrushExportAll")
-            verify(exportAll.enabled)
-            verify(exportAll.mapToItem(manager.contentItem, exportAll.width, 0).x <= manager.contentItem.width)
-            wait(80)
-            const shapes = findChild(manager.contentItem, "wallBrushShapes")
-            verify(shapes.contentHeight <= shapes.height, "All wall shapes should fit in the standard window (content=" + shapes.contentHeight + ", viewport=" + shapes.height + ", editor=" + panel.height + ")")
-            grabImage(testRoot).save("build/wall-brush-" + data.theme + ".png")
+                if (child.title === "Advanced brushes · Carpet / Doodad") compare(child.visible, false);
+            for (let slot = 0; slot < 17; ++slot)
+                verify(findChild(manager.contentItem, "brushManagerWallSlot" + slot));
+            const panel = manager.wallEditor;
+            verify(panel.visible);
+            verify(panel.y + panel.height <= manager.contentItem.height);
+            verify(
+                findChild(manager.contentItem, "wallBrushSave").mapToItem(manager.contentItem, 0, 0).y <
+                    manager.contentItem.height
+            );
+            const exportAll = findChild(manager.contentItem, "wallBrushExportAll");
+            verify(exportAll.enabled);
+            verify(
+                exportAll.mapToItem(manager.contentItem, exportAll.width, 0).x <= manager.contentItem.width
+            );
+            wait(80);
+            const shapes = findChild(manager.contentItem, "wallBrushShapes");
+            verify(
+                shapes.contentHeight <= shapes.height,
+                "All wall shapes should fit in the standard window (content=" +
+                    shapes.contentHeight +
+                    ", viewport=" +
+                    shapes.height +
+                    ", editor=" +
+                    panel.height +
+                    ")"
+            );
+            grabImage(testRoot).save("build/wall-brush-" + data.theme + ".png");
         }
         function test_clickPlacesKnownPiecesAndQueuesUnknownPieces() {
             mouseClick(pickerCell(0), 8, 8)

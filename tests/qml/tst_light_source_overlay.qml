@@ -26,7 +26,21 @@ Item {
         function renderOriginY() { return 0; }
         function mapOverlayData(tooltips, waypoints, houses, lights) {
             ++scans;
-            return lights ? [{kind: "light_source", x: exitX, y: 1, name: "", text: "", intensity: 7, red: 255, green: 153, blue: 0}] : [];
+            return lights
+                ? [
+                      {
+                          kind: "light_source",
+                          x: exitX,
+                          y: 1,
+                          name: "",
+                          text: "",
+                          intensity: 7,
+                          red: 255,
+                          green: 153,
+                          blue: 0
+                      }
+                  ]
+                : [];
         }
     }
     Components.MapOverlay {

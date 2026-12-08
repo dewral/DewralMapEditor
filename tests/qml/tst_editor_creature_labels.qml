@@ -46,8 +46,10 @@ Item {
         name: "EditorCreatureLabels"
         when: windowShown
         function init() {
-            map.showCreatures = true; map.tileSize = 32;
-            prefs.showTooltips = false; prefs.creatureNamesMinimumZoom = 25;
+            map.showCreatures = true;
+            map.tileSize = 32;
+            prefs.showTooltips = false;
+            prefs.creatureNamesMinimumZoom = 25;
             overlay.refreshData(true);
         }
         function test_names_visible_with_all_other_overlays_disabled() {
@@ -59,7 +61,8 @@ Item {
             const information = findChild(overlay, "monsterInformation");
             const health = findChild(information, "monsterHealthFill");
             compare(health.color, "#00c000");
-            compare(health.width, 25); compare(health.height, 2);
+            compare(health.width, 25);
+            compare(health.height, 2);
             compare(findChild(information, "creatureNameImage").smooth, false);
         }
         function test_names_ignore_tooltip_zoom_threshold() {
@@ -91,10 +94,13 @@ Item {
         }
         function test_hidden_names_do_not_query_creature_list() {
             map.tileSize = 2;
-            wait(0); map.labelQueries = 0;
-            map.originX += 1; map.contentUpdated(); overlay.refreshData(true);
-            compare(map.labelQueries,0);
-            compare(findChild(overlay,"editorCreatureLabels").visible,false);
+            wait(0);
+            map.labelQueries = 0;
+            map.originX += 1;
+            map.contentUpdated();
+            overlay.refreshData(true);
+            compare(map.labelQueries, 0);
+            compare(findChild(overlay, "editorCreatureLabels").visible, false);
         }
         function test_creature_toggle_hides_and_restores_names() {
             map.showCreatures = false;

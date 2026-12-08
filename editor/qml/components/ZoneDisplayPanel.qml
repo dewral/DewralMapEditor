@@ -90,8 +90,15 @@ Rectangle {
                         leftPadding: 0; rightPadding: 28
                         width: content.width - 26
                         font { family: Colors.family(); pixelSize: 12 }
-                        onClicked: { if (modelData.bit === 0) { root.mapView.showHouses = checked; return; } root.mapView.visibleZoneMask = checked
-                            ? root.mapView.visibleZoneMask | modelData.bit : root.mapView.visibleZoneMask & ~modelData.bit; }
+                        onClicked: {
+                            if (modelData.bit === 0) {
+                                root.mapView.showHouses = checked;
+                                return;
+                            }
+                            root.mapView.visibleZoneMask = checked
+                                ? root.mapView.visibleZoneMask | modelData.bit
+                                : root.mapView.visibleZoneMask & ~modelData.bit;
+                        }
                     }
                 }
                 Row {
@@ -116,8 +123,12 @@ Rectangle {
                             width: 10; height: 10; radius: 5; color: zoneRow.displayColor
                         }
                         onMoved: {
-                            if (index === 4) { root.mapView.houseOpacity = value; return; }
-                            let values = root.mapView.zoneOpacities.slice(); values[index] = value;
+                            if (index === 4) {
+                                root.mapView.houseOpacity = value;
+                                return;
+                            }
+                            let values = root.mapView.zoneOpacities.slice();
+                            values[index] = value;
                             root.mapView.zoneOpacities = values;
                         }
                         TibiaSkin.TibiaSliderSkin { control: zoneOpacitySlider }

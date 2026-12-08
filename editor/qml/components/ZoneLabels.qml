@@ -23,12 +23,15 @@ Item {
     onHeightChanged: dirty = true
     function refreshRegions() {
         const next = mapView.visibleZoneLabels();
-        next.sort((a,b) => a.worldX - b.worldX || a.worldY - b.worldY || a.name.localeCompare(b.name));
+        next.sort((a, b) => a.worldX - b.worldX || a.worldY - b.worldY || a.name.localeCompare(b.name));
         const keys = ["worldX", "worldY", "name", "color", "flags", "zoneIds"];
         let changed = next.length !== regions.length;
         for (let i = 0; !changed && i < next.length; ++i)
             for (const key of keys)
-                if (next[i][key] !== regions[i][key]) { changed = true; break; }
+                if (next[i][key] !== regions[i][key]) {
+                    changed = true;
+                    break;
+                }
         // Camera and pointer updates do not replace the model. Existing labels
         // already follow the camera through their world-coordinate bindings.
         if (changed) regions = next;

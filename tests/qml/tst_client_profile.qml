@@ -136,14 +136,23 @@ TestCase {
         tryCompare(prefs, "selectedClientKey", "Midhem");
     }
     function test_canaryModeIsSavedPerProfile() {
-        const entry={id:"canary",name:"Canary",version:1511,folder:"C:/assets",files:{},flags:{},canary:true};
-        compare(profiles.saveProfile(entry),"");
-        compare(JSON.parse(prefs.clientProfilesJson).profiles.canary.canary,true);
-        verify(profiles.profileMatchesVersion("canary",1511));
-        entry.canary=false; compare(profiles.saveProfile(entry),"");
-        compare(profiles.profile("canary").canary,false);
-        verify(!profiles.profileMatchesVersion("canary",1511));
-        compare(profiles.profile("772").canary,false);
+        const entry = {
+            id: "canary",
+            name: "Canary",
+            version: 1511,
+            folder: "C:/assets",
+            files: {},
+            flags: {},
+            canary: true
+        };
+        compare(profiles.saveProfile(entry), "");
+        compare(JSON.parse(prefs.clientProfilesJson).profiles.canary.canary, true);
+        verify(profiles.profileMatchesVersion("canary", 1511));
+        entry.canary = false;
+        compare(profiles.saveProfile(entry), "");
+        compare(profiles.profile("canary").canary, false);
+        verify(!profiles.profileMatchesVersion("canary", 1511));
+        compare(profiles.profile("772").canary, false);
     }
     function test_redux_profiles_and_version_labels() {
         verify(profiles.knownVersions.includes(740));
@@ -154,19 +163,26 @@ TestCase {
         compare(profiles.versionLabel(1330),"13.30");
     }
     function test_migrationAndStableRename() {
-        prefs.clientProfilesJson="";prefs.clientPathsJson=JSON.stringify({Midhem:"C:/client"});
-        prefs.customProfilesJson=JSON.stringify([{name:"Midhem",base:1098}]);
-        prefs.mapProfilesJson=JSON.stringify({"map.otbm":"Midhem"});profiles.load();
-        compare(profiles.profile("Midhem").resourceKey,"Midhem");
-        const entry=profiles.profile("Midhem");entry.name="Renamed client";
-        compare(profiles.saveProfile(entry),"");compare(profiles.mapProfiles["map.otbm"],"Midhem");
-        compare(profiles.profile("Midhem").resourceKey,"Midhem");
-        profiles.deleteProfile("Midhem");compare(profiles.mapProfiles["map.otbm"],"Midhem");
+        prefs.clientProfilesJson = "";
+        prefs.clientPathsJson = JSON.stringify({ Midhem: "C:/client" });
+        prefs.customProfilesJson = JSON.stringify([{ name: "Midhem", base: 1098 }]);
+        prefs.mapProfilesJson = JSON.stringify({ "map.otbm": "Midhem" });
+        profiles.load();
+        compare(profiles.profile("Midhem").resourceKey, "Midhem");
+        const entry = profiles.profile("Midhem");
+        entry.name = "Renamed client";
+        compare(profiles.saveProfile(entry), "");
+        compare(profiles.mapProfiles["map.otbm"], "Midhem");
+        compare(profiles.profile("Midhem").resourceKey, "Midhem");
+        profiles.deleteProfile("Midhem");
+        compare(profiles.mapProfiles["map.otbm"], "Midhem");
     }
     function test_activeDocumentKeepsSavedConfiguration() {
-        const entry={id:"stable",name:"Client",version:772,folder:"C:/old",files:{},flags:{}};
-        compare(profiles.saveProfile(entry),"");profiles.bindCurrentDocument("stable");
-        entry.folder="C:/changed";compare(profiles.saveProfile(entry),"");
-        compare(profiles.documentConfigurations.get(Backend.docMgr.current).folder,"C:/old");
+        const entry = { id: "stable", name: "Client", version: 772, folder: "C:/old", files: {}, flags: {} };
+        compare(profiles.saveProfile(entry), "");
+        profiles.bindCurrentDocument("stable");
+        entry.folder = "C:/changed";
+        compare(profiles.saveProfile(entry), "");
+        compare(profiles.documentConfigurations.get(Backend.docMgr.current).folder, "C:/old");
     }
 }

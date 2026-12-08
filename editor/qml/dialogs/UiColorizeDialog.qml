@@ -14,7 +14,10 @@ DmeDialog {
     height: Math.min(680, Overlay.overlay ? Overlay.overlay.height - 24 : 680)
     property string selectedKey: "selected"
     property string search: ""
-    onSelectedKeyChanged: { hexField.text = String(Colors.c(selectedKey)).toUpperCase(); errorLabel.text = ""; }
+    onSelectedKeyChanged: {
+        hexField.text = String(Colors.c(selectedKey)).toUpperCase();
+        errorLabel.text = "";
+    }
     onClosed: Backend.uiTheme.highlightedColor = ""
     contentItem: ColumnLayout {
         spacing: 10
@@ -60,7 +63,11 @@ DmeDialog {
                 objectName: "uiColorHexField"
                 Layout.fillWidth: true; height: 30
                 text: String(Colors.c(root.selectedKey)).toUpperCase()
-                onAccepted: { if (!Backend.uiTheme.setUiColor(root.selectedKey, text)) errorLabel.text = "Enter a valid color, for example #293E4C."; else errorLabel.text = ""; }
+                onAccepted: {
+                    if (!Backend.uiTheme.setUiColor(root.selectedKey, text))
+                        errorLabel.text = "Enter a valid color, for example #293E4C.";
+                    else errorLabel.text = "";
+                }
             }
             DmeButton { text: "Apply HEX"; onClicked: { if (!Backend.uiTheme.setUiColor(root.selectedKey, hexField.text)) errorLabel.text = "Invalid color."; else errorLabel.text = ""; } }
             DmeButton { text: "Color picker…"; width: 110; onClicked: { picker.selectedColor = Colors.c(root.selectedKey); picker.open(); } }

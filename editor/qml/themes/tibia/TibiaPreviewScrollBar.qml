@@ -21,15 +21,26 @@ Item {
         if (point < thumb.y) scrollBy(-flickable.height)
         else if (point >= thumb.y+thumb.height) scrollBy(flickable.height)
     }
-    function beginRepeat(direction,point) {
-        repeatDirection=direction;pagePoint=point
-        if (direction) scrollBy(direction*stepSize);else pageAt(point)
-        repeatTimer.interval=400;repeatTimer.restart()
+    function beginRepeat(direction, point) {
+        repeatDirection = direction;
+        pagePoint = point;
+        if (direction) scrollBy(direction * stepSize);
+        else pageAt(point);
+        repeatTimer.interval = 400;
+        repeatTimer.restart();
     }
-    function endRepeat() {repeatTimer.stop();repeatDirection=0;pagePoint=-1}
+    function endRepeat() {
+        repeatTimer.stop();
+        repeatDirection = 0;
+        pagePoint = -1;
+    }
     Timer {
         id: repeatTimer;repeat: true;interval: 400
-        onTriggered: {if(bar.repeatDirection)bar.scrollBy(bar.repeatDirection*bar.stepSize);else bar.pageAt(bar.pagePoint);interval=70}
+        onTriggered: {
+            if (bar.repeatDirection) bar.scrollBy(bar.repeatDirection * bar.stepSize);
+            else bar.pageAt(bar.pagePoint);
+            interval = 70;
+        }
     }
     onVisibleChanged: if (!visible) endRepeat()
     Image {

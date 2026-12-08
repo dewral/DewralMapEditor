@@ -24,7 +24,11 @@ Item {
     TestCase {
         name: "FluentControls"
         when: windowShown
-        function init() { Backend.uiTheme.style = "fluent-dark"; Backend.otbmReader.loaded = true; wait(50); }
+        function init() {
+            Backend.uiTheme.style = "fluent-dark";
+            Backend.otbmReader.loaded = true;
+            wait(50);
+        }
         function test_lightTracksRendererInBothDirections() {
             const toggle = findChild(bar, "fluentLightSwitch");
             verify(toggle !== null);

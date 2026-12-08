@@ -13,41 +13,71 @@ QtObject {
     property var documentConfigurations: new Map()
     function copy(value) { return JSON.parse(JSON.stringify(value)); }
     function profile(key) {
-        if(profileEntries[key]) {
-            const entry=copy(profileEntries[key]);
-            if(entry.canary===undefined)entry.canary=Number(entry.version)===1511;
+        if (profileEntries[key]) {
+            const entry = copy(profileEntries[key]);
+            if (entry.canary === undefined) entry.canary = Number(entry.version) === 1511;
             return entry;
         }
-        return {id:String(key),name:isCustomKey(key) ? String(key) : "Tibia "+versionLabel(profileVer(key)),
-            canary:profileVer(key)===1511,version:profileVer(key),folder:clientPaths[key] || "",files:{},flags:{},resourceKey:isCustomKey(key) ? String(key) : ""};
+        return {
+            id: String(key),
+            name: isCustomKey(key) ? String(key) : "Tibia " + versionLabel(profileVer(key)),
+            canary: profileVer(key) === 1511,
+            version: profileVer(key),
+            folder: clientPaths[key] || "",
+            files: {},
+            flags: {},
+            resourceKey: isCustomKey(key) ? String(key) : ""
+        };
     }
     function persistProfiles() {
-        if(typeof settings.clientProfilesJson!=="undefined")settings.clientProfilesJson=JSON.stringify({version:1,profiles:profileEntries});
+        if (typeof settings.clientProfilesJson !== "undefined")
+            settings.clientProfilesJson = JSON.stringify({ version: 1, profiles: profileEntries });
     }
     function saveProfile(value) {
-        const entry=copy(value), entries=copy(profileEntries);
-        if(!entry.id)entry.id=Backend.clientLoader.newProfileId();
-        entry.name=String(entry.name || "").trim();
-        if(!entry.name || !(entry.version>0))return "Enter a name and client version.";
-        for(const id of Object.keys(entries))if(id!==entry.id && entries[id].name.toLowerCase()===entry.name.toLowerCase())return "This profile name already exists.";
-        entries[entry.id]=entry;profileEntries=entries;
-        const paths=copy(clientPaths);paths[entry.id]=entry.folder || "";clientPaths=paths;
-        persistProfiles();saveClientPaths();return "";
+        const entry = copy(value),
+            entries = copy(profileEntries);
+        if (!entry.id) entry.id = Backend.clientLoader.newProfileId();
+        entry.name = String(entry.name || "").trim();
+        if (!entry.name || !(entry.version > 0)) return "Enter a name and client version.";
+        for (const id of Object.keys(entries))
+            if (id !== entry.id && entries[id].name.toLowerCase() === entry.name.toLowerCase())
+                return "This profile name already exists.";
+        entries[entry.id] = entry;
+        profileEntries = entries;
+        const paths = copy(clientPaths);
+        paths[entry.id] = entry.folder || "";
+        clientPaths = paths;
+        persistProfiles();
+        saveClientPaths();
+        return "";
     }
     function deleteProfile(id) {
-        const entries=copy(profileEntries);delete entries[id];profileEntries=entries;
-        const paths=copy(clientPaths);delete paths[id];clientPaths=paths;
-        customProfiles=customProfiles.filter(p=>p.name!==id);
-        settings.customProfilesJson=JSON.stringify(customProfiles);
-        persistProfiles();saveClientPaths();
+        const entries = copy(profileEntries);
+        delete entries[id];
+        profileEntries = entries;
+        const paths = copy(clientPaths);
+        delete paths[id];
+        clientPaths = paths;
+        customProfiles = customProfiles.filter(p => p.name !== id);
+        settings.customProfilesJson = JSON.stringify(customProfiles);
+        persistProfiles();
+        saveClientPaths();
     }
     function profileStatus(key) {
-        const p=profile(key), resolved=Backend.clientLoader.resolveProfile(p);
-        if(!resolved.success)return "Missing or ambiguous files";
-        return p.validation && p.validation.success && p.validation.fingerprint===resolved.fingerprint ? "Ready" : "Not validated";
+        const p = profile(key),
+            resolved = Backend.clientLoader.resolveProfile(p);
+        if (!resolved.success) return "Missing or ambiguous files";
+        return p.validation && p.validation.success && p.validation.fingerprint === resolved.fingerprint
+            ? "Ready"
+            : "Not validated";
     }
     property var activeConfiguration: null
-    function bindCurrentDocument(key) { documentConfigurations.set(Backend.docMgr.current,copy(activeConfiguration && activeConfiguration.id===key ? activeConfiguration : profile(key))); }
+    function bindCurrentDocument(key) {
+        documentConfigurations.set(
+            Backend.docMgr.current,
+            copy(activeConfiguration && activeConfiguration.id === key ? activeConfiguration : profile(key))
+        );
+    }
 
     readonly property var knownVersions: [740, 760, 772, 780, 792, 800, 810, 820, 840, 850, 854, 860, 870, 910, 920, 946, 954, 960, 970, 986, 1010, 1020, 1021, 1030, 1031, 1035, 1041, 1077, 1098, 10100, 1271, 1281, 1285, 1286, 1287, 1290, 1310, 1320, 1330, 1511]
     property int loadedClientVersion: 0
@@ -62,21 +92,18 @@ QtObject {
     }
 
     function profileVer(key) {
-        if(profileEntries[key])return Number(profileEntries[key].version);
+        if (profileEntries[key]) return Number(profileEntries[key].version);
         var numeric = Number(key);
-        if (!isNaN(numeric) && numeric > 0)
-            return numeric;
+        if (!isNaN(numeric) && numeric > 0) return numeric;
         for (var i = 0; i < customProfiles.length; ++i)
-            if (customProfiles[i].name === key)
-                return customProfiles[i].base;
+            if (customProfiles[i].name === key) return customProfiles[i].base;
         return 0;
     }
 
     function profileLabel(key) {
-        if(profileEntries[key])return profileEntries[key].name;
+        if (profileEntries[key]) return profileEntries[key].name;
         var numeric = Number(key);
-        if (!isNaN(numeric) && numeric > 0)
-            return versionLabel(numeric);
+        if (!isNaN(numeric) && numeric > 0) return versionLabel(numeric);
         return key + "  (" + versionLabel(profileVer(key)) + ")";
     }
 
@@ -111,9 +138,9 @@ QtObject {
     function load() {
         catalogLoaded = true;
         try {
-            clientPaths = JSON.parse(settings.clientPathsJson) || ({});
+            clientPaths = JSON.parse(settings.clientPathsJson) || {};
         } catch (e) {
-            clientPaths = ({});
+            clientPaths = {};
         }
         try {
             customProfiles = JSON.parse(settings.customProfilesJson) || [];
@@ -121,27 +148,35 @@ QtObject {
             customProfiles = [];
         }
         try {
-            mapProfiles = JSON.parse(settings.mapProfilesJson) || ({});
+            mapProfiles = JSON.parse(settings.mapProfilesJson) || {};
         } catch (e) {
-            mapProfiles = ({});
+            mapProfiles = {};
         }
 
         if (Object.keys(clientPaths).length === 0 && settings.clientFolder !== "") {
-            var paths = ({});
+            var paths = {};
             paths["772"] = settings.clientFolder;
             clientPaths = paths;
             saveClientPaths();
         }
         try {
-            const saved=typeof settings.clientProfilesJson!=="undefined" && settings.clientProfilesJson ? JSON.parse(settings.clientProfilesJson) : null;
-            if(saved && saved.version===1)profileEntries=saved.profiles || {};
+            const saved =
+                typeof settings.clientProfilesJson !== "undefined" && settings.clientProfilesJson
+                    ? JSON.parse(settings.clientProfilesJson)
+                    : null;
+            if (saved && saved.version === 1) profileEntries = saved.profiles || {};
             else {
-                const entries={};
-                const keys=Array.from(new Set(Object.keys(clientPaths).concat(customProfiles.map(p=>p.name))));
-                for(const key of keys)entries[key]=profile(key);
-                profileEntries=entries;persistProfiles();
+                const entries = {};
+                const keys = Array.from(
+                    new Set(Object.keys(clientPaths).concat(customProfiles.map(p => p.name)))
+                );
+                for (const key of keys) entries[key] = profile(key);
+                profileEntries = entries;
+                persistProfiles();
             }
-        } catch(error) { profileEntries={}; }
+        } catch (error) {
+            profileEntries = {};
+        }
     }
 
     function saveClientPaths() {
@@ -153,8 +188,13 @@ QtObject {
         paths[String(key)] = folder;
         clientPaths = paths;
         saveClientPaths();
-        const entry=profile(key);entry.folder=folder;delete entry.validation;
-        const entries=copy(profileEntries);entries[key]=entry;profileEntries=entries;persistProfiles();
+        const entry = profile(key);
+        entry.folder = folder;
+        delete entry.validation;
+        const entries = copy(profileEntries);
+        entries[key] = entry;
+        profileEntries = entries;
+        persistProfiles();
     }
 
     function clientFiles(folder) {
@@ -259,16 +299,17 @@ QtObject {
         key = String(key);
         return prepareConfiguration(profile(key),callback);
     }
-    function prepareConfiguration(config,callback) {
-        const key=config.id;
-        const identity=JSON.stringify(config);
+    function prepareConfiguration(config, callback) {
+        const key = config.id;
+        const identity = JSON.stringify(config);
         if (pendingIdentity === identity && pendingCallbacks[pendingId]) {
             pendingCallbacks[pendingId].push(callback);
             return pendingId;
         }
         const id = Backend.clientLoader.requestProfile(config);
-        pendingIdentity = identity; pendingId = id;
-        pendingConfigurations[id]=copy(config);
+        pendingIdentity = identity;
+        pendingId = id;
+        pendingConfigurations[id] = copy(config);
         pendingCallbacks[id] = [callback];
         return id;
     }
@@ -283,13 +324,13 @@ QtObject {
         return prepareClientVersion(keyForMap(version, path, preferredKey), callback);
     }
     function prepareClientLoaded(reader, preferredKey, callback) {
-        const previous=documentConfigurations.get(reader);
-        if(previous)return prepareConfiguration(previous,callback);
-        const key=keyForMap(reader.suggestedClientVersion(),reader.filePath,preferredKey);
-        const config=profile(key);
-        return prepareConfiguration(config,function(success,error) {
-            if(success)documentConfigurations.set(reader,copy(config));
-            callback(success,error);
+        const previous = documentConfigurations.get(reader);
+        if (previous) return prepareConfiguration(previous, callback);
+        const key = keyForMap(reader.suggestedClientVersion(), reader.filePath, preferredKey);
+        const config = profile(key);
+        return prepareConfiguration(config, function (success, error) {
+            if (success) documentConfigurations.set(reader, copy(config));
+            callback(success, error);
         });
     }
     property Connections clientEvents: Connections {

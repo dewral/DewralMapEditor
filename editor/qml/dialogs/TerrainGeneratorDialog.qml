@@ -120,25 +120,41 @@ DmeDialog {
             return;
         }
         if (caveMode) {
-            resultText = "Cave preview seed " + seed.value + ": "
-                       + result.caveCount + " tile(s) will change. "
-                       + "The passage is connected to one selection edge; "
-                       + "tiles outside it are left untouched.";
+            resultText =
+                "Cave preview seed " +
+                seed.value +
+                ": " +
+                result.caveCount +
+                " tile(s) will change. " +
+                "The passage is connected to one selection edge; " +
+                "tiles outside it are left untouched.";
         } else {
-            const styleText = result.evaluatedCandidates > 1
-                    ? " Best of " + result.evaluatedCandidates
-                      + " candidates (style difference "
-                      + Number(result.styleScore).toFixed(1) + ")."
+            const styleText =
+                result.evaluatedCandidates > 1
+                    ? " Best of " +
+                      result.evaluatedCandidates +
+                      " candidates (style difference " +
+                      Number(result.styleScore).toFixed(1) +
+                      ")."
                     : "";
-            resultText = result.count + " tile(s) will change. "
-                       + "Land " + result.landCount + ", beach " + result.beachCount
-                       + ", water " + result.waterCount + ", mountains "
-                       + result.mountainCount + ". Water level: "
-                       + result.resolvedWaterLevel + "% water coverage."
-                       + (result.decorationCount > 0
-                          ? " Learned decoration placements: " + result.decorationCount + "."
-                          : "")
-                       + styleText;
+            resultText =
+                result.count +
+                " tile(s) will change. " +
+                "Land " +
+                result.landCount +
+                ", beach " +
+                result.beachCount +
+                ", water " +
+                result.waterCount +
+                ", mountains " +
+                result.mountainCount +
+                ". Water level: " +
+                result.resolvedWaterLevel +
+                "% water coverage." +
+                (result.decorationCount > 0
+                    ? " Learned decoration placements: " + result.decorationCount + "."
+                    : "") +
+                styleText;
         }
     }
 

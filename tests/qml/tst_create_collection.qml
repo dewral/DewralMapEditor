@@ -20,7 +20,10 @@ Item {
         property bool failSave: false
         function namesFor(category) { return Object.keys(saved); }
         function newTileset(category, name, ids) {
-            if (failSave) { errorString = "Profile is read-only."; return false; }
+            if (failSave) {
+                errorString = "Profile is read-only.";
+                return false;
+            }
             if (category !== "collection" || saved[name]) return false;
             const copy = Object.assign({}, saved);
             copy[name] = ids.slice();

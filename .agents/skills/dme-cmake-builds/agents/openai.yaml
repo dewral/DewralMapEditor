@@ -1,0 +1,4 @@
+interface:
+  display_name: "CMake i zestaw Qt w DME"
+  short_description: "Konfiguracja, kompilacja, testy i deployment"
+  default_prompt: "Użyj $dme-cmake-builds, aby rozpoznać zestaw Qt, wykonać właściwe budowanie DME i dobrać istniejące testy."

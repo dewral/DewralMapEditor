@@ -220,7 +220,10 @@ DmeDialog {
                         DmeButton {
                             width: 190
                             text: String(dialog.mapView.selectionColor).toUpperCase()
-                            onClicked: { selectionPicker.selectedColor = dialog.mapView.selectionColor; selectionPicker.open(); }
+                            onClicked: {
+                                selectionPicker.selectedColor = dialog.mapView.selectionColor;
+                                selectionPicker.open();
+                            }
                             Rectangle { x: 10; anchors.verticalCenter: parent.verticalCenter; width: 16; height: 16; radius: 4; color: dialog.mapView.selectionColor; border.color: Colors.c("border") }
                         }
                     }

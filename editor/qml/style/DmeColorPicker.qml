@@ -9,8 +9,15 @@ DmeDialog {
     property real hue: selectedColor.hsvHue < 0 ? 0 : selectedColor.hsvHue
     width: 400
     title: "Choose color"
-    onOpened: { hex.text = String(selectedColor).toUpperCase(); if (selectedColor.hsvHue >= 0) hue = selectedColor.hsvHue; }
-    function choose(color) { selectedColor = color; if (selectedColor.hsvHue >= 0) hue = selectedColor.hsvHue; hex.text = String(selectedColor).toUpperCase(); }
+    onOpened: {
+        hex.text = String(selectedColor).toUpperCase();
+        if (selectedColor.hsvHue >= 0) hue = selectedColor.hsvHue;
+    }
+    function choose(color) {
+        selectedColor = color;
+        if (selectedColor.hsvHue >= 0) hue = selectedColor.hsvHue;
+        hex.text = String(selectedColor).toUpperCase();
+    }
     contentItem: Column {
         spacing: 14
         Rectangle {

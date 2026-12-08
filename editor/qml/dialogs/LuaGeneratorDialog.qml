@@ -28,7 +28,10 @@ DmeDialog {
                 ? saved.generatorDirectory + "/data/genScripts/" + scripts.currentText
                 : saved.scriptPath;
     }
-    onOpened: { targetDocument = Backend.otbmReader; destinationZ.value = mapCtrl.floor; }
+    onOpened: {
+        targetDocument = Backend.otbmReader;
+        destinationZ.value = mapCtrl.floor;
+    }
     Connections {
         target: Backend.luaScripts
         function onFinished(result) {
@@ -53,7 +56,10 @@ DmeDialog {
         id: scriptPicker
         title: "Select a Lua generation script"
         nameFilters: ["Lua scripts (*.lua)"]
-        onAccepted: { saved.scriptPath = Backend.fileTools.toLocalFile(selectedFile); dialog.invalidate(); }
+        onAccepted: {
+            saved.scriptPath = Backend.fileTools.toLocalFile(selectedFile);
+            dialog.invalidate();
+        }
     }
     contentItem: Column {
         spacing: 12
@@ -145,13 +151,20 @@ DmeDialog {
                 width: 105
                 enabled: Backend.luaScripts.busy || (mode.currentIndex === 0 ? scripts.model.length > 0 : saved.scriptPath.length > 0)
                 onClicked: {
-                    if (Backend.luaScripts.busy) { Backend.luaScripts.cancel(); return; }
+                    if (Backend.luaScripts.busy) {
+                        Backend.luaScripts.cancel();
+                        return;
+                    }
                     dialog.invalidate();
                     dialog.targetDocument = Backend.otbmReader;
                     dialog.statusError = false;
                     dialog.statusText = "Generating…";
                     output.text = "";
-                    Backend.luaScripts.run(dialog.scriptPath(), mode.currentIndex === 0 ? "otmapgen" : "script", seed.value);
+                    Backend.luaScripts.run(
+                        dialog.scriptPath(),
+                        mode.currentIndex === 0 ? "otmapgen" : "script",
+                        seed.value
+                    );
                 }
             }
             DmeButton {
@@ -164,11 +177,19 @@ DmeDialog {
                     if (dialog.targetDocument !== Backend.otbmReader) {
                         dialog.statusError = true;
                         dialog.statusText = "The active map changed. Generate again for this map.";
-                        dialog.invalidate(); return;
+                        dialog.invalidate();
+                        return;
                     }
-                    const result = dialog.mapCtrl.applyLuaPatch(dialog.pendingPatch, destinationX.value, destinationY.value, destinationZ.value);
+                    const result = dialog.mapCtrl.applyLuaPatch(
+                        dialog.pendingPatch,
+                        destinationX.value,
+                        destinationY.value,
+                        destinationZ.value
+                    );
                     dialog.statusError = result.success !== true;
-                    dialog.statusText = dialog.statusError ? result.error : "Applied " + result.tileCount + " tiles. Use Undo to revert.";
+                    dialog.statusText = dialog.statusError
+                        ? result.error
+                        : "Applied " + result.tileCount + " tiles. Use Undo to revert.";
                     if (!dialog.statusError) dialog.invalidate();
                 }
             }

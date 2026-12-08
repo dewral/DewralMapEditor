@@ -1,0 +1,41 @@
+# Matches the prevailing hand-written style of the code base. Apply to files
+# being edited; do not reformat the whole tree in one change.
+BasedOnStyle: WebKit
+ColumnLimit: 110
+IndentWidth: 4
+PointerAlignment: Right
+BreakBeforeBraces: Custom
+BraceWrapping:
+  AfterFunction: true
+  AfterClass: false
+  AfterStruct: false
+  AfterNamespace: false
+  AfterControlStatement: Never
+  BeforeElse: false
+  BeforeCatch: false
+  SplitEmptyFunction: false
+AllowShortFunctionsOnASingleLine: Inline
+AllowShortIfStatementsOnASingleLine: WithoutElse
+AllowShortLoopsOnASingleLine: true
+AllowShortLambdasOnASingleLine: All
+AllowShortCaseLabelsOnASingleLine: true
+AllowShortBlocksOnASingleLine: Empty
+IndentCaseLabels: false
+NamespaceIndentation: None
+FixNamespaceComments: false
+SortIncludes: Never
+InsertBraces: false
+Cpp11BracedListStyle: true
+BreakConstructorInitializers: BeforeColon
+ConstructorInitializerAllOnOneLineOrOnePerLine: false
+PackConstructorInitializers: BinPack
+SpaceBeforeParens: ControlStatements
+SpacesInParentheses: false
+AlignTrailingComments: false
+ReflowComments: false
+Standard: c++20
+BreakStringLiterals: false
+SpaceBeforeCpp11BracedList: false
+SortUsingDeclarations: Never
+SeparateDefinitionBlocks: Always
+MaxEmptyLinesToKeep: 1

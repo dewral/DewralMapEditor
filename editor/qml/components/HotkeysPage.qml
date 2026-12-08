@@ -60,7 +60,10 @@ ColumnLayout {
             objectName: "resetAllHotkeys"
             text: "Restore all defaults"
             Layout.preferredWidth: 145
-            onClicked: { page.hotkeys.resetAll(); page.feedback = "Default hotkeys restored."; }
+            onClicked: {
+                page.hotkeys.resetAll();
+                page.feedback = "Default hotkeys restored.";
+            }
         }
     }
 

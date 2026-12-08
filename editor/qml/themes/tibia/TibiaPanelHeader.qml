@@ -71,7 +71,10 @@ Item {
             if (Math.abs(mouse.x-pressPoint.x)+Math.abs(mouse.y-pressPoint.y)>6) dragged=true;
             const p=mapToItem(null,mouse.x,mouse.y); frame.dragMoved(p.x,p.y);
         }
-        onReleased: { frame.dragFinished(); if(!dragged) frame.captionActivated(); }
+        onReleased: {
+            frame.dragFinished();
+            if (!dragged) frame.captionActivated();
+        }
         onCanceled: frame.dragCanceled()
         onDoubleClicked: if(frame.showLockButton) frame.lockRequested()
     }

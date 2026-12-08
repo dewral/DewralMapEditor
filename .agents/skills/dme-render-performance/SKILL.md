@@ -20,7 +20,7 @@ Przeczytaj ścieżkę renderowania i ograniczenia pomiarów w [ARCHITECTURE.md](
 - Połącz pomiar ze ścieżką kodu. Niezmierzone przyczyny nazwij hipotezami; nie przypisuj im wymyślonych kosztów cyklowych lub procentowego zysku.
 
 ## Bezpieczna zmiana
-Wybierz najmniejszą zmianę usuwającą wykazaną pracę: zbędną przebudowę, kopię, upload lub alokację. Zachowaj wersje/generacje i oddzielne unieważnianie sceny/metadata/pointer. Nie sortuj drawów po teksturze kosztem kolejności obrazu; nie zmieniaj precyzji, shaderów ani blendingu bez kontroli pikseli.
+Wybierz najmniejszą zmianę usuwającą wykazaną pracę: zbędną przebudowę, kopię, upload lub alokację. Nie podnoś licznika FPS przez pomijanie wymaganych animacji, wejścia lub aktualizacji mapy; ponowne użycie identycznego obrazu jest poprawne, ale raport rozróżnia prezentacje okna od przebudów sceny. Zachowaj wersje/generacje i oddzielne unieważnianie sceny/metadata/pointer. Nie sortuj drawów po teksturze kosztem kolejności obrazu; nie zmieniaj precyzji, shaderów ani blendingu bez kontroli pikseli.
 
 Zasoby QRhi pozostają w rendererze i na właściwym wątku. Zachowaj staging do odtworzenia urządzenia, wyrównanie/dynamiczne offsety uniformów, clip-space correction, orientację cache i niezależne snapshoty atlasu. Nie dodawaj do produkcyjnej klatki readbacku, `glFinish`, blokującego oczekiwania ani logowania każdej instancji. Pomiar i walidacja readbackiem mogą odbywać się poza ścieżką produkcyjną, z ujawnieniem narzutu.
 

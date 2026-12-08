@@ -36,14 +36,48 @@ Item {
             taskTimers=names.map((name,i)=>({name:name,icon:icons[name] || "mapping",active:active && taskName===name,
                 running:active && running && taskName===name,durationText:i===0 ? "27:14:32" : i===1 ? "02:46:08" : "01:12:36"}));
         }
-        function setTaskIcon(task,icon) { const copy=Object.assign({},icons); copy[task]=icon; icons=copy; refresh(); return true; }
+        function setTaskIcon(task, icon) {
+            const copy = Object.assign({}, icons);
+            copy[task] = icon;
+            icons = copy;
+            refresh();
+            return true;
+        }
         function importTaskIcon(task,url) { return setTaskIcon(task,url); }
-        function startSession(task) { active=true; taskName=task; running=true; if(names.indexOf(task)<0) names=names.concat([task]); refresh(); return true; }
-        function switchTask(task) { taskName=task; running=!running; refresh(); return true; }
-        function pauseSession() { running=false; refresh(); }
-        function resumeSession() { running=true; refresh(); return true; }
-        function finishSession(note) { active=false; running=false; refresh(); return true; }
-        function removeTaskTimer(task) { names=names.filter(name=>name!==task); refresh(); return true; }
+        function startSession(task) {
+            active = true;
+            taskName = task;
+            running = true;
+            if (names.indexOf(task) < 0) names = names.concat([task]);
+            refresh();
+            return true;
+        }
+        function switchTask(task) {
+            taskName = task;
+            running = !running;
+            refresh();
+            return true;
+        }
+        function pauseSession() {
+            running = false;
+            refresh();
+        }
+        function resumeSession() {
+            running = true;
+            refresh();
+            return true;
+        }
+        function finishSession(note) {
+            active = false;
+            running = false;
+            refresh();
+            return true;
+        }
+        function removeTaskTimer(task) {
+            names = names.filter(name => name !== task);
+            refresh();
+            return true;
+        }
         function formatDuration(s) { return "00:00:00"; }
     }
     QtObject {
@@ -85,31 +119,42 @@ Item {
         when: windowShown
         function locate(name) {
             function visit(item) {
-                if(!item) return null;
-                if(item.objectName===name) return item;
-                if(item.children) for(let i=0;i<item.children.length;i++) {
-                    const result=visit(item.children[i]); if(result) return result;
-                }
+                if (!item) return null;
+                if (item.objectName === name) return item;
+                if (item.children)
+                    for (let i = 0; i < item.children.length; i++) {
+                        const result = visit(item.children[i]);
+                        if (result) return result;
+                    }
                 return null;
             }
-            return findChild(scene,name) || visit(scene.Window.window.contentItem);
+            return findChild(scene, name) || visit(scene.Window.window.contentItem);
         }
-        function initTestCase() { scene.Window.window.width=1000; scene.Window.window.height=800; }
+        function initTestCase() {
+            scene.Window.window.width = 1000;
+            scene.Window.window.height = 800;
+        }
         function init() {
-            scene.Window.window.height=800; scene.height=800;
-            Backend.uiTheme.style="fluent-dark";
-            timer.active=true; timer.running=false; timer.taskName="Blackridge Mine";
-            timer.names=["Blackridge Mine","Temple exterior","Cave details"];
-            timer.icons=({"Blackridge Mine":"mine", "Temple exterior":"town", "Cave details":"dungeon"}); timer.refresh();
-            mouseClick(status,20,15);
-            tryCompare(locate("workTimerPopup"),"visible",true);
+            scene.Window.window.height = 800;
+            scene.height = 800;
+            Backend.uiTheme.style = "fluent-dark";
+            timer.active = true;
+            timer.running = false;
+            timer.taskName = "Blackridge Mine";
+            timer.names = ["Blackridge Mine", "Temple exterior", "Cave details"];
+            timer.icons = { "Blackridge Mine": "mine", "Temple exterior": "town", "Cave details": "dungeon" };
+            timer.refresh();
+            mouseClick(status, 20, 15);
+            tryCompare(locate("workTimerPopup"), "visible", true);
             wait(80);
         }
         function cleanup() {
-            const picker=locate("taskIconPicker"); if(picker) picker.close();
+            const picker = locate("taskIconPicker");
+            if (picker) picker.close();
             locate("workTimerPopup").close();
-            locate("workTimerContent").showTimerDetails=false;
-            scene.Window.window.height=800; scene.height=800;
+            locate("workTimerContent").showTimerDetails = false;
+            scene.Window.window.height = 800;
+            scene.height = 800;
         }
         function test_sharedPopupFollowsPreviewWindow() {
             const original = locate("workTimerPopup");
@@ -125,10 +170,14 @@ Item {
             previewWindow.hide();
         }
         function test_pauseResumeAndDetails() {
-            mouseClick(locate("workTimerResumePause")); compare(timer.running,true);
-            mouseClick(locate("workTimerResumePause")); compare(timer.running,false);
-            mouseClick(locate("workTimerDetails")); compare(locate("workTimerContent").showTimerDetails,true);
-            mouseClick(locate("workTimerDetails")); compare(locate("workTimerContent").showTimerDetails,false);
+            mouseClick(locate("workTimerResumePause"));
+            compare(timer.running, true);
+            mouseClick(locate("workTimerResumePause"));
+            compare(timer.running, false);
+            mouseClick(locate("workTimerDetails"));
+            compare(locate("workTimerContent").showTimerDetails, true);
+            mouseClick(locate("workTimerDetails"));
+            compare(locate("workTimerContent").showTimerDetails, false);
         }
         function test_activeTaskIconPicker() {
             const icon=locate("activeTaskIcon");
@@ -141,28 +190,38 @@ Item {
         function test_taskRowIconDoesNotSwitchTask() {
             mouseClick(locate("taskIcon_Temple exterior"));
             mouseClick(locate("taskIconChoice_nature"));
-            compare(timer.icons["Temple exterior"],"nature");
-            compare(timer.taskName,"Blackridge Mine"); compare(timer.running,false);
+            compare(timer.icons["Temple exterior"], "nature");
+            compare(timer.taskName, "Blackridge Mine");
+            compare(timer.running, false);
         }
         function test_newTaskKeepsChosenIcon() {
-            const dashboard=locate("workTimerTaskPanel"); dashboard.canStart=true;
-            mouseClick(locate("newTaskIcon")); mouseClick(locate("taskIconChoice_dungeon"));
-            const field=locate("workTimerNewTaskName"); field.text="New dungeon";
+            const dashboard = locate("workTimerTaskPanel");
+            dashboard.canStart = true;
+            mouseClick(locate("newTaskIcon"));
+            mouseClick(locate("taskIconChoice_dungeon"));
+            const field = locate("workTimerNewTaskName");
+            field.text = "New dungeon";
             mouseClick(locate("workTimerAddTask"));
-            compare(timer.taskName,"New dungeon"); compare(timer.taskIcon,"dungeon"); compare(field.text,"");
+            compare(timer.taskName, "New dungeon");
+            compare(timer.taskIcon, "dungeon");
+            compare(field.text, "");
         }
         function test_switchingByNamePreservesIcon() {
-            const dashboard=locate("workTimerTaskPanel"); dashboard.canStart=true;
-            locate("workTimerNewTaskName").text="Temple exterior";
+            const dashboard = locate("workTimerTaskPanel");
+            dashboard.canStart = true;
+            locate("workTimerNewTaskName").text = "Temple exterior";
             mouseClick(locate("workTimerAddTask"));
-            compare(timer.taskName,"Temple exterior"); compare(timer.taskIcon,"town");
+            compare(timer.taskName, "Temple exterior");
+            compare(timer.taskIcon, "town");
         }
         function test_shortWindowKeepsTimerReachable() {
-            scene.Window.window.height=600; scene.height=600;
-            const popup=locate("workTimerPopup");
-            tryVerify(()=>popup.height<=576);
+            scene.Window.window.height = 600;
+            scene.height = 600;
+            const popup = locate("workTimerPopup");
+            tryVerify(() => popup.height <= 576);
             verify(locate("workTimerResumePause").enabled);
-            scene.Window.window.height=800; scene.height=800;
+            scene.Window.window.height = 800;
+            scene.height = 800;
         }
         function test_menuKeepsDeleteOffTaskRow() {
             mouseClick(locate("taskMenu_Temple exterior"));

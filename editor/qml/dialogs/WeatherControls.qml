@@ -24,10 +24,19 @@ Item {
     readonly property var mixes: [[0,0,0,0,0,0],[55,0,0,12,0,0],[0,80,0,25,0,0],
                                  [0,0,65,18,0,0],[0,0,0,75,0,0],[0,0,0,8,65,0],[0,0,0,8,0,75],[0,0,0,35,0,0],[0,0,0,100,0,0],[25,0,0,8,0,0]]
     function syncPreset() {
-        if(!settings)return;
-        const keys=["weatherRain","weatherStorm","weatherSnow","weatherFog","weatherLeaves","weatherFireflies"];
-        const index=mixes.findIndex(m=>keys.every((key,i)=>Number(settings[settingKey(key)])===m[i]));
-        presetPicker.currentIndex=index<0?0:index+1;
+        if (!settings) return;
+        const keys = [
+            "weatherRain",
+            "weatherStorm",
+            "weatherSnow",
+            "weatherFog",
+            "weatherLeaves",
+            "weatherFireflies"
+        ];
+        const index = mixes.findIndex(m =>
+            keys.every((key, i) => Number(settings[settingKey(key)]) === m[i])
+        );
+        presetPicker.currentIndex = index < 0 ? 0 : index + 1;
     }
     onSettingsChanged: Qt.callLater(()=>syncPreset())
     component WeatherSlider: Controls.Slider {
@@ -57,17 +66,37 @@ Item {
             objectName:key
             value:dialog.settings[key]===undefined?dialog.visualDefaults[parent.spec.key]:dialog.settings[key]
             enabled:dialog.settings[key]!==undefined
-            onMoved:{dialog.settings[key]=Math.round(value*100)/100;dialog.mixChanged();}
+            onMoved:{
+                dialog.settings[key] = Math.round(value * 100) / 100;
+                dialog.mixChanged();
+            }
         }
         Text {width:70;anchors.verticalCenter:parent.verticalCenter;color:dialog.muted;text:Number(dialog.settings[dialog.settingsPrefix+parent.spec.key[0].toUpperCase()+parent.spec.key.slice(1)]===undefined?dialog.visualDefaults[parent.spec.key]:dialog.settings[dialog.settingsPrefix+parent.spec.key[0].toUpperCase()+parent.spec.key.slice(1)]).toFixed(parent.spec.step<1?2:0)+parent.spec.unit}
     }
     function preset(index) {
-        const keys = ["weatherRain","weatherStorm","weatherSnow","weatherFog","weatherLeaves","weatherFireflies"];
-        for (let i=0;i<keys.length;++i) settings[settingKey(keys[i])]=mixes[index][i];
-        const options=Object.assign({},visualDefaults,index===7?{fogOpacity:75,fogScale:1,wind:8}:index===8?{fogOpacity:135,fogScale:1.4,wind:5}:index===9?{rainSpeed:0.7,rainOpacity:45}:{});
-        for(const key of Object.keys(options)){
-            const name=settingsPrefix+key[0].toUpperCase()+key.slice(1);
-            if(settings[name]!==undefined)settings[name]=options[key];
+        const keys = [
+            "weatherRain",
+            "weatherStorm",
+            "weatherSnow",
+            "weatherFog",
+            "weatherLeaves",
+            "weatherFireflies"
+        ];
+        for (let i = 0; i < keys.length; ++i) settings[settingKey(keys[i])] = mixes[index][i];
+        const options = Object.assign(
+            {},
+            visualDefaults,
+            index === 7
+                ? { fogOpacity: 75, fogScale: 1, wind: 8 }
+                : index === 8
+                  ? { fogOpacity: 135, fogScale: 1.4, wind: 5 }
+                  : index === 9
+                    ? { rainSpeed: 0.7, rainOpacity: 45 }
+                    : {}
+        );
+        for (const key of Object.keys(options)) {
+            const name = settingsPrefix + key[0].toUpperCase() + key.slice(1);
+            if (settings[name] !== undefined) settings[name] = options[key];
         }
         presetPicker.currentIndex = index + 1;
         settings[settingsPrefix + "Enabled"] = index !== 0;
@@ -90,13 +119,20 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     text: dialog.enabledLabel
                     checked: dialog.settings[dialog.settingsPrefix + "Enabled"]
-                    onClicked: {dialog.settings[dialog.settingsPrefix + "Enabled"] = !checked;dialog.mixChanged();}
+                    onClicked: {
+                        dialog.settings[dialog.settingsPrefix + "Enabled"] = !checked;
+                        dialog.mixChanged();
+                    }
                 }
                 DmeButton {
                     objectName: "weatherPause"
                     width: 100; text: dialog.settings[dialog.settingsPrefix + "Paused"] ? "Resume" : "Pause"
                     enabled: dialog.settings[dialog.settingsPrefix + "Enabled"]
-                    onClicked: {dialog.settings[dialog.settingsPrefix + "Paused"] = !dialog.settings[dialog.settingsPrefix + "Paused"];dialog.mixChanged();}
+                    onClicked: {
+                        dialog.settings[dialog.settingsPrefix + "Paused"] =
+                            !dialog.settings[dialog.settingsPrefix + "Paused"];
+                        dialog.mixChanged();
+                    }
                 }
             }
             DmeComboBox {
@@ -147,7 +183,10 @@ Item {
                     width: Math.max(60, weatherControls.width - 185); height: 24; from: -160; to: 160; stepSize: 5
                     palette.highlight: dialog.accent
                     value: dialog.settings[dialog.settingsPrefix + "Wind"]
-                    onMoved: {dialog.settings[dialog.settingsPrefix + "Wind"] = Math.round(value);dialog.mixChanged();}
+                    onMoved: {
+                        dialog.settings[dialog.settingsPrefix + "Wind"] = Math.round(value);
+                        dialog.mixChanged();
+                    }
                 }
                 Text { anchors.verticalCenter: parent.verticalCenter; text: dialog.settings[dialog.settingsPrefix + "Wind"] + " px/s"; color: dialog.muted; font.pixelSize: 12 }
             }
@@ -202,7 +241,10 @@ Item {
                 visible: dialog.showRoofs
                 text: "Outdoors only (respect roofs)"
                 checked: dialog.settings[dialog.settingsPrefix + "RespectRoofs"]
-                onClicked: {dialog.settings[dialog.settingsPrefix + "RespectRoofs"] = !checked;dialog.mixChanged();}
+                onClicked: {
+                    dialog.settings[dialog.settingsPrefix + "RespectRoofs"] = !checked;
+                    dialog.mixChanged();
+                }
             }
             Text {
                 width: parent.width

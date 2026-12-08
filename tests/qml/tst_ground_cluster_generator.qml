@@ -24,7 +24,8 @@ Item {
         name: "GroundClusterGenerator"
         when: windowShown
         function test_options() {
-            dialog.open(); tryCompare(dialog, "opened", true);
+            dialog.open();
+            tryCompare(dialog, "opened", true);
             verify(findChild(dialog, "clusterGeneratorScroll").contentHeight > 300);
             verify(findChild(dialog, "clusterGroundA") !== null);
             dialog.createStamp();

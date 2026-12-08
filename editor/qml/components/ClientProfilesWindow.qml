@@ -27,30 +27,98 @@ Window {
     component Label: Text { color: "#d5d5ce"; font.family: "Verdana"; font.pixelSize: 11; elide: Text.ElideRight }
     function refresh() { resolved=Backend.clientLoader.resolveProfile(draft); }
     function loadProfile(key) {
-        changing=true;draft=profiles.profile(key);validation=draft.validation || null;message="";dirty=false;validationId=0;changing=false;refresh();
-        if(validation && validation.fingerprint!==resolved.fingerprint)validation=null;
+        changing = true;
+        draft = profiles.profile(key);
+        validation = draft.validation || null;
+        message = "";
+        dirty = false;
+        validationId = 0;
+        changing = false;
+        refresh();
+        if (validation && validation.fingerprint !== resolved.fingerprint) validation = null;
     }
-    function edit(key,value) {
-        if(changing || !draft.id || draft[key]===value)return;
-        const copy=profiles.copy(draft);copy[key]=value;delete copy.validation;draft=copy;dirty=true;validation=null;validationId=0;refresh();
+    function edit(key, value) {
+        if (changing || !draft.id || draft[key] === value) return;
+        const copy = profiles.copy(draft);
+        copy[key] = value;
+        delete copy.validation;
+        draft = copy;
+        dirty = true;
+        validation = null;
+        validationId = 0;
+        refresh();
     }
-    function editFile(key,value) {
-        if(changing || !draft.id || (draft.files[key] || "")===value)return;
-        const files=profiles.copy(draft.files);files[key]=value;edit("files",files);
+    function editFile(key, value) {
+        if (changing || !draft.id || (draft.files[key] || "") === value) return;
+        const files = profiles.copy(draft.files);
+        files[key] = value;
+        edit("files", files);
     }
     function save() {
-        const copy=profiles.copy(draft);if(validation)copy.validation=validation;
-        const error=profiles.saveProfile(copy);if(error){message=error;return false;}
-        draft=copy;dirty=false;message="Profile saved";return true;
+        const copy = profiles.copy(draft);
+        if (validation) copy.validation = validation;
+        const error = profiles.saveProfile(copy);
+        if (error) {
+            message = error;
+            return false;
+        }
+        draft = copy;
+        dirty = false;
+        message = "Profile saved";
+        return true;
     }
-    function choose(action) { if(dirty){pendingAction=action;unsaved.open();}else action(); }
-    function add() { choose(function(){changing=true;draft={id:Backend.clientLoader.newProfileId(),name:"New client",version:772,canary:false,folder:"",files:{},flags:{},resourceKey:""};dirty=true;validation=null;message="";changing=false;refresh();}); }
-    function duplicate() { const copy=profiles.copy(draft);choose(function(){copy.id=Backend.clientLoader.newProfileId();copy.name+=" copy";delete copy.validation;draft=copy;dirty=true;validation=null;refresh();}); }
+    function choose(action) {
+        if (dirty) {
+            pendingAction = action;
+            unsaved.open();
+        } else action();
+    }
+    function add() {
+        choose(function () {
+            changing = true;
+            draft = {
+                id: Backend.clientLoader.newProfileId(),
+                name: "New client",
+                version: 772,
+                canary: false,
+                folder: "",
+                files: {},
+                flags: {},
+                resourceKey: ""
+            };
+            dirty = true;
+            validation = null;
+            message = "";
+            changing = false;
+            refresh();
+        });
+    }
+    function duplicate() {
+        const copy = profiles.copy(draft);
+        choose(function () {
+            copy.id = Backend.clientLoader.newProfileId();
+            copy.name += " copy";
+            delete copy.validation;
+            draft = copy;
+            dirty = true;
+            validation = null;
+            refresh();
+        });
+    }
     function openFor(key) {
-        if(!visible){if(key)loadProfile(key);else if(keys.length)loadProfile(keys[0]);show();}
-        raise();requestActivate();
+        if (!visible) {
+            if (key) loadProfile(key);
+            else if (keys.length) loadProfile(keys[0]);
+            show();
+        }
+        raise();
+        requestActivate();
     }
-    function closePanel() { choose(function(){root.hide();}); }
+    function closePanel() {
+        choose(function () {
+            root.hide();
+        });
+    }
     onClosing: event=>{event.accepted=false;closePanel();}
     Skin.TibiaWindowFrame {
         anchors.fill: parent; caption: root.title; centerCaption: true; headerHeight: 26
@@ -222,9 +290,12 @@ Window {
     }
     Connections {
         target:Backend.clientLoader
-        function onValidationFinished(id,result) {
-            if(id!==root.validationId)return;
-            root.validationId=0;root.dirty=true;root.validation=result;root.message=result.error || "Profile ready to use";
+        function onValidationFinished(id, result) {
+            if (id !== root.validationId) return;
+            root.validationId = 0;
+            root.dirty = true;
+            root.validation = result;
+            root.message = result.error || "Profile ready to use";
         }
     }
     FolderDialog {id:folder;parentWindow:root;onAccepted:root.edit("folder",Backend.fileTools.toLocalFile(selectedFolder))}

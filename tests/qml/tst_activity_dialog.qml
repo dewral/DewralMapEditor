@@ -27,22 +27,43 @@ Item {
     TestCase {
         name: "ActivityDialog"
         when: windowShown
-        function initTestCase() { Backend.uiTheme.style="fluent-dark"; dialog.open(); }
-        function init() { service.linked=false;service.busy=false;findChild(dialog,"activityEmail").text="";findChild(dialog,"activityPassword").text="";wait(50); }
+        function initTestCase() {
+            Backend.uiTheme.style = "fluent-dark";
+            dialog.open();
+        }
+        function init() {
+            service.linked = false;
+            service.busy = false;
+            findChild(dialog, "activityEmail").text = "";
+            findChild(dialog, "activityPassword").text = "";
+            wait(50);
+        }
         function test_account_login() {
-            const button=findChild(dialog,"activitySignInButton"),email=findChild(dialog,"activityEmail"),password=findChild(dialog,"activityPassword");
-            verify(!button.enabled);email.text="mapper@test.dev";verify(!button.enabled);
-            password.text="test-password";compare(password.echoMode,TextInput.Password);verify(button.enabled);
-            mouseClick(button);compare(service.signedIn,email.text);
-            service.busy=true;verify(!button.enabled);service.busy=false;
-            service.linked=true;compare(password.text,"");
+            const button = findChild(dialog, "activitySignInButton"),
+                email = findChild(dialog, "activityEmail"),
+                password = findChild(dialog, "activityPassword");
+            verify(!button.enabled);
+            email.text = "mapper@test.dev";
+            verify(!button.enabled);
+            password.text = "test-password";
+            compare(password.echoMode, TextInput.Password);
+            verify(button.enabled);
+            mouseClick(button);
+            compare(service.signedIn, email.text);
+            service.busy = true;
+            verify(!button.enabled);
+            service.busy = false;
+            service.linked = true;
+            compare(password.text, "");
         }
         function test_automatic_map_info() {
-            service.linked=true;wait(50);
-            const info=findChild(dialog,"activityDetectedMap");
-            verify(info.text.indexOf("Pilot / Map")>=0);
-            verify(findChild(dialog,"activityAssignButton")===null);
-            service.currentMapName="";verify(info.text.indexOf("not tracked")>=0);
+            service.linked = true;
+            wait(50);
+            const info = findChild(dialog, "activityDetectedMap");
+            verify(info.text.indexOf("Pilot / Map") >= 0);
+            verify(findChild(dialog, "activityAssignButton") === null);
+            service.currentMapName = "";
+            verify(info.text.indexOf("not tracked") >= 0);
         }
         function cleanupTestCase(){dialog.close();}
     }

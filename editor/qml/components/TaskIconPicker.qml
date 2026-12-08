@@ -20,8 +20,10 @@ Popup {
     width: Math.min(384, parent ? parent.width : 384); padding: 16
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
     function choose(icon) {
-        if (!task) { draftSelected(icon); close(); }
-        else if (timerService.setTaskIcon(task, icon)) close();
+        if (!task) {
+            draftSelected(icon);
+            close();
+        } else if (timerService.setTaskIcon(task, icon)) close();
     }
     background: Rectangle { color: picker.panelColor; border.color: picker.borderColor; radius: 8 }
     contentItem: Column {
@@ -63,8 +65,10 @@ Popup {
         title: "Choose task icon"
         nameFilters: ["Images (*.png *.jpg *.jpeg *.webp *.bmp *.svg)"]
         onAccepted: {
-            if (!picker.task) { picker.draftSelected(selectedFile.toString()); picker.close(); }
-            else if (picker.timerService.importTaskIcon(picker.task, selectedFile)) picker.close();
+            if (!picker.task) {
+                picker.draftSelected(selectedFile.toString());
+                picker.close();
+            } else if (picker.timerService.importTaskIcon(picker.task, selectedFile)) picker.close();
         }
     }
 }

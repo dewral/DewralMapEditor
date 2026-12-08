@@ -26,7 +26,10 @@ Item {
     }
     onActiveChanged: {
         if (active) prepare();
-        else { tool.active = false; tool.source = ""; }
+        else {
+            tool.active = false;
+            tool.source = "";
+        }
     }
     Loader { id: tool; active: false }
 }

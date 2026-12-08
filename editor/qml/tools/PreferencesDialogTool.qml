@@ -8,6 +8,9 @@ PreferencesDialog {
     settings: environment.prefs
     mapRenderer: environment.workspace.mapRenderer
     mapView: environment.workspace.mapView
-    onColorizeRequested: { if (!environment.colorizeLoader.ensureLoaded()) return; environment.colorizeLoader.item.open(); }
+    onColorizeRequested: {
+        if (!environment.colorizeLoader.ensureLoaded()) return;
+        environment.colorizeLoader.item.open();
+    }
     onClosed: Qt.callLater(() => environment.themeLoader.active = false)
 }

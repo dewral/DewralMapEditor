@@ -122,16 +122,25 @@ Item {
     function addPickerIds(ids) {
         const validIds = ids.map(Number).filter(id => Number.isInteger(id) && id > 0 && id <= 65535);
         if (validIds.length === 0) return;
-        const learned = Backend.brushStore.learnBrushSelection("walls",
-            [{dx: 0, dy: 0, dz: 0, items: validIds}]);
-        if (learned.error) { status = learned.error; return; }
+        const learned = Backend.brushStore.learnBrushSelection("walls", [
+            { dx: 0, dy: 0, dz: 0, items: validIds }
+        ]);
+        if (learned.error) {
+            status = learned.error;
+            return;
+        }
         const known = (learned.draft || {}).items || {};
         for (const key of Object.keys(known))
-            addToShape(Number(key), known[key].map(pair => pair[0]));
+            addToShape(
+                Number(key),
+                known[key].map(pair => pair[0])
+            );
         const waiting = unplaced.slice();
         for (const pair of learned.unassigned || []) {
             const id = Number(pair[0]);
-            const alreadyPlaced = Object.keys(draft.items || {}).some(key => variants(key).some(item => item[0] === id));
+            const alreadyPlaced = Object.keys(draft.items || {}).some(key =>
+                variants(key).some(item => item[0] === id)
+            );
             if (!alreadyPlaced && waiting.indexOf(id) < 0) waiting.push(id);
         }
         if (waiting.length !== unplaced.length) dirty = true;
@@ -160,7 +169,10 @@ Item {
             return false;
         }
         const result = Backend.brushStore.saveAdvancedBrush("walls", brushName, originalName, draft);
-        if (!result.success) { status = result.error; return false; }
+        if (!result.success) {
+            status = result.error;
+            return false;
+        }
         originalName = brushName.trim();
         brushName = originalName;
         dirty = false;
@@ -169,12 +181,21 @@ Item {
         return true;
     }
     function learnSelection() {
-        if (!mapCtrl) { status = "Select wall pieces on the map first."; return; }
+        if (!mapCtrl) {
+            status = "Select wall pieces on the map first.";
+            return;
+        }
         const snapshot = mapCtrl.brushSelectionSnapshot(false);
-        if (snapshot.error) { status = snapshot.error; return; }
+        if (snapshot.error) {
+            status = snapshot.error;
+            return;
+        }
         let ids = [];
         for (const tile of snapshot.tiles || []) ids = ids.concat(tile.items || []);
-        if (ids.length === 0) { status = "Select wall pieces on the map first."; return; }
+        if (ids.length === 0) {
+            status = "Select wall pieces on the map first.";
+            return;
+        }
         addPickerIds(ids);
     }
 
@@ -268,7 +289,12 @@ Item {
             DmeButton {
                 objectName: "wallBrushCopy"
                 text: "Copy as new"
-                onClicked: { root.originalName = ""; root.brushName += " copy"; root.dirty = true; root.refreshNames(); }
+                onClicked: {
+                    root.originalName = "";
+                    root.brushName += " copy";
+                    root.dirty = true;
+                    root.refreshNames();
+                }
             }
             DmeButton { text: "Remove"; enabled: root.originalName !== ""; onClicked: root.guarded(() => removeDialog.open()) }
             Text { text: "Name"; color: root.muted }
@@ -279,7 +305,10 @@ Item {
                 text: root.brushName
                 placeholderText: "Wall brush name"
                 onTextChanged: {
-                    if (root.brushName !== text) { root.brushName = text; root.dirty = true; }
+                    if (root.brushName !== text) {
+                        root.brushName = text;
+                        root.dirty = true;
+                    }
                 }
             }
         }

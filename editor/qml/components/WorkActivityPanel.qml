@@ -19,15 +19,15 @@ Item {
         return Math.floor(minutes/60)+" h "+minutes%60+" min";
     }
     function value(key, time) {
-        if(!hasReport)return "—";
-        return time ? duration(totals[key]) : Number(totals[key]||0).toLocaleString(Qt.locale(),"f",0);
+        if (!hasReport) return "—";
+        return time ? duration(totals[key]) : Number(totals[key] || 0).toLocaleString(Qt.locale(), "f", 0);
     }
     onVisibleChanged: if(visible && service.linked) service.refreshSummary()
     Component.onCompleted: if(visible && service.linked) service.refreshSummary()
     Connections {
         target: root.service
         function onChanged() {
-            if(root.visible && root.service.linked && !root.hasReport && !root.service.summaryLoading)
+            if (root.visible && root.service.linked && !root.hasReport && !root.service.summaryLoading)
                 root.service.refreshSummary();
         }
     }

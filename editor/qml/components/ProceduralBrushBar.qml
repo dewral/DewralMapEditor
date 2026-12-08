@@ -233,7 +233,11 @@ Control {
 
                             previewSource: bar.session?bar.session.styleIcon(modelData.id):""
 
-                            onClicked: {bar.session.chooseStyle(index);stylePicker.close();bar.mapView.forceActiveFocus()}
+                            onClicked: {
+                                bar.session.chooseStyle(index);
+                                stylePicker.close();
+                                bar.mapView.forceActiveFocus();
+                            }
 
                         }
 

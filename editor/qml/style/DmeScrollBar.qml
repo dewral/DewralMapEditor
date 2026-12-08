@@ -46,7 +46,11 @@ Item {
         Loader { anchors.fill: parent; sourceComponent: !root.tibiaTheme ? fluentUp : tibiaUp }
         MouseArea {
             id: upArea; anchors.fill: parent; hoverEnabled: true
-            onPressed: { root.scrollBy(-root.pixelStep); upRepeat.interval=350; upRepeat.start(); }
+            onPressed: {
+                root.scrollBy(-root.pixelStep);
+                upRepeat.interval = 350;
+                upRepeat.start();
+            }
             onReleased: upRepeat.stop()
             onCanceled: upRepeat.stop()
             Timer { id: upRepeat; interval: 350; repeat: true; onTriggered: { if(upArea.containsMouse) root.scrollBy(-root.pixelStep); interval=60; } }
@@ -60,7 +64,11 @@ Item {
         Loader { anchors.fill: parent; sourceComponent: !root.tibiaTheme ? fluentDown : tibiaDown }
         MouseArea {
             id: downArea; anchors.fill: parent; hoverEnabled: true
-            onPressed: { root.scrollBy(root.pixelStep); downRepeat.interval=350; downRepeat.start(); }
+            onPressed: {
+                root.scrollBy(root.pixelStep);
+                downRepeat.interval = 350;
+                downRepeat.start();
+            }
             onReleased: downRepeat.stop()
             onCanceled: downRepeat.stop()
             Timer { id: downRepeat; interval: 350; repeat: true; onTriggered: { if(downArea.containsMouse) root.scrollBy(root.pixelStep); interval=60; } }
@@ -86,9 +94,19 @@ Item {
             drag.axis: Drag.YAxis
             drag.minimumY: upArrow.height
             drag.maximumY: upArrow.height + track.height - thumb.height
-            onPressed: { if (root.scrollController) root.scrollController.cancel(); root.dragging = true; if (root.flickable) root.flickable.cancelFlick(); }
-            onReleased: { if (root.scrollController) root.scrollController.finish(); root.dragging = false; }
-            onCanceled: { if (root.scrollController) root.scrollController.cancel(); root.dragging = false; }
+            onPressed: {
+                if (root.scrollController) root.scrollController.cancel();
+                root.dragging = true;
+                if (root.flickable) root.flickable.cancelFlick();
+            }
+            onReleased: {
+                if (root.scrollController) root.scrollController.finish();
+                root.dragging = false;
+            }
+            onCanceled: {
+                if (root.scrollController) root.scrollController.cancel();
+                root.dragging = false;
+            }
             onPositionChanged: {
                 if (!root.dragging || !pressed || !root.flickable || track.height === thumb.height)
                     return;

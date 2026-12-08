@@ -1,0 +1,4 @@
+interface:
+  display_name: "Wydajność renderera DME"
+  short_description: "Pomiary QRhi/OpenGL, chunków, atlasu i cache"
+  default_prompt: "Użyj $dme-render-performance, aby zmierzyć wąskie gardło renderowania mapy i sprawdzić poprawność optymalizacji."

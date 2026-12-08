@@ -140,15 +140,39 @@ DmeDialog {
         return false;
     }
     function applyTheme() {
-        if (theme.currentIndex <= 0 || brushNames.length === 0)
-            return;
+        if (theme.currentIndex <= 0 || brushNames.length === 0) return;
         const presets = [
             null,
-            { ground: ["cobblestone", "stone floor"], accent: ["dark tiled stone", "dirt"], wall: ["stone wall"], style: 0 },
-            { ground: ["walkable lava", "dark tiled stone"], accent: ["lava"], wall: ["lava wall", "stone wall"], style: 2 },
-            { ground: ["ice", "snow"], accent: ["snow", "ice"], wall: ["white stone wall", "stone wall"], style: 1 },
-            { ground: ["tiled sandstone", "sandstone"], accent: ["sand"], wall: ["sandstone wall"], style: 0 },
-            { ground: ["gray stone tiles", "cobblestone", "stone floor"], accent: ["dirt", "earth"], wall: ["brick wall"], style: 2 }
+            {
+                ground: ["cobblestone", "stone floor"],
+                accent: ["dark tiled stone", "dirt"],
+                wall: ["stone wall"],
+                style: 0
+            },
+            {
+                ground: ["walkable lava", "dark tiled stone"],
+                accent: ["lava"],
+                wall: ["lava wall", "stone wall"],
+                style: 2
+            },
+            {
+                ground: ["ice", "snow"],
+                accent: ["snow", "ice"],
+                wall: ["white stone wall", "stone wall"],
+                style: 1
+            },
+            {
+                ground: ["tiled sandstone", "sandstone"],
+                accent: ["sand"],
+                wall: ["sandstone wall"],
+                style: 0
+            },
+            {
+                ground: ["gray stone tiles", "cobblestone", "stone floor"],
+                accent: ["dirt", "earth"],
+                wall: ["brick wall"],
+                style: 2
+            }
         ];
         const preset = presets[theme.currentIndex];
         selectByKeywords(groundBrush, brushNames, preset.ground, 0);

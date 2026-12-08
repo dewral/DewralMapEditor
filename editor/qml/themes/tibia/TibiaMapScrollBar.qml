@@ -19,7 +19,10 @@ Item {
     function step(direction) { moveTo(Math.max(0,Math.min(limit,(horizontal ? originX : originY)+direction*3))); }
     Connections {
         target: root.mapView
-        function onContentUpdated() { root.originX=root.mapView.renderOriginX(); root.originY=root.mapView.renderOriginY(); }
+        function onContentUpdated() {
+            root.originX = root.mapView.renderOriginX();
+            root.originY = root.mapView.renderOriginY();
+        }
     }
     TibiaClassicFrame { anchors.fill: parent; kind: "field" }
     ToolButton {

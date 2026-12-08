@@ -45,8 +45,10 @@ DmeDialog {
         dirty = true
     }
     function guarded(fn) {
-        if (dirty) { pendingAction = fn; discardDialog.open() }
-        else fn()
+        if (dirty) {
+            pendingAction = fn;
+            discardDialog.open();
+        } else fn();
     }
     function requestClose() {
         guarded(function() { root.close() })
@@ -58,19 +60,31 @@ DmeDialog {
         }
     }
     function resetDraft(nextKind) {
-        kind = nextKind
-        originalName = ""
-        nameField.text = ""
-        draft = kind === "doodads" ? {lookid: 1, alternates: [{singles: [], composites: []}]} : {lookid: 1, items: {}}
-        alternateIndex = 0; compositeIndex = 0; slotIndex = 0
-        unassigned = []; dirty = false; status.text = ""
-        names = Backend.brushStore.advancedBrushNames(kind)
-        brushCombo.currentIndex = -1
+        kind = nextKind;
+        originalName = "";
+        nameField.text = "";
+        draft =
+            kind === "doodads"
+                ? { lookid: 1, alternates: [{ singles: [], composites: [] }] }
+                : { lookid: 1, items: {} };
+        alternateIndex = 0;
+        compositeIndex = 0;
+        slotIndex = 0;
+        unassigned = [];
+        dirty = false;
+        status.text = "";
+        names = Backend.brushStore.advancedBrushNames(kind);
+        brushCombo.currentIndex = -1;
     }
     function load(name) {
-        draft = copy(Backend.brushStore.advancedBrushEdit(kind, name))
-        originalName = name; nameField.text = name
-        alternateIndex = 0; compositeIndex = 0; unassigned = []; dirty = false; status.text = ""
+        draft = copy(Backend.brushStore.advancedBrushEdit(kind, name));
+        originalName = name;
+        nameField.text = name;
+        alternateIndex = 0;
+        compositeIndex = 0;
+        unassigned = [];
+        dirty = false;
+        status.text = "";
     }
     function pairArray(value) {
         if (kind !== "doodads") {
@@ -94,21 +108,38 @@ DmeDialog {
         })
     }
     function snapshot() {
-        if (!mapCtrl) { status.text = "No active map."; return null }
-        let result = mapCtrl.brushSelectionSnapshot(includeGround.checked)
-        if (result.error) { status.text = result.error; return null }
-        return result.tiles
+        if (!mapCtrl) {
+            status.text = "No active map.";
+            return null;
+        }
+        let result = mapCtrl.brushSelectionSnapshot(includeGround.checked);
+        if (result.error) {
+            status.text = result.error;
+            return null;
+        }
+        return result.tiles;
     }
     function scan() {
-        let tiles = snapshot()
-        if (!tiles) return
-        let result = Backend.brushStore.learnBrushSelection(kind, tiles)
-        if (result.error) { status.text = result.error; return }
-        draft = copy(result.draft)
-        originalName = ""; nameField.text = ""
-        alternateIndex = 0; compositeIndex = 0
-        unassigned = copy(result.unassigned); dirty = true
-        status.text = "Draft from " + tiles.length + " tiles. " + unassigned.length + " IDs need manual alignment. Enter a NEW name and review before saving."
+        let tiles = snapshot();
+        if (!tiles) return;
+        let result = Backend.brushStore.learnBrushSelection(kind, tiles);
+        if (result.error) {
+            status.text = result.error;
+            return;
+        }
+        draft = copy(result.draft);
+        originalName = "";
+        nameField.text = "";
+        alternateIndex = 0;
+        compositeIndex = 0;
+        unassigned = copy(result.unassigned);
+        dirty = true;
+        status.text =
+            "Draft from " +
+            tiles.length +
+            " tiles. " +
+            unassigned.length +
+            " IDs need manual alignment. Enter a NEW name and review before saving.";
     }
     function addComposite(fromSelection) {
         let tiles = fromSelection ? snapshot() : [{dx:0, dy:0, dz:0, items:[itemId.value]}]
@@ -132,7 +163,11 @@ DmeDialog {
         title: "Discard unsaved draft?"
         standardButtons: Dialog.Yes | Dialog.No
         contentItem: Label { text: "This draft has not been saved."; color: root.ink }
-        onAccepted: { root.dirty = false; if (root.pendingAction) root.pendingAction(); root.pendingAction = null }
+        onAccepted: {
+            root.dirty = false;
+            if (root.pendingAction) root.pendingAction();
+            root.pendingAction = null;
+        }
         onRejected: root.pendingAction = null
     }
 
@@ -169,12 +204,21 @@ DmeDialog {
         RowLayout {
             DmeComboBox {
                 id: brushCombo; objectName: "advancedBrushCombo"; Layout.preferredWidth: 290; model: root.names
-                onActivated: { let name = currentText; root.guarded(function() { root.load(name) }) }
+                onActivated: {
+                    let name = currentText;
+                    root.guarded(function () {
+                        root.load(name);
+                    });
+                }
             }
             DmeButton { text: "New"; onClicked: root.guarded(function() { root.resetDraft(root.kind) }) }
             DmeButton {
                 text: "Copy as new"
-                onClicked: { root.originalName = ""; nameField.text = nameField.text + " copy"; root.dirty = true }
+                onClicked: {
+                    root.originalName = "";
+                    nameField.text = nameField.text + " copy";
+                    root.dirty = true;
+                }
             }
             DmeTextField { id: nameField; objectName: "advancedBrushName"; Layout.fillWidth: true; placeholderText: "Brush name"; onTextChanged: root.dirty = true }
             Label { text: "Preview ID"; color: root.ink }
@@ -252,9 +296,13 @@ DmeDialog {
                             DmeButton {
                                 text: "Assign"
                                 onClicked: {
-                                    let pair = root.copy(modelData)
-                                    root.change(function(v) { root.pairArray(v).push(pair) })
-                                    let pending = root.copy(root.unassigned); pending.splice(index, 1); root.unassigned = pending
+                                    let pair = root.copy(modelData);
+                                    root.change(function (v) {
+                                        root.pairArray(v).push(pair);
+                                    });
+                                    let pending = root.copy(root.unassigned);
+                                    pending.splice(index, 1);
+                                    root.unassigned = pending;
                                 }
                             }
                             DmeButton { text: "Ignore"; onClicked: { let pending = root.copy(root.unassigned); pending.splice(index, 1); root.unassigned = pending } }
@@ -315,15 +363,23 @@ DmeDialog {
                 objectName: "advancedBrushSave"
                 text: "Save brush"; enabled: root.unassigned.length === 0
                 onClicked: {
-                    const isNew = root.originalName === ""
-                    let result = Backend.brushStore.saveAdvancedBrush(root.kind, nameField.text, root.originalName, root.draft)
-                    if (!result.success) { status.text = result.error; return }
-                    root.originalName = nameField.text.trim()
-                    nameField.text = root.originalName
-                    root.dirty = false
-                    root.names = Backend.brushStore.advancedBrushNames(root.kind)
-                    brushCombo.currentIndex = root.names.indexOf(root.originalName)
-                    status.text = isNew ? "Saved. Add this brush to a tileset if it is new." : "Saved."
+                    const isNew = root.originalName === "";
+                    let result = Backend.brushStore.saveAdvancedBrush(
+                        root.kind,
+                        nameField.text,
+                        root.originalName,
+                        root.draft
+                    );
+                    if (!result.success) {
+                        status.text = result.error;
+                        return;
+                    }
+                    root.originalName = nameField.text.trim();
+                    nameField.text = root.originalName;
+                    root.dirty = false;
+                    root.names = Backend.brushStore.advancedBrushNames(root.kind);
+                    brushCombo.currentIndex = root.names.indexOf(root.originalName);
+                    status.text = isNew ? "Saved. Add this brush to a tileset if it is new." : "Saved.";
                 }
             }
             DmeButton { text: "Close"; onClicked: root.requestClose() }
@@ -334,8 +390,13 @@ DmeDialog {
         title: "Composite tile"
         property int tileIndex: -1
         function edit(index, tile) {
-            tileIndex = index; offsetX.value = tile.dx; offsetY.value = tile.dy; offsetZ.value = tile.dz
-            stackIds.text = tile.items.join(", "); tileError.text = ""; open()
+            tileIndex = index;
+            offsetX.value = tile.dx;
+            offsetY.value = tile.dy;
+            offsetZ.value = tile.dz;
+            stackIds.text = tile.items.join(", ");
+            tileError.text = "";
+            open();
         }
         contentItem: Column {
             spacing: 8
@@ -353,13 +414,40 @@ DmeDialog {
                 DmeButton {
                     text: "Apply tile"
                     onClicked: {
-                        let ids = stackIds.text.split(",").map(function(s) { return Number(s.trim()) })
-                        if (!ids.length || ids.some(function(id) { return !Number.isInteger(id) || id < 1 || id > 65535 })) { tileError.text = "Enter valid IDs (1–65535)."; return }
-                        let tile = {dx:offsetX.value, dy:offsetY.value, dz:offsetZ.value, items:ids}
-                        let existing = root.currentComposite.tiles
-                        if (existing.some(function(t,i) { return i !== tileDialog.tileIndex && t.dx === tile.dx && t.dy === tile.dy && t.dz === tile.dz })) { tileError.text = "That tile position already exists."; return }
-                        root.change(function(v) { let tiles = v.alternates[root.alternateIndex].composites[root.compositeIndex].tiles; if (tileDialog.tileIndex < 0) tiles.push(tile); else tiles[tileDialog.tileIndex] = tile })
-                        tileDialog.close()
+                        let ids = stackIds.text.split(",").map(function (s) {
+                            return Number(s.trim());
+                        });
+                        if (
+                            !ids.length ||
+                            ids.some(function (id) {
+                                return !Number.isInteger(id) || id < 1 || id > 65535;
+                            })
+                        ) {
+                            tileError.text = "Enter valid IDs (1–65535).";
+                            return;
+                        }
+                        let tile = { dx: offsetX.value, dy: offsetY.value, dz: offsetZ.value, items: ids };
+                        let existing = root.currentComposite.tiles;
+                        if (
+                            existing.some(function (t, i) {
+                                return (
+                                    i !== tileDialog.tileIndex &&
+                                    t.dx === tile.dx &&
+                                    t.dy === tile.dy &&
+                                    t.dz === tile.dz
+                                );
+                            })
+                        ) {
+                            tileError.text = "That tile position already exists.";
+                            return;
+                        }
+                        root.change(function (v) {
+                            let tiles =
+                                v.alternates[root.alternateIndex].composites[root.compositeIndex].tiles;
+                            if (tileDialog.tileIndex < 0) tiles.push(tile);
+                            else tiles[tileDialog.tileIndex] = tile;
+                        });
+                        tileDialog.close();
                     }
                 }
                 DmeButton { text: "Cancel"; onClicked: tileDialog.close() }

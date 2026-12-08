@@ -25,7 +25,11 @@ Item {
             scroller.contentY = Math.max(0, Math.min(top, Math.max(firstVisible, scroller.contentY)));
         });
     }
-    function centreMinimap() { minimap.pxPerTile = 2; minimapFloorOffset = 0; minimapPan = Qt.point(0, 0); }
+    function centreMinimap() {
+        minimap.pxPerTile = 2;
+        minimapFloorOffset = 0;
+        minimapPan = Qt.point(0, 0);
+    }
 
     TibiaPreviewFrame { anchors.fill: parent; kind: "sidebar" }
     component Label: TibiaPreviewLabel { }
@@ -161,7 +165,11 @@ Item {
                 y: Math.floor((slider.height - 12) / 2); width: 12; height: 12; padding: 0
                 background: Image { source: Qt.resolvedUrl("classic/native-slider-" + arrow.modelData + (arrow.down ? "-down" : "") + ".png"); smooth: false }
                 contentItem: Item { }
-                onClicked: { if (modelData === "less") slider.decrease(); else slider.increase(); slider.moved(); }
+                onClicked: {
+                    if (modelData === "less") slider.decrease();
+                    else slider.increase();
+                    slider.moved();
+                }
                 Accessible.name: modelData === "less" ? "Decrease slider" : "Increase slider"
             }
         }

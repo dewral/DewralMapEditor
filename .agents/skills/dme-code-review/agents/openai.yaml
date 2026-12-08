@@ -1,0 +1,4 @@
+interface:
+  display_name: "Przegląd zmian DME"
+  short_description: "Błędy, regresje i dowody w zmianach C++/Qt/QRhi"
+  default_prompt: "Użyj $dme-code-review, aby przejrzeć wskazane zmiany DME i opisać konkretne błędy wraz z ich skutkami."

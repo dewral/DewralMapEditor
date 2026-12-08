@@ -36,10 +36,16 @@ DmeDialog {
     readonly property var wallLabels: ["Horizontal", "Vertical", "Small junction", "Corner"]
     readonly property var borderLabels: ["South", "West", "North", "East", "Outer SE", "Outer SW", "Outer NE", "Outer NW", "Inner SW", "Inner SE", "Inner NW", "Inner NE"]
     readonly property var shownSlots: {
-        if (category.currentIndex===1) return wallLabels.map((label,i)=>({role:"wall"+(i+1),label:label}));
-        if (category.currentIndex===2 || category.currentIndex>=4) return borderLabels.map((label,i)=>({role:"border"+(i+1),label:label}));
-        if (category.currentIndex===3) return [{role:"decorations",label:"Decorations"}];
-        return [{role:"background",label:"Background · required"},{role:"floor",label:"Rooms and corridors · required"},{role:"secondary",label:"Secondary floor · optional"}];
+        if (category.currentIndex === 1)
+            return wallLabels.map((label, i) => ({ role: "wall" + (i + 1), label: label }));
+        if (category.currentIndex === 2 || category.currentIndex >= 4)
+            return borderLabels.map((label, i) => ({ role: "border" + (i + 1), label: label }));
+        if (category.currentIndex === 3) return [{ role: "decorations", label: "Decorations" }];
+        return [
+            { role: "background", label: "Background · required" },
+            { role: "floor", label: "Rooms and corridors · required" },
+            { role: "secondary", label: "Secondary floor · optional" }
+        ];
     }
     title: "Custom Map Generator"
     modal: false; dim: false
@@ -51,31 +57,51 @@ DmeDialog {
             wallsEnabled:false,bordersEnabled:false,materials:{},groundBorders:[]},advancedDefaults);
     }
     function advancedValue(field) { return profile[field]===undefined ? advancedDefaults[field] : profile[field]; }
-    function resetAdvanced() { invalidate(); profile=Object.assign({},profile,advancedDefaults); }
+    function resetAdvanced() {
+        invalidate();
+        profile = Object.assign({}, profile, advancedDefaults);
+    }
     function invalidate() {
         mapCtrl.clearLuaPreview();
-        if (awaitingResult) { resultInvalidated=true; Backend.luaScripts.cancel(); }
+        if (awaitingResult) {
+            resultInvalidated = true;
+            Backend.luaScripts.cancel();
+        }
     }
-    function edit(field,value) {
-        if (profile[field]===value) return;
-        invalidate(); const copy=Object.assign({},profile); copy[field]=value; profile=copy;
+    function edit(field, value) {
+        if (profile[field] === value) return;
+        invalidate();
+        const copy = Object.assign({}, profile);
+        copy[field] = value;
+        profile = copy;
     }
-    function editMaterials(role,values) {
-        invalidate(); const copy=Object.assign({},profile);
+    function editMaterials(role, values) {
+        invalidate();
+        const copy = Object.assign({}, profile);
         if (borderSetIndex >= 0 && role.indexOf("border") === 0) {
             copy.groundBorders = groundBorders.slice();
-            const set = Object.assign({},copy.groundBorders[borderSetIndex]);
-            set.materials = Object.assign({},set.materials); set.materials[role] = values;
-            copy.groundBorders[borderSetIndex] = set; profile = copy; return;
+            const set = Object.assign({}, copy.groundBorders[borderSetIndex]);
+            set.materials = Object.assign({}, set.materials);
+            set.materials[role] = values;
+            copy.groundBorders[borderSetIndex] = set;
+            profile = copy;
+            return;
         }
-        copy.materials=Object.assign({},profile.materials); copy.materials[role]=values; profile=copy;
+        copy.materials = Object.assign({}, profile.materials);
+        copy.materials[role] = values;
+        profile = copy;
         if (groundRoles.indexOf(role) >= 0) {
-            let ids=[];
-            for (const key of groundRoles) ids=ids.concat((copy.materials[key] || []).map(entry => entry.id));
-            copy.groundBorders = groundBorders.map(set => Object.assign({},set,{
-                groundIds:set.groundIds.filter(id => ids.indexOf(id) >= 0)
-            })).filter(set => set.groundIds.length > 0);
-            profile = Object.assign({},copy);
+            let ids = [];
+            for (const key of groundRoles)
+                ids = ids.concat((copy.materials[key] || []).map(entry => entry.id));
+            copy.groundBorders = groundBorders
+                .map(set =>
+                    Object.assign({}, set, {
+                        groundIds: set.groundIds.filter(id => ids.indexOf(id) >= 0)
+                    })
+                )
+                .filter(set => set.groundIds.length > 0);
+            profile = Object.assign({}, copy);
             if (category.currentIndex >= categoryLabels.length) category.currentIndex = 0;
         }
     }
@@ -105,13 +131,23 @@ DmeDialog {
     }
     onActiveRoleChanged: brushPicker.reset()
     function validEntries(role, entries) {
-        const probe={materials:{}}; probe.materials[role]=entries;
-        const metadata=mapCtrl.luaGeneratorItemInfo(probe);
-        const groundRole=groundRoles.indexOf(role)>=0;
+        const probe = { materials: {} };
+        probe.materials[role] = entries;
+        const metadata = mapCtrl.luaGeneratorItemInfo(probe);
+        const groundRole = groundRoles.indexOf(role) >= 0;
         for (const entry of entries) {
-            const item=metadata[String(entry.id)] || {};
-            if (!item.valid || item.ground!==groundRole || ((role==="floor" || role==="secondary") && item.blocked)) {
-                error=true; status="Item #"+entry.id+" does not fit this category. Floors must be walkable ground items."; return false;
+            const item = metadata[String(entry.id)] || {};
+            if (
+                !item.valid ||
+                item.ground !== groundRole ||
+                ((role === "floor" || role === "secondary") && item.blocked)
+            ) {
+                error = true;
+                status =
+                    "Item #" +
+                    entry.id +
+                    " does not fit this category. Floors must be walkable ground items.";
+                return false;
             }
         }
         return true;
@@ -132,76 +168,165 @@ DmeDialog {
         return set.brush && set.name===legacyName ? borderSetLabel(set.brush,set.align,set.to) : set.name;
     }
     function loadGroundBrush(role, name) {
-        const brush=Backend.brushStore.groundBrushEdit(name);
-        const entries=weightedEntries(brush.items || []);
-        if (!entries.length) { error=true; status="This ground brush has no active ground items."; return; }
-        if (!validEntries(role,entries)) return;
+        const brush = Backend.brushStore.groundBrushEdit(name);
+        const entries = weightedEntries(brush.items || []);
+        if (!entries.length) {
+            error = true;
+            status = "This ground brush has no active ground items.";
+            return;
+        }
+        if (!validEntries(role, entries)) return;
         // BrushStore uses N/E/S/W/CNW/CNE/CSW/CSE/DNW/DNE/DSE/DSW.
-        const alignment=[3,4,1,2,8,7,6,5,12,11,9,10];
-        const sets=[];
+        const alignment = [3, 4, 1, 2, 8, 7, 6, 5, 12, 11, 9, 10];
+        const sets = [];
         for (const block of brush.borders || []) {
-            const materials={};
-            for (let i=0;i<12;++i) {
-                const variants=weightedEntries(block.tiles[alignment[i]] || []);
-                if (!validEntries("border"+(i+1),variants)) return;
-                materials["border"+(i+1)]=variants;
+            const materials = {};
+            for (let i = 0; i < 12; ++i) {
+                const variants = weightedEntries(block.tiles[alignment[i]] || []);
+                if (!validEntries("border" + (i + 1), variants)) return;
+                materials["border" + (i + 1)] = variants;
             }
             if (!Object.keys(materials).some(key => materials[key].length)) continue;
-            const target=block.to || "";
-            sets.push({name:borderSetLabel(name,block.align,target),
-                brush:name,groundIds:entries.map(entry => entry.id),align:block.align,to:target,
-                toGroundIds:target && target!=="*" ? (Backend.brushStore.groundBrushEdit(target).items || []).map(entry => entry.id) : [],
-                zorder:brush.zorder || 0,materials:materials});
+            const target = block.to || "";
+            sets.push({
+                name: borderSetLabel(name, block.align, target),
+                brush: name,
+                groundIds: entries.map(entry => entry.id),
+                align: block.align,
+                to: target,
+                toGroundIds:
+                    target && target !== "*"
+                        ? (Backend.brushStore.groundBrushEdit(target).items || []).map(entry => entry.id)
+                        : [],
+                zorder: brush.zorder || 0,
+                materials: materials
+            });
         }
-        invalidate(); const copy=Object.assign({},profile);
-        copy.materials=Object.assign({},profile.materials);
-        const ids=entries.map(entry => entry.id);
-        copy.materials[role]=(copy.materials[role] || []).filter(entry => ids.indexOf(entry.id)<0).concat(entries);
-        copy.groundBorders=groundBorders.map(set => Object.assign({},set,{
-            groundIds:set.groundIds.filter(id => ids.indexOf(id)<0)
-        })).filter(set => set.groundIds.length).concat(sets.length ? sets : [{
-            name:name,brush:name,groundIds:ids,align:"outer",to:"*",toGroundIds:[],zorder:brush.zorder || 0,materials:{}
-        }]);
-        if (sets.length) copy.bordersEnabled=true;
-        profile=copy; error=false;
-        status="Loaded "+name+": "+entries.length+" ground variants and "+sets.length+" border sets into "+groundRoleLabels[groundRoles.indexOf(role)]+".";
+        invalidate();
+        const copy = Object.assign({}, profile);
+        copy.materials = Object.assign({}, profile.materials);
+        const ids = entries.map(entry => entry.id);
+        copy.materials[role] = (copy.materials[role] || [])
+            .filter(entry => ids.indexOf(entry.id) < 0)
+            .concat(entries);
+        copy.groundBorders = groundBorders
+            .map(set =>
+                Object.assign({}, set, {
+                    groundIds: set.groundIds.filter(id => ids.indexOf(id) < 0)
+                })
+            )
+            .filter(set => set.groundIds.length)
+            .concat(
+                sets.length
+                    ? sets
+                    : [
+                          {
+                              name: name,
+                              brush: name,
+                              groundIds: ids,
+                              align: "outer",
+                              to: "*",
+                              toGroundIds: [],
+                              zorder: brush.zorder || 0,
+                              materials: {}
+                          }
+                      ]
+            );
+        if (sets.length) copy.bordersEnabled = true;
+        profile = copy;
+        error = false;
+        status =
+            "Loaded " +
+            name +
+            ": " +
+            entries.length +
+            " ground variants and " +
+            sets.length +
+            " border sets into " +
+            groundRoleLabels[groundRoles.indexOf(role)] +
+            ".";
     }
     function loadWallBrush(name) {
-        const brush=Backend.brushStore.advancedBrushEdit("walls",name);
-        const alignment=[6,9,0,3];
-        const materials=Object.assign({},profile.materials);
-        for (let i=0;i<4;++i) {
-            const entries=weightedEntries(((brush.items || {})[String(alignment[i])] || []).map(pair => ({id:pair[0],chance:pair[1]})));
-            if (!validEntries("wall"+(i+1),entries)) return;
-            materials["wall"+(i+1)]=entries;
+        const brush = Backend.brushStore.advancedBrushEdit("walls", name);
+        const alignment = [6, 9, 0, 3];
+        const materials = Object.assign({}, profile.materials);
+        for (let i = 0; i < 4; ++i) {
+            const entries = weightedEntries(
+                ((brush.items || {})[String(alignment[i])] || []).map(pair => ({
+                    id: pair[0],
+                    chance: pair[1]
+                }))
+            );
+            if (!validEntries("wall" + (i + 1), entries)) return;
+            materials["wall" + (i + 1)] = entries;
         }
-        invalidate(); profile=Object.assign({},profile,{materials:materials,wallsEnabled:true});
-        error=false; status="Loaded wall brush "+name+". Check all four wall slots before generating.";
+        invalidate();
+        profile = Object.assign({}, profile, { materials: materials, wallsEnabled: true });
+        error = false;
+        status = "Loaded wall brush " + name + ". Check all four wall slots before generating.";
     }
-    function addItem(role,id) {
-        id=id || selectedId;
-        if (id<=0) { error=true; status="Select an item on the left first."; return; }
-        if (!validEntries(role,[{id:id,weight:1}])) return;
-        const entries=slotEntries(role).slice();
-        if (entries.some(entry=>entry.id===id)) return;
-        entries.push({id:id,weight:1}); editMaterials(role,entries);
-        if (groundRoles.indexOf(role)>=0 && !groundBorders.some(set => set.groundIds.indexOf(id)>=0)) {
-            edit("groundBorders",groundBorders.concat([{name:"Ground #"+id,groundIds:[id],align:"outer",to:"*",toGroundIds:[],zorder:0,materials:{}}]));
+    function addItem(role, id) {
+        id = id || selectedId;
+        if (id <= 0) {
+            error = true;
+            status = "Select an item on the left first.";
+            return;
         }
-        error=false; status="Added #"+id+" to "+role+". Weight controls variant frequency.";
+        if (!validEntries(role, [{ id: id, weight: 1 }])) return;
+        const entries = slotEntries(role).slice();
+        if (entries.some(entry => entry.id === id)) return;
+        entries.push({ id: id, weight: 1 });
+        editMaterials(role, entries);
+        if (groundRoles.indexOf(role) >= 0 && !groundBorders.some(set => set.groundIds.indexOf(id) >= 0)) {
+            edit(
+                "groundBorders",
+                groundBorders.concat([
+                    {
+                        name: "Ground #" + id,
+                        groundIds: [id],
+                        align: "outer",
+                        to: "*",
+                        toGroundIds: [],
+                        zorder: 0,
+                        materials: {}
+                    }
+                ])
+            );
+        }
+        error = false;
+        status = "Added #" + id + " to " + role + ". Weight controls variant frequency.";
     }
-    function report(result) { error=result.success!==true; status=error ? result.error : "Profile saved."; }
-    function adopt(value) { invalidate(); category.currentIndex=0; activeRole="background"; brushPicker.reset(); profile=value; error=false; status="Profile loaded. Check materials before generating."; }
+    function report(result) {
+        error = result.success !== true;
+        status = error ? result.error : "Profile saved.";
+    }
+    function adopt(value) {
+        invalidate();
+        category.currentIndex = 0;
+        activeRole = "background";
+        brushPicker.reset();
+        profile = value;
+        error = false;
+        status = "Profile loaded. Check materials before generating.";
+    }
     onOpened: targetDocument=Backend.otbmReader
-    onClosed: { advancedDialog.close(); invalidate(); if (awaitingResult) Backend.luaScripts.cancel(); }
+    onClosed: {
+        advancedDialog.close();
+        invalidate();
+        if (awaitingResult) Backend.luaScripts.cancel();
+    }
     onClientKeyChanged: {
         if (!mapCtrl) return;
-        invalidate(); selectedId=0;
-        if (awaitingResult) status="Client changed. Generate again with matching materials.";
+        invalidate();
+        selectedId = 0;
+        if (awaitingResult) status = "Client changed. Generate again with matching materials.";
     }
     Connections {
         target: Backend
-        function onOtbmReaderChanged() { dialog.invalidate(); dialog.status="Map changed. Generate again for this map."; }
+        function onOtbmReaderChanged() {
+            dialog.invalidate();
+            dialog.status = "Map changed. Generate again for this map.";
+        }
     }
     Connections {
         target: Backend.otbReader
@@ -212,25 +337,48 @@ DmeDialog {
         target: Backend.luaScripts
         function onFinished(result) {
             if (!dialog.awaitingResult) return;
-            dialog.awaitingResult=false;
-            dialog.executionLog=(result.log || "")+(result.error ? "\n"+result.error : "");
-            if (!dialog.opened || dialog.resultInvalidated || dialog.targetDocument!==Backend.otbmReader || dialog.targetClient!==dialog.clientKey) {
-                dialog.status="Generation discarded because its map, client or settings changed."; return;
+            dialog.awaitingResult = false;
+            dialog.executionLog = (result.log || "") + (result.error ? "\n" + result.error : "");
+            if (
+                !dialog.opened ||
+                dialog.resultInvalidated ||
+                dialog.targetDocument !== Backend.otbmReader ||
+                dialog.targetClient !== dialog.clientKey
+            ) {
+                dialog.status = "Generation discarded because its map, client or settings changed.";
+                return;
             }
-            if (result.success!==true) { dialog.report(result); return; }
-            const preview=dialog.mapCtrl.setLuaPreview(result,dialog.profile.x,dialog.profile.y,dialog.profile.z);
+            if (result.success !== true) {
+                dialog.report(result);
+                return;
+            }
+            const preview = dialog.mapCtrl.setLuaPreview(
+                result,
+                dialog.profile.x,
+                dialog.profile.y,
+                dialog.profile.z
+            );
             dialog.report(preview);
             if (preview.success) {
-                dialog.mapCtrl.floor=dialog.profile.z;
-                dialog.status="Preview: "+result.tileCount+" tiles, "+result.itemCount+" items. Apply to keep it, Cancel to discard.";
-                dialog.mapCtrl.centerOnTile(dialog.profile.x+Math.floor(dialog.profile.width/2),dialog.profile.y+Math.floor(dialog.profile.height/2));
+                dialog.mapCtrl.floor = dialog.profile.z;
+                dialog.status =
+                    "Preview: " +
+                    result.tileCount +
+                    " tiles, " +
+                    result.itemCount +
+                    " items. Apply to keep it, Cancel to discard.";
+                dialog.mapCtrl.centerOnTile(
+                    dialog.profile.x + Math.floor(dialog.profile.width / 2),
+                    dialog.profile.y + Math.floor(dialog.profile.height / 2)
+                );
             }
         }
     }
     FileDialog {
         id: importPicker; title: "Import generator profile"; nameFilters:["Generator profiles (*.json)"]
         onAccepted: {
-            const result=Backend.generatorProfiles.importProfile(selectedFile); dialog.report(result);
+            const result = Backend.generatorProfiles.importProfile(selectedFile);
+            dialog.report(result);
             if (result.success) dialog.adopt(result.profile);
         }
     }
@@ -238,8 +386,9 @@ DmeDialog {
         id: exportPicker; title: "Export generator profile"; fileMode:FileDialog.SaveFile
         nameFilters:["Generator profiles (*.json)"]; defaultSuffix:"json"
         onAccepted: {
-            const result=Backend.generatorProfiles.exportProfile(dialog.profile,selectedFile); dialog.report(result);
-            if (result.success) dialog.status="Generator profile exported.";
+            const result = Backend.generatorProfiles.exportProfile(dialog.profile, selectedFile);
+            dialog.report(result);
+            if (result.success) dialog.status = "Generator profile exported.";
         }
     }
     PaletteFilter { id: picker; sourceModel: Backend.otbReader; sprReader:Backend.sprReader; searchText: search.text; mode:"all" }
@@ -328,7 +477,10 @@ DmeDialog {
                                     const point=mapToItem(body,event.x,event.y); ghost.x=point.x-16; ghost.y=point.y-16;
                                 }
                                 drag.onActiveChanged:ghost.visible=drag.active
-                                onReleased: { if (ghost.visible) ghost.Drag.drop(); ghost.visible=false; }
+                                onReleased: {
+                                    if (ghost.visible) ghost.Drag.drop();
+                                    ghost.visible = false;
+                                }
                                 onDoubleClicked:dialog.addItem(dialog.activeRole,cell.serverId)
                             }
                         }
@@ -356,7 +508,10 @@ DmeDialog {
                     DmeComboBox {
                         id:brushPicker; objectName:"customGeneratorBrushPicker"; width:parent.width
                         property bool pendingChoice:false
-                        function reset() { pendingChoice=false; currentIndex=0; }
+                        function reset() {
+                            pendingChoice = false;
+                            currentIndex = 0;
+                        }
                         model:[category.currentIndex===1 ? "Choose wall brush…" : "Choose ground brush…"].concat(dialog.brushNames)
                         currentIndex:0
                         onModelChanged:reset()
@@ -382,9 +537,17 @@ DmeDialog {
                 Text {
                     id:borderHint; objectName:"customGeneratorBorderHint"; width:parent.width; visible:category.currentIndex===2 || dialog.borderSetIndex>=0
                     text: {
-                        if (dialog.borderSetIndex>=0 && dialog.groundBorders[dialog.borderSetIndex]) {
-                            const set=dialog.groundBorders[dialog.borderSetIndex];
-                            return "Ground IDs: "+set.groundIds.join(", ")+" · "+set.align+"\nBorder target: "+dialog.borderTargetLabel(set.to)+". This describes the neighboring ground, not whether the border slots are filled.";
+                        if (dialog.borderSetIndex >= 0 && dialog.groundBorders[dialog.borderSetIndex]) {
+                            const set = dialog.groundBorders[dialog.borderSetIndex];
+                            return (
+                                "Ground IDs: " +
+                                set.groundIds.join(", ") +
+                                " · " +
+                                set.align +
+                                "\nBorder target: " +
+                                dialog.borderTargetLabel(set.to) +
+                                ". This describes the neighboring ground, not whether the border slots are filled."
+                            );
                         }
                         return "Used for room floor tiles without their own border set. Load a ground brush or add a ground item to edit its borders separately.";
                     }
@@ -468,21 +631,42 @@ DmeDialog {
                     objectName:"generateCustomMap"; text:dialog.awaitingResult ? "Cancel generation" : "Generate preview"; width:160
                     enabled:dialog.awaitingResult || !Backend.luaScripts.busy
                     onClicked: {
-                        if (dialog.awaitingResult) { dialog.invalidate(); return; }
-                        dialog.invalidate(); dialog.error=false;
-                        if (dialog.profile.clientKey && dialog.profile.clientKey!==dialog.clientKey) {
-                            dialog.error=true; dialog.status="This profile belongs to another client. Duplicate it for this client and check the materials."; return;
-                        }
-                        const missing=["background","floor"].filter(role => !dialog.slotEntries(role).length);
-                        if (missing.length) {
-                            dialog.error=true;
-                            category.currentIndex=0; dialog.activeRole=missing[0];
-                            dialog.status="Add ground materials to "+missing.map(role => dialog.groundRoleLabels[dialog.groundRoles.indexOf(role)]).join(" and ")+". Choose a brush above or add ground items to the highlighted slot.";
+                        if (dialog.awaitingResult) {
+                            dialog.invalidate();
                             return;
                         }
-                        dialog.targetDocument=Backend.otbmReader; dialog.targetClient=dialog.clientKey;
-                        dialog.resultInvalidated=false; dialog.awaitingResult=true; dialog.status="Generating…";
-                        Backend.luaScripts.runProfile(dialog.profile,dialog.mapCtrl.luaGeneratorItemInfo(dialog.profile));
+                        dialog.invalidate();
+                        dialog.error = false;
+                        if (dialog.profile.clientKey && dialog.profile.clientKey !== dialog.clientKey) {
+                            dialog.error = true;
+                            dialog.status =
+                                "This profile belongs to another client. Duplicate it for this client and check the materials.";
+                            return;
+                        }
+                        const missing = ["background", "floor"].filter(
+                            role => !dialog.slotEntries(role).length
+                        );
+                        if (missing.length) {
+                            dialog.error = true;
+                            category.currentIndex = 0;
+                            dialog.activeRole = missing[0];
+                            dialog.status =
+                                "Add ground materials to " +
+                                missing
+                                    .map(role => dialog.groundRoleLabels[dialog.groundRoles.indexOf(role)])
+                                    .join(" and ") +
+                                ". Choose a brush above or add ground items to the highlighted slot.";
+                            return;
+                        }
+                        dialog.targetDocument = Backend.otbmReader;
+                        dialog.targetClient = dialog.clientKey;
+                        dialog.resultInvalidated = false;
+                        dialog.awaitingResult = true;
+                        dialog.status = "Generating…";
+                        Backend.luaScripts.runProfile(
+                            dialog.profile,
+                            dialog.mapCtrl.luaGeneratorItemInfo(dialog.profile)
+                        );
                     }
                 }
                 DmeButton { objectName:"applyCustomMap"; text:"Apply"; width:80; variant:"primary"; enabled:dialog.mapCtrl.luaPreviewActive && !Backend.luaScripts.busy; onClicked: {

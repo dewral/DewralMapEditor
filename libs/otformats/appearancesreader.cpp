@@ -19,9 +19,7 @@ constexpr int kSheetSize = 384;
 constexpr int kSheetBytes = kSheetSize * kSheetSize * 4;
 constexpr int kCell = 32;
 
-// ---------------------------------------------------------------------------
-// Minimal protobuf wire reader (proto2, the subset appearances.proto uses).
-// ---------------------------------------------------------------------------
+// Minimal protobuf wire reader for the proto2 subset used by appearances.proto.
 class Pb
 {
 public:
@@ -299,10 +297,6 @@ QHash<QString, std::weak_ptr<AppearanceSpriteSource>> &registry()
 
 } // namespace
 
-// ---------------------------------------------------------------------------
-// AppearanceSpriteSource
-// ---------------------------------------------------------------------------
-
 bool AppearanceSpriteSource::loadCatalog(const QString &catalogPath, QString *error)
 {
     QFile file(catalogPath);
@@ -551,10 +545,6 @@ std::shared_ptr<AppearanceSpriteSource> AppearanceSpriteSource::lookup(const QSt
     std::lock_guard<std::mutex> lock(registryMutex());
     return registry().value(normalizedKey(catalogPath)).lock();
 }
-
-// ---------------------------------------------------------------------------
-// AppearancesReader
-// ---------------------------------------------------------------------------
 
 QString AppearancesReader::catalogPathFor(const QString &folder)
 {

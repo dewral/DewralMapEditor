@@ -1543,7 +1543,10 @@ DmeDialog {
                                     from: 0
                                     to: 1000000
                                     value: doodadChoice.chance
-                                    onValueModified: { dItems.setProperty(doodadChoice.index, "chance", value); root.doodadSaveError = ""; }
+                                    onValueModified: {
+                                        dItems.setProperty(doodadChoice.index, "chance", value);
+                                        root.doodadSaveError = "";
+                                    }
                                 }
                                 Text {
                                     objectName: "brushManagerDoodadChance" + doodadChoice.index

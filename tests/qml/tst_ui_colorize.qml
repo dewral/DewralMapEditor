@@ -14,8 +14,15 @@ Item {
     TestCase {
         name: "UiColorize"
         when: windowShown
-        function init() { Backend.uiTheme.style = "fluent-dark"; Backend.uiTheme.resetUiColors(); Backend.uiTheme.highlightedColor = ""; }
-        function cleanup() { Backend.uiTheme.resetUiColors(); Backend.uiTheme.highlightedColor = ""; }
+        function init() {
+            Backend.uiTheme.style = "fluent-dark";
+            Backend.uiTheme.resetUiColors();
+            Backend.uiTheme.highlightedColor = "";
+        }
+        function cleanup() {
+            Backend.uiTheme.resetUiColors();
+            Backend.uiTheme.highlightedColor = "";
+        }
         function test_liveColorsAndInheritance() {
             verify(Backend.uiTheme.setUiColor("selected", "#355066"));
             tryCompare(sample, "color", "#355066");

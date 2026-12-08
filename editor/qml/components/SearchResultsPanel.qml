@@ -80,12 +80,15 @@ FocusScope {
             Qt.callLater(startPendingSearch);
             return;
         }
-        if (response.cancelled === true) { status = "Search cancelled."; return; }
+        if (response.cancelled === true) {
+            status = "Search cancelled.";
+            return;
+        }
         rowModel.clear();
         results = response.results || [];
         total = response.total || 0;
         truncated = response.truncated === true;
-        expanded = ({});
+        expanded = {};
         rebuildRows();
         status = total ? "" : "No matching items found.";
     }
@@ -129,7 +132,7 @@ FocusScope {
         const next = [];
         const query = filter.text.trim().toLowerCase();
         function append(item, key, level) {
-            next.push({key: key, level: level});
+            next.push({ key: key, level: level });
             if (expanded[key] && item.contents) {
                 for (let i = 0; i < item.contents.length; ++i)
                     append(item.contents[i], key + "/" + i, level + 1);
@@ -137,7 +140,15 @@ FocusScope {
         }
         for (let i = 0; i < results.length; ++i) {
             const item = results[i];
-            const text = [item.name, item.serverId, item.actionId || "", item.uniqueId || "", item.containerPath].join(" ").toLowerCase();
+            const text = [
+                item.name,
+                item.serverId,
+                item.actionId || "",
+                item.uniqueId || "",
+                item.containerPath
+            ]
+                .join(" ")
+                .toLowerCase();
             if (!query || text.indexOf(query) >= 0) append(item, String(i), 0);
         }
         return next;
@@ -278,7 +289,12 @@ FocusScope {
         function onModelReset() { panel.invalidateResults(); }
     }
     Keys.onEscapePressed: event => { close(); event.accepted = true; }
-    onVisibleChanged: { if (!visible) { questMenu.close(); questExport.close(); } }
+    onVisibleChanged: {
+        if (!visible) {
+            questMenu.close();
+            questExport.close();
+        }
+    }
 
     DmeMenu {
         id: questMenu; objectName: "searchResultsQuestMenu"
@@ -411,7 +427,11 @@ FocusScope {
         DmeTextField {
             id: filter; objectName: "searchResultsFilter"
             width: parent.width; placeholderText: "Filter name, item ID, AID or UID…"
-            onTextChanged: { questMenu.close(); questExport.close(); panel.rebuildRows(); }
+            onTextChanged: {
+                questMenu.close();
+                questExport.close();
+                panel.rebuildRows();
+            }
         }
         Row {
             id: summaryRow

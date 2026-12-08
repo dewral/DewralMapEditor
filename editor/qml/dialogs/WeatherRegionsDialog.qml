@@ -57,8 +57,9 @@ DmeDialog {
         const defaults={"fogOpacity":100,"rainOpacity":70,"rainSpeed":1,"transition":5,"gustPeriod":12,"fogScale":1,"fogTurbulence":25,"variation":0,"rainThickness":1,"fogSpeed":1,"rainColor":"#B6D9F0","rainLength":12,"fogColor":"#D5E2E8"};for(const key of Object.keys(defaults))result[key]=draft['weather'+key[0].toUpperCase()+key.slice(1)];result.indoorFog=!!(document && document.selected.indoorFog);result.indoorFireflies=!!(document && document.selected.indoorFireflies);return result;
     }
     function updatePreview() {
-        if(testing)return;
-        regionLayer.previewOverride=configuration();regionLayer.previewEnabled=true;
+        if (testing) return;
+        regionLayer.previewOverride = configuration();
+        regionLayer.previewEnabled = true;
     }
     function loadDraft(force) {
         if(!document)return;
@@ -77,47 +78,83 @@ DmeDialog {
         updatePreview();
     }
     function setMode(test) {
-        if(regionLayer.testingMap && !test){stopTest();}
-        regionLayer.testingMap=test;
-        if(test){regionLayer.stop(false);regionLayer.editing=false;}
-        if(!test){loadDraft(false);updatePreview();}
+        if (regionLayer.testingMap && !test) {
+            stopTest();
+        }
+        regionLayer.testingMap = test;
+        if (test) {
+            regionLayer.stop(false);
+            regionLayer.editing = false;
+        }
+        if (!test) {
+            loadDraft(false);
+            updatePreview();
+        }
     }
-    function openMode(mode) { setMode(mode==="test");open(); }
+    function openMode(mode) {
+        setMode(mode === "test");
+        open();
+    }
     function saveWeather() {
-        if(!document)return false;
-        return document.applyWeather(configuration(),minimum.value,maximum.value,stopAfter);
+        if (!document) return false;
+        return document.applyWeather(configuration(), minimum.value, maximum.value, stopAfter);
     }
     function startTest() {
-        mapSettings.weatherEnabled=true;mapSettings.weatherPaused=false;
-        if(document)document.setTestTimeout(autoStopTest?testDuration.value:0);
+        mapSettings.weatherEnabled = true;
+        mapSettings.weatherPaused = false;
+        if (document) document.setTestTimeout(autoStopTest ? testDuration.value : 0);
     }
-    function stopTest() { if(document)document.setTestTimeout(0);mapSettings.weatherEnabled=false; }
+    function stopTest() {
+        if (document) document.setTestTimeout(0);
+        mapSettings.weatherEnabled = false;
+    }
     function testChanged() {
-        if(!testing){updatePreview();return;}
-        if(mapSettings.weatherEnabled && !mapSettings.weatherPaused && autoStopTest){if(document)document.setTestTimeout(testDuration.value);}
-        else if(document)document.setTestTimeout(0);
+        if (!testing) {
+            updatePreview();
+            return;
+        }
+        if (mapSettings.weatherEnabled && !mapSettings.weatherPaused && autoStopTest) {
+            if (document) document.setTestTimeout(testDuration.value);
+        } else if (document) document.setTestTimeout(0);
     }
     function smokePreview() {
-        const previous=document.preview.rain || 0;
+        const previous = document.preview.rain || 0;
         mixControls.preset(1);
-        if(regionLayer.previewWeather.rain<=0 || (document.preview.rain || 0)!==previous)return false;
-        minimum.value=60;maximum.value=60;stopAfter=true;
-        if(!saveWeather() || document.preview.rain!==55 || !document.preview.stopAfter)return false;
-        const saved=JSON.stringify(document.preview);
-        setMode(true);mixControls.preset(3);startTest();
-        if(!mapSettings.weatherEnabled || mapSettings.weatherSnow!==65 || JSON.stringify(document.preview)!==saved)return false;
-        stopTest();setMode(false);
-        return document.preview.rain===55 && !mapSettings.weatherEnabled;
+        if (regionLayer.previewWeather.rain <= 0 || (document.preview.rain || 0) !== previous) return false;
+        minimum.value = 60;
+        maximum.value = 60;
+        stopAfter = true;
+        if (!saveWeather() || document.preview.rain !== 55 || !document.preview.stopAfter) return false;
+        const saved = JSON.stringify(document.preview);
+        setMode(true);
+        mixControls.preset(3);
+        startTest();
+        if (
+            !mapSettings.weatherEnabled ||
+            mapSettings.weatherSnow !== 65 ||
+            JSON.stringify(document.preview) !== saved
+        )
+            return false;
+        stopTest();
+        setMode(false);
+        return document.preview.rain === 55 && !mapSettings.weatherEnabled;
     }
     function startTimedSmoke() {
-        timedSmokeState=JSON.stringify(document.preview);
-        setMode(true);testDuration.value=1;mixControls.preset(1);startTest();
+        timedSmokeState = JSON.stringify(document.preview);
+        setMode(true);
+        testDuration.value = 1;
+        mixControls.preset(1);
+        startTest();
     }
     function verifyTimedSmoke() {
-        const valid=!mapSettings.weatherEnabled && JSON.stringify(document.preview)===timedSmokeState;
-        setMode(false);return valid;
+        const valid = !mapSettings.weatherEnabled && JSON.stringify(document.preview) === timedSmokeState;
+        setMode(false);
+        return valid;
     }
-    onAboutToShow: {loadDraft(false);if(!testing)updatePreview();}
+    onAboutToShow: {
+        loadDraft(false);
+        if (!testing) updatePreview();
+    }
     Connections { target:dialog.document;function onSelectionChanged(){dialog.loadDraft(true);} }
     onDocumentChanged: {loadedRegion="";}
     Connections { target:dialog.document; function onTestTimedOut(){dialog.stopTest();} }

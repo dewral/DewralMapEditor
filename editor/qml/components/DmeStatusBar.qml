@@ -75,19 +75,32 @@ Rectangle {
         onInkChanged: requestPaint()
         onKindChanged: requestPaint()
         onPaint: {
-            const c = getContext("2d"); c.clearRect(0,0,width,height);
-            c.scale(width/20,height/20);
-            c.strokeStyle = ink; c.lineWidth = 1.5; c.beginPath();
+            const c = getContext("2d");
+            c.clearRect(0, 0, width, height);
+            c.scale(width / 20, height / 20);
+            c.strokeStyle = ink;
+            c.lineWidth = 1.5;
+            c.beginPath();
             if (kind === "selection") {
-                for (const x of [3,17]) for (const y of [3,17]) {
-                    c.moveTo(x,y+(y===3?5:-5)); c.lineTo(x,y); c.lineTo(x+(x===3?5:-5),y);
-                }
+                for (const x of [3, 17])
+                    for (const y of [3, 17]) {
+                        c.moveTo(x, y + (y === 3 ? 5 : -5));
+                        c.lineTo(x, y);
+                        c.lineTo(x + (x === 3 ? 5 : -5), y);
+                    }
             } else if (kind === "item") {
-                c.rect(3,7,10,10); c.rect(7,3,10,10);
+                c.rect(3, 7, 10, 10);
+                c.rect(7, 3, 10, 10);
             } else {
-                c.arc(10,10,6,0,Math.PI*2);
-                c.moveTo(10,0); c.lineTo(10,6); c.moveTo(10,14); c.lineTo(10,20);
-                c.moveTo(0,10); c.lineTo(6,10); c.moveTo(14,10); c.lineTo(20,10);
+                c.arc(10, 10, 6, 0, Math.PI * 2);
+                c.moveTo(10, 0);
+                c.lineTo(10, 6);
+                c.moveTo(10, 14);
+                c.lineTo(10, 20);
+                c.moveTo(0, 10);
+                c.lineTo(6, 10);
+                c.moveTo(14, 10);
+                c.lineTo(20, 10);
             }
             c.stroke();
         }

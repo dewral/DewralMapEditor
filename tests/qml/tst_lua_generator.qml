@@ -11,14 +11,26 @@ Item {
         id: mapStub
         property int floor: 7
         property int applied: 0
-        function applyLuaPatch(patch,x,y,z) { ++applied; return {success:true,tileCount:1}; }
+        function applyLuaPatch(patch, x, y, z) {
+            ++applied;
+            return { success: true, tileCount: 1 };
+        }
     }
     Dialogs.LuaGeneratorDialog { id: dialog; mapCtrl: mapStub }
     TestCase {
         name: "LuaGeneratorPanel"
         when: windowShown
-        function init() { Backend.uiTheme.style="fluent-dark"; Backend.luaScripts.busy=false; dialog.pendingPatch=null; mapStub.applied=0; dialog.open(); }
-        function cleanup() { Backend.luaScripts.busy=false; dialog.close(); }
+        function init() {
+            Backend.uiTheme.style = "fluent-dark";
+            Backend.luaScripts.busy = false;
+            dialog.pendingPatch = null;
+            mapStub.applied = 0;
+            dialog.open();
+        }
+        function cleanup() {
+            Backend.luaScripts.busy = false;
+            dialog.close();
+        }
         function test_generateThenApply() {
             const apply=findChild(dialog,"applyLua");
             verify(!apply.enabled);

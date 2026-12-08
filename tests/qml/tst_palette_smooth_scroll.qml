@@ -14,7 +14,10 @@ Item {
     TestCase {
         name: "PaletteSmoothScroll"
         when: windowShown
-        function init() { scroll.cancel(); view.contentY = view.originY; }
+        function init() {
+            scroll.cancel();
+            view.contentY = view.originY;
+        }
         function test_steps_accumulate_and_reverse() {
             scroll.scrollBy(100, false);
             scroll.scrollBy(100, false);

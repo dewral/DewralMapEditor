@@ -132,15 +132,35 @@ Rectangle {
                 ToolTip.text: modelData.name
                 onClicked: {
                     switch (modelData.op) {
-                    case "new": root.newRequested(); break;
-                    case "open": root.openRequested(); break;
-                    case "save": root.saveRequested(); break;
-                    case "saveAs": root.saveAsRequested(); break;
-                    case "undo": if(root.mapView.weatherEditing)root.mapView.weatherDocument.undoGeometry();else root.mapView.undo(); break;
-                    case "redo": if(root.mapView.weatherEditing)root.mapView.weatherDocument.redoGeometry();else root.mapView.redo(); break;
-                    case "cut": root.mapView.cutSelection(); break;
-                    case "copy": root.mapView.copySelection(); break;
-                    case "paste": root.mapView.startPasting(); break;
+                        case "new":
+                            root.newRequested();
+                            break;
+                        case "open":
+                            root.openRequested();
+                            break;
+                        case "save":
+                            root.saveRequested();
+                            break;
+                        case "saveAs":
+                            root.saveAsRequested();
+                            break;
+                        case "undo":
+                            if (root.mapView.weatherEditing) root.mapView.weatherDocument.undoGeometry();
+                            else root.mapView.undo();
+                            break;
+                        case "redo":
+                            if (root.mapView.weatherEditing) root.mapView.weatherDocument.redoGeometry();
+                            else root.mapView.redo();
+                            break;
+                        case "cut":
+                            root.mapView.cutSelection();
+                            break;
+                        case "copy":
+                            root.mapView.copySelection();
+                            break;
+                        case "paste":
+                            root.mapView.startPasting();
+                            break;
                     }
                 }
                 }
@@ -388,7 +408,10 @@ Rectangle {
             width: root.tibiaUi ? 72 : 92; height: root.tibiaUi ? 28 : 24; anchors.verticalCenter: parent.verticalCenter
             padding: 4
             focusPolicy: Qt.NoFocus
-            onClicked: { lightingControls.paletteOpen = true; lightingPopup.open(); }
+            onClicked: {
+                lightingControls.paletteOpen = true;
+                lightingPopup.open();
+            }
             contentItem: Item {
                 Rectangle {
                     width: root.tibiaUi ? 14 : 16; height: width; anchors.verticalCenter: parent.verticalCenter
@@ -421,7 +444,10 @@ Rectangle {
     MouseArea {
         x: lightSwitch.x; y: lightSwitch.y; width: lightSwitch.width; height: lightSwitch.height
         acceptedButtons: Qt.RightButton
-        onClicked: { lightingControls.paletteOpen = true; lightingPopup.open(); }
+        onClicked: {
+            lightingControls.paletteOpen = true;
+            lightingPopup.open();
+        }
     }
     Popup {
         id: lightingPopup

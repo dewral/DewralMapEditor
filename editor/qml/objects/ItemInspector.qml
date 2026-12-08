@@ -14,9 +14,9 @@ Item {
     readonly property bool isOutfit: Backend.objectEditor.category===1
     readonly property bool editable: Backend.objectEditor.loaded && inspector.isItem && Backend.objectEditor.selected>=0
     readonly property int spriteSize: Number(String(Backend.objectEditor.info.spriteDimension || "32x32").split("x")[0]) || 32
-    function showProperties() { tabIndex=1; forceActiveFocus() }
+    function showProperties() { tabIndex=0; forceActiveFocus() }
     function syncSelection() {
-        if (tabIndex === 2 && (!isItem || !Boolean(Backend.objectEditor.info.otb))) tabIndex = 0
+        if (tabIndex === 1 && (!isItem || !Boolean(Backend.objectEditor.info.otb))) tabIndex = 0
         let folder=String(Backend.objectEditor.info.folder||"")
         if(folder!==projectKey) { projectKey=folder; selectedKey=""; pendingDrafts=({}); changes=({}) }
         let key=Backend.objectEditor.category+":"+(Backend.objectEditor.details.itemId ?? "")
@@ -25,7 +25,6 @@ Item {
             selectedKey=key
             changes=pendingDrafts[key] || ({})
             previewFrame=0; outfitGroup=0; outfitLayer=0; outfitDirection=2; animate=false
-            Qt.callLater(function() { if (textureScroll.contentItem) textureScroll.contentItem.contentY=0 })
         }
         draft=Object.assign({},Backend.objectEditor.details,changes)
     }
@@ -35,8 +34,30 @@ Item {
     property var changes: ({})
     property var serverDraft: ({})
     property var serverChanges: ({})
+    /** 0: client (.dat) properties, 1: server (.otb) attributes. */
     property int tabIndex: 0
-    property real textureZoom: 1
+    /** The object workspace; holds the selected sprite and the sprite library toggle. */
+    property var owner: null
+    readonly property string previewSummary: {
+        if (!Backend.objectEditor.loaded || Backend.objectEditor.selected < 0) return ""
+        const group=inspector.activeFrameGroup
+        let parts=["Zoom "+inspector.textureZoom+"×",(group.itemWidth||1)+"×"+(group.itemHeight||1)+" tiles",inspector.patternCount+" pattern(s)",(group.frames||1)+" frame(s)"]
+        if (inspector.draft.hasOffset) parts.push("offset "+(inspector.draft.offsetX||0)+","+(inspector.draft.offsetY||0))
+        parts.push(inspector.spriteSize+" px sprites")
+        return parts.join(" · ")
+    }
+    readonly property string headerText: {
+        if (Backend.objectEditor.selected < 0) return ""
+        const name=String(inspector.serverDraft.name||"")
+        let text=(name.length ? name : String(Backend.objectEditor.details.title||""))+" · client "+(Backend.objectEditor.details.itemId??"")
+        if (inspector.isItem && Backend.objectEditor.serverId>=0) text+=" · server "+Backend.objectEditor.serverId
+        return text
+    }
+    readonly property var currentSpriteIds: {
+        const revision=Backend.objectEditor.revision
+        return inspector.activeFrameGroup.spriteIds || []
+    }
+    property real textureZoom: 2
     property bool editPixelsMode: false
     property int previewFrame: 0
     property int outfitGroup: 0
@@ -159,10 +180,12 @@ Item {
         property bool available: true
         property bool textureField: false
         property var dataSource: inspector.draft
-        spacing: 8
-        Layout.alignment: Qt.AlignRight
-        Label { text: caption+":"; color: Colors.c("muted"); Layout.preferredWidth: 120; horizontalAlignment: Text.AlignRight }
-        SpinBox { from: minimum; to: maximum; value: dataSource[field] ?? minimum; enabled: available && (inspector.editable || (textureField && Backend.objectEditor.loaded && Backend.objectEditor.selected>=0)); editable: true; implicitWidth: 144; implicitHeight: 30; onValueModified: {
+        /** Caption width: -1 sizes it to the text, 0 hides the caption. */
+        property int labelWidth: 120
+        property int fieldWidth: 144
+        spacing: 6
+        Label { visible: numberField.labelWidth !== 0; text: caption; color: Colors.c("muted"); Layout.preferredWidth: numberField.labelWidth > 0 ? numberField.labelWidth : implicitWidth }
+        SpinBox { from: minimum; to: maximum; value: dataSource[field] ?? minimum; enabled: available && (inspector.editable || (textureField && Backend.objectEditor.loaded && Backend.objectEditor.selected>=0)); editable: true; implicitWidth: numberField.fieldWidth; implicitHeight: 26; onValueModified: {
             if (textureField && !inspector.isItem) {
                 if (Backend.objectEditor.setTextureValue(inspector.outfitGroup,field,value)) {
                     inspector.saveError=""
@@ -194,9 +217,9 @@ Item {
         property var choices
         property bool available: true
         property bool wide: false
+        property int labelWidth: 120
         Layout.fillWidth: wide
-        Layout.alignment: Qt.AlignRight
-        Label { text: choiceRow.caption+":"; color: Colors.c("muted"); Layout.preferredWidth: choiceRow.wide ? 32 : 120; horizontalAlignment: Text.AlignRight }
+        Label { visible: choiceRow.labelWidth !== 0; text: choiceRow.caption; color: Colors.c("muted"); Layout.preferredWidth: choiceRow.labelWidth }
         ComboBox {
             Layout.fillWidth: choiceRow.wide
             implicitWidth: 170; implicitHeight: 26
@@ -212,522 +235,529 @@ Item {
             onActivated: inspector.edit(choiceRow.field,currentValue)
         }
     }
-    component Toggle: CheckBox {
-        id: toggleControl
-        spacing: 7
+    /** Square check box used for flags; with `field` set it edits that draft flag. */
+    component FlagBox: CheckBox {
+        id: flagBox
+        property string field: ""
+        spacing: 6
         leftPadding: 0; rightPadding: 0
-        implicitHeight: 27
+        implicitHeight: 24
+        enabled: field.length === 0 || inspector.editable
+        checked: field.length > 0 && Boolean(inspector.draft[field])
+        onClicked: if (field.length > 0) inspector.edit(field, checked)
         opacity: enabled ? 1 : 0.45
         indicator: Rectangle {
-            implicitWidth: 30; implicitHeight: 16
-            x: 0; y: Math.round((toggleControl.height-height)/2)
-            radius: height/2
-            color: toggleControl.checked ? Colors.c("accent") : Colors.c("pressed")
-            border.color: toggleControl.checked ? Colors.c("accent") : "#707a81"
-            border.width: 1
-            Rectangle {
-                width: 12; height: 12; radius: 6
-                y: 2; x: toggleControl.checked ? parent.width-width-2 : 2
-                color: toggleControl.checked ? "#f2f8fc" : "#aab5be"
-                border.color: toggleControl.checked ? "#ffffff" : "#c4ccd2"
-                Behavior on x { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
+            implicitWidth: 14; implicitHeight: 14
+            x: 0; y: Math.round((flagBox.height - height) / 2)
+            radius: 2
+            color: flagBox.checked ? Colors.c("accent") : Colors.c("field")
+            border.color: flagBox.checked ? Colors.c("accent") : Colors.c("placeholder")
+            Text {
+                anchors.centerIn: parent
+                visible: flagBox.checked
+                text: "✓"
+                color: "#ffffff"
+                font.pixelSize: 11
+                font.bold: true
             }
         }
         contentItem: Text {
-            leftPadding: toggleControl.indicator.width+toggleControl.spacing
-            text: toggleControl.text; color: Colors.c("text")
-            font: toggleControl.font
+            leftPadding: flagBox.indicator.width + flagBox.spacing
+            text: flagBox.text
+            color: Colors.c("text")
+            font: flagBox.font
             verticalAlignment: Text.AlignVCenter
             elide: Text.ElideRight
         }
     }
-    component Flag: Toggle {
-        property string field
-        text: ""
-        enabled: inspector.editable
-        checked: Boolean(inspector.draft[field])
-        implicitHeight: 27
-        onClicked: inspector.edit(field,checked)
+    component SectionTitle: Label {
+        Layout.fillWidth: true
+        Layout.topMargin: 6
+        font.bold: true
+        color: Colors.c("text")
+        bottomPadding: 3
+        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Colors.c("border") }
     }
-    component PlacementRadio: RadioButton {
-        id: placementRadio
-        spacing: 7; leftPadding: 0; rightPadding: 0
-        implicitHeight: 27
-        indicator: Rectangle {
-            width: 16; height: 16; radius: 8
-            x: 0; y: Math.round((placementRadio.height-height)/2)
-            color: Colors.c("button"); border.color: placementRadio.checked ? Colors.c("accent") : "#596672"; border.width: 1
-            Rectangle {
-                anchors.centerIn: parent; width: 8; height: 8; radius: 4
-                visible: placementRadio.checked; color: "#e7f5ff"
-            }
-        }
-        contentItem: Text {
-            leftPadding: placementRadio.indicator.width+placementRadio.spacing
-            text: placementRadio.text; color: Colors.c("text"); font: placementRadio.font
-            verticalAlignment: Text.AlignVCenter
-        }
-    }
-    component PropertyGroup: GroupBox {
-        id: group
+    /** One attribute: a flag that enables it, followed by its value fields. */
+    component AttributeRow: RowLayout {
+        id: attributeRow
         property string caption
         property string field
-        property bool supported: true
-        Layout.fillWidth: true
-        topPadding: 27; bottomPadding: 10; leftPadding: 12; rightPadding: 12
-        label: Rectangle {
-            x: 10; height: 27
-            width: groupLabel.implicitWidth+12
-            color: Colors.c("surface")
-            Flag {
-                id: groupLabel
-                anchors { left: parent.left; leftMargin: 6; verticalCenter: parent.verticalCenter }
-                text: group.caption; field: group.field
-                enabled: inspector.editable && group.supported
-            }
-        }
-        background: Rectangle { y: 12; height: parent.height-12; color: Colors.c("surface"); border.color: Colors.c("border"); radius: 2 }
-    }
-    component Section: GroupBox {
-        id: section
-        Layout.fillWidth: true
-        topPadding: 29; bottomPadding: 10; leftPadding: 10; rightPadding: 10
-        label: Label { text: section.title.toUpperCase(); color: Colors.c("text"); font.bold: true; font.pixelSize: 11; leftPadding: 2 }
-        background: Item { Rectangle { x: 0; y: 20; width: parent.width; height: 1; color: Colors.c("border") } }
+        default property alias fields: attributeFields.data
+        spacing: 6
+        FlagBox { text: attributeRow.caption; field: attributeRow.field; Layout.preferredWidth: 110 }
+        RowLayout { id: attributeFields; spacing: 8 }
     }
 
-    ColumnLayout {
-        anchors { fill: parent; bottomMargin: 38 }
-        spacing: 8
-        RowLayout {
-            spacing: 3
-            Repeater { model: ["Texture","Properties","Attributes"]
-                Tool { required property int index; required property string modelData; objectName: index === 2 ? "serverAttributesTab" : "inspectorTab" + index; text: modelData; visible: index !== 2 || (inspector.isItem && Boolean(Backend.objectEditor.info.otb)); checked: inspector.tabIndex===index; implicitWidth: 96; implicitHeight: 28; onClicked: inspector.tabIndex=index }
+    SplitView {
+        id: inspectorSplit
+        anchors.fill: parent
+        orientation: Qt.Horizontal
+        handle: Rectangle {
+            implicitWidth: 6
+            color: "transparent"
+            Rectangle {
+                anchors.centerIn: parent
+                width: 2; height: 28; radius: 1
+                color: SplitHandle.hovered ? Colors.c("accent") : Colors.c("border")
             }
-            Item { Layout.fillWidth: true }
         }
-        StackLayout {
-            currentIndex: inspector.tabIndex
-            Layout.fillWidth: true; Layout.fillHeight: true
-            ScrollView {
-                id: textureScroll; clip: true
-                contentWidth: availableWidth
-                ColumnLayout {
-                    width: textureScroll.availableWidth; spacing: 10
-                    Section {
-                        title: "Appearance"
-                        Layout.preferredHeight: Math.max(220,inspector.height-380)
-                        Layout.minimumHeight: appearanceLayout.implicitHeight+40
-                        ColumnLayout {
-                            id: appearanceLayout; anchors.fill: parent; spacing: 8
-                            GridLayout {
-                                Layout.fillWidth: true; columns: inspector.width<540 ? 1 : 2
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    Label { text: "Zoom:"; color: Colors.c("muted") }
-                                    Slider { from: 0.5; to: 10; value: inspector.textureZoom; stepSize: 0.1; Layout.preferredWidth: 100; onMoved: inspector.textureZoom=value }
-                                    Label { text: inspector.textureZoom.toFixed(1)+"x"; color: Colors.c("accent") }
-                                    Repeater {
-                                        model: inspector.isOutfit ? [["↑","North"],["→","East"],["↓","South"],["←","West"]] : []
-                                        Tool {
-                                            required property int index; required property var modelData
-                                            text: modelData[0]; tip: modelData[1]; checked: inspector.outfitDirection===index
-                                            implicitWidth: 25; implicitHeight: 25; padding: 2
-                                            onClicked: inspector.outfitDirection=index
-                                        }
-                                    }
-                                    Item { Layout.fillWidth: true }
-                                    Label { text: inspector.isOutfit ? ["North","East","South","West"][inspector.outfitDirection] : "South"; color: Colors.c("muted") }
-                                }
-                                RowLayout {
-                                    Layout.alignment: Qt.AlignRight
-                                    Toggle { text: "Edit Pixels"; enabled: Backend.objectEditor.loaded && Backend.objectEditor.selected>=0; checked: inspector.editPixelsMode; onClicked: inspector.editPixelsMode=checked; hoverEnabled: true; ToolTip.visible: hovered; ToolTip.text: "Choose a sprite cell in the preview to paint its pixels." }
-                                    Toggle { text: "Film Roll"; checked: inspector.filmVisible; onClicked: inspector.filmVisible=checked }
-                                }
-                            }
-                            Flickable {
-                                id: previewFlick
-                                Layout.fillWidth: true; Layout.fillHeight: true
-                                Layout.minimumHeight: Math.min(520,Math.max(150,previewSurface.height+12))
-                                Layout.preferredHeight: Layout.minimumHeight
-                                clip: true; boundsBehavior: Flickable.StopAtBounds
-                                contentWidth: Math.max(width,previewSurface.width)
-                                contentHeight: Math.max(height,previewSurface.height)
-                                function centerPreview() {
-                                    contentX=Math.max(0,(contentWidth-width)/2)
-                                    contentY=Math.max(0,(contentHeight-height)/2)
-                                }
-                                onContentWidthChanged: Qt.callLater(centerPreview)
-                                onContentHeightChanged: Qt.callLater(centerPreview)
-                                onWidthChanged: Qt.callLater(centerPreview)
-                                onHeightChanged: Qt.callLater(centerPreview)
-                                ScrollBar.horizontal: ScrollBar { policy: previewFlick.contentWidth>previewFlick.width ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
-                                ScrollBar.vertical: ScrollBar { policy: previewFlick.contentHeight>previewFlick.height ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
-                                Item {
-                                    id: previewSurface
-                                    objectName: "patternPreviewSurface"
-                                    x: Math.max(0,(previewFlick.width-width)/2)
-                                    y: Math.max(0,(previewFlick.height-height)/2)
-                                    width: inspector.previewColumns*inspector.patternCellWidth
-                                    height: Math.ceil(inspector.shownPatternCount/inspector.previewColumns)*inspector.patternCellHeight
-                                    Repeater {
-                                        id: patternPreviewRepeater
-                                        objectName: "patternPreviewRepeater"
-                                        model: inspector.shownPatternCount
-                                        delegate: Item {
-                                            required property int index
-                                            readonly property int sourcePattern: inspector.isOutfit ? inspector.outfitPattern : index
-                                            objectName: "patternPreviewTile"
-                                            x: (index%inspector.previewColumns)*inspector.patternCellWidth
-                                            y: Math.floor(index/inspector.previewColumns)*inspector.patternCellHeight
-                                            width: inspector.patternCellWidth
-                                            height: inspector.patternCellHeight
-                                            Checker { anchors.fill: parent; z: -1 }
-                                            Image {
-                                                anchors.fill: parent
-                                                source: {
-                                                    let revision=Backend.objectEditor.revision
-                                                    return parent.sourcePattern<inspector.savedPatternCount ? Backend.objectEditor.preview(Backend.objectEditor.selected,inspector.previewFrame,parent.sourcePattern,inspector.outfitGroup,inspector.isOutfit ? inspector.outfitLayer : -1) : ""
-                                                }
-                                                smooth: false; cache: false
-                                            }
-                                            MouseArea {
-                                                anchors.fill: parent
-                                                z: 3
-                                                enabled: inspector.editPixelsMode
-                                                cursorShape: Qt.CrossCursor
-                                                onClicked: function(mouse) {
-                                                    const cell=inspector.spriteSize*inspector.textureZoom
-                                                    const x=Math.floor(mouse.x/cell)
-                                                    const y=Math.floor(mouse.y/cell)
-                                                    if(Backend.objectEditor.beginPixelEdit(inspector.outfitGroup,inspector.previewFrame,parent.sourcePattern,
-                                                                              inspector.isOutfit ? inspector.outfitLayer : 0,x,y)) {
-                                                        inspector.editPixelsMode=false
-                                                        pixelEditor.open()
-                                                    }
-                                                }
-                                            }
-                                            Rectangle {
-                                                anchors.right: parent.right; anchors.bottom: parent.bottom
-                                                width: Math.min(parent.width,(inspector.activeFrameGroup.cropSize||32)*inspector.textureZoom)
-                                                height: Math.min(parent.height,(inspector.activeFrameGroup.cropSize||32)*inspector.textureZoom)
-                                                visible: inspector.cropVisible; color: "transparent"; border.color: "#39d56f"; border.width: 1; z: 2
-                                            }
-                                        }
-                                    }
-                                    Canvas {
-                                        anchors.fill: parent; visible: inspector.gridVisible; z: 1
-                                        onWidthChanged: requestPaint(); onHeightChanged: requestPaint(); onVisibleChanged: requestPaint()
-                                        onPaint: {
-                                            let c=getContext("2d")
-                                            c.clearRect(0,0,width,height)
-                                            c.strokeStyle="rgba(131,202,250,0.72)"
-                                            c.lineWidth=1
-                                            c.beginPath()
-                                            let cell=inspector.spriteSize*inspector.textureZoom
-                                            let columns=Math.max(1,Math.round(width/cell))
-                                            let rows=Math.max(1,Math.round(height/cell))
-                                            for(let column=0;column<=columns;++column) {
-                                                let x=Math.min(width,column*cell)
-                                                c.moveTo(x,0);c.lineTo(x,height)
-                                            }
-                                            for(let row=0;row<=rows;++row) {
-                                                let y=Math.min(height,row*cell)
-                                                c.moveTo(0,y);c.lineTo(width,y)
-                                            }
-                                            c.stroke()
-                                        }
-                                    }
-                                    DropArea {
-                                        id: textureDropArea
-                                        objectName: "objectTextureDropArea"
-                                        anchors.fill: parent
-                                        z: 3
-                                        enabled: Backend.objectEditor.loaded && Backend.objectEditor.selected >= 0
-                                        onEntered: function(drag) {
-                                            if (drag.hasUrls || (drag.source && drag.source.spriteId > 0)
-                                                    || drag.formats.indexOf("application/x-oteditor-sprite-id") >= 0)
-                                                drag.accept(Qt.CopyAction)
-                                            else drag.accepted = false
-                                        }
-                                        onDropped: function(drop) {
-                                            const group = inspector.isOutfit ? inspector.outfitGroup : 0
-                                            const layer = inspector.isOutfit ? inspector.outfitLayer : 0
-                                            const column = Math.floor(drop.x / inspector.patternCellWidth)
-                                            const row = Math.floor(drop.y / inspector.patternCellHeight)
-                                            const displayedPattern = row * inspector.previewColumns + column
-                                            if (displayedPattern < 0 || displayedPattern >= inspector.shownPatternCount) {
-                                                drop.accepted = false
-                                                return
-                                            }
-                                            const pattern = inspector.isOutfit ? inspector.outfitPattern : displayedPattern
-                                            const width = Math.max(1, Number(inspector.activeFrameGroup.itemWidth || 1))
-                                            const height = Math.max(1, Number(inspector.activeFrameGroup.itemHeight || 1))
-                                            const tileSize = inspector.spriteSize * inspector.textureZoom
-                                            const tileX = width - 1 - Math.floor((drop.x - column * inspector.patternCellWidth) / tileSize)
-                                            const tileY = height - 1 - Math.floor((drop.y - row * inspector.patternCellHeight) / tileSize)
-                                            let ok = false
-                                            if (drop.hasUrls && drop.urls.length)
-                                                ok = Backend.objectEditor.importObjectImage(String(drop.urls[0]), group, inspector.previewFrame,
-                                                                               pattern, layer, tileX, tileY)
-                                            else {
-                                                const spriteId = drop.source && drop.source.spriteId > 0
-                                                    ? drop.source.spriteId
-                                                    : Number(drop.getDataAsString("application/x-oteditor-sprite-id"))
-                                                if (spriteId > 0)
-                                                    ok = Backend.objectEditor.assignSpriteToCell(group, inspector.previewFrame,
-                                                                                    pattern, layer, tileX, tileY, spriteId)
-                                            }
-                                            if (ok) drop.accept(Qt.CopyAction)
-                                            else drop.accepted = false
-                                        }
-                                    }
-                                    Rectangle {
-                                        anchors.fill: parent
-                                        z: 4
-                                        visible: textureDropArea.containsDrag
-                                        color: "transparent"
-                                        border.color: Colors.c("accent")
-                                        border.width: 2
-                                    }
-                                }
-                            }
-                            Label { visible: !inspector.isOutfit && inspector.patternCount>inspector.shownPatternCount; text: "Showing first " + inspector.shownPatternCount + " of " + inspector.patternCount + " patterns"; color: Colors.c("muted") }
-                            RowLayout {
-                                visible: Number(inspector.activeFrameGroup.frames||1)>1
-                                Layout.alignment: Qt.AlignRight
-                                Label { text: "Animations:"; color: Colors.c("muted") }
-                                Slider {
-                                    from: 0; to: Math.max(0,Number(inspector.activeFrameGroup.frames||1)-1); stepSize: 1
-                                    value: inspector.previewFrame; Layout.preferredWidth: 100
-                                    onMoved: { inspector.previewFrame=Math.round(value); inspector.animate=false }
-                                }
-                                Label { text: (inspector.previewFrame+1)+"/"+(inspector.activeFrameGroup.frames||1); color: Colors.c("text"); Layout.preferredWidth: 40 }
-                                Tool { text: inspector.animate ? "Ⅱ" : "▶"; tip: inspector.animate ? "Pause animation" : "Play animation"; implicitWidth: 26; implicitHeight: 24; onClicked: inspector.animate=!inspector.animate }
-                            }
-                            RowLayout {
-                                visible: (inspector.isItem || Backend.objectEditor.category===2) && Boolean(Backend.objectEditor.info.durations) && Number(inspector.activeFrameGroup.frames||1)>1
-                                Layout.alignment: Qt.AlignRight
-                                Label { text: "Minimum duration ("+inspector.totalDuration("minimum")+" ms):"; color: Colors.c("muted") }
-                                SpinBox { id: minimumDuration; objectName: "minimumFrameDuration"; from: 1; to: 60000; value: 100; editable: true; implicitWidth: 144; implicitHeight: 30; onValueModified: inspector.applyFrameDuration("minimum") }
-                            }
-                            RowLayout {
-                                visible: (inspector.isItem || Backend.objectEditor.category===2) && Boolean(Backend.objectEditor.info.durations) && Number(inspector.activeFrameGroup.frames||1)>1
-                                Layout.alignment: Qt.AlignRight
-                                Label { text: "Maximum duration ("+inspector.totalDuration("maximum")+" ms):"; color: Colors.c("muted") }
-                                SpinBox { id: maximumDuration; objectName: "maximumFrameDuration"; from: 1; to: 60000; value: 100; editable: true; implicitWidth: 144; implicitHeight: 30; onValueModified: inspector.applyFrameDuration("maximum") }
-                            }
-                            Rectangle { Layout.fillWidth: true; height: 1; color: Colors.c("border") }
-                            ListView {
-                                Layout.fillWidth: true; Layout.preferredHeight: 70; visible: inspector.filmVisible; orientation: ListView.Horizontal; spacing: 5; clip: true
-                                model: inspector.activeFrameGroup.frames||1
-                                delegate: Rectangle {
-                                    required property int index
-                                    width: 62; height: 66; color: inspector.previewFrame===index ? Colors.c("selected") : Colors.c("surface"); border.color: Colors.c("border")
-                                    Image { anchors.horizontalCenter: parent.horizontalCenter; y: 3; width: 44; height: 44; fillMode: Image.PreserveAspectFit; smooth: false; source: { let rev=Backend.objectEditor.revision; return Backend.objectEditor.preview(Backend.objectEditor.selected,index,inspector.outfitPattern,inspector.outfitGroup,inspector.isOutfit ? inspector.outfitLayer : -1) } }
-                                    Label { anchors.horizontalCenter: parent.horizontalCenter; y: 48; text: index+1; font.pixelSize: 11 }
-                                    MouseArea { anchors.fill: parent; onClicked: { inspector.previewFrame=index; inspector.animate=false } }
-                                }
-                                ScrollBar.horizontal: ScrollBar {}
-                            }
-                            RowLayout {
-                                visible: inspector.isOutfit && Number(inspector.draft.frameGroupCount||1)>1
-                                Layout.alignment: Qt.AlignRight
-                                Label { text: "Group:"; color: Colors.c("muted") }
-                                Slider {
-                                    from: 0; to: Math.max(0,Number(inspector.draft.frameGroupCount||1)-1); stepSize: 1
-                                    value: inspector.outfitGroup; Layout.preferredWidth: 100
-                                    onMoved: { inspector.outfitGroup=Math.round(value); inspector.outfitLayer=0; inspector.previewFrame=0 }
-                                }
-                                Label { text: inspector.outfitGroup===0 ? "Idle / Stand" : "Walking"; color: Colors.c("text"); Layout.preferredWidth: 75 }
-                            }
-                            RowLayout {
-                                visible: inspector.isOutfit && Number(inspector.activeFrameGroup.layers||1)>1
-                                Layout.alignment: Qt.AlignRight
-                                Label { text: "Layer:"; color: Colors.c("muted") }
-                                Slider {
-                                    from: 0; to: Math.max(0,Number(inspector.activeFrameGroup.layers||1)-1); stepSize: 1
-                                    value: inspector.outfitLayer; Layout.preferredWidth: 100
-                                    onMoved: inspector.outfitLayer=Math.round(value)
-                                }
-                                Label { text: (inspector.outfitLayer+1)+"/"+(inspector.activeFrameGroup.layers||1); color: Colors.c("text"); Layout.preferredWidth: 75 }
-                            }
-                            Toggle { text: "Show Crop Size"; implicitHeight: 24; Layout.maximumHeight: 24; checked: inspector.cropVisible; onClicked: inspector.cropVisible=checked }
-                            Toggle { text: "Show Grid"; implicitHeight: 24; Layout.maximumHeight: 24; checked: inspector.gridVisible; onClicked: inspector.gridVisible=checked }
+        Panel {
+            id: previewPanel
+            objectName: "objectPreviewPanel"
+            title: "Preview" + (Backend.objectEditor.details.itemId !== undefined ? " — " + ["Item","Outfit","Effect","Missile"][Backend.objectEditor.category] + " " + Backend.objectEditor.details.itemId : "")
+            SplitView.fillWidth: true
+            SplitView.minimumWidth: 380
+            ColumnLayout {
+                anchors.fill: parent
+                spacing: 6
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+                    Label {
+                        Layout.fillWidth: true
+                        text: inspector.previewSummary
+                        color: Colors.c("muted")
+                        elide: Text.ElideRight
+                    }
+                    Repeater {
+                        model: inspector.isOutfit ? [["↑","North"],["→","East"],["↓","South"],["←","West"]] : []
+                        Tool {
+                            required property int index; required property var modelData
+                            text: modelData[0]; tip: modelData[1]; checked: inspector.outfitDirection===index
+                            implicitWidth: 25; implicitHeight: 25; padding: 2
+                            onClicked: inspector.outfitDirection=index
                         }
                     }
-                    Section {
-                        title: "Has Bones"
-                        visible: inspector.isOutfit && inspector.clientVersion >= 780
-                        ColumnLayout { anchors.left: parent.left; anchors.right: parent.right
-                            Toggle {
-                                text: "Has Bones"
-                                checked: Boolean(Backend.objectEditor.details.hasBones)
-                                onClicked: Backend.objectEditor.setOutfitBones(checked,boneDirection.currentIndex,boneX.value,boneY.value)
+                    FlagBox { text: "Grid"; checked: inspector.gridVisible; onClicked: inspector.gridVisible=checked }
+                    FlagBox { text: "Crop"; checked: inspector.cropVisible; onClicked: inspector.cropVisible=checked }
+                    FlagBox { text: "Frames"; checked: inspector.filmVisible; onClicked: inspector.filmVisible=checked }
+                    FlagBox { text: "Edit pixels"; enabled: Backend.objectEditor.loaded && Backend.objectEditor.selected>=0; checked: inspector.editPixelsMode; onClicked: inspector.editPixelsMode=checked; ToolTip.visible: hovered; ToolTip.text: "Choose a sprite cell in the preview to paint its pixels." }
+                }
+                Item {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    Layout.minimumHeight: 160
+                    Checker { anchors.fill: parent }
+                Flickable {
+                    id: previewFlick
+                    anchors.fill: parent
+                    clip: true; boundsBehavior: Flickable.StopAtBounds
+                    contentWidth: Math.max(width,previewSurface.width)
+                    contentHeight: Math.max(height,previewSurface.height)
+                    function centerPreview() {
+                        contentX=Math.max(0,(contentWidth-width)/2)
+                        contentY=Math.max(0,(contentHeight-height)/2)
+                    }
+                    onContentWidthChanged: Qt.callLater(centerPreview)
+                    onContentHeightChanged: Qt.callLater(centerPreview)
+                    onWidthChanged: Qt.callLater(centerPreview)
+                    onHeightChanged: Qt.callLater(centerPreview)
+                    ScrollBar.horizontal: ScrollBar { policy: previewFlick.contentWidth>previewFlick.width ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
+                    ScrollBar.vertical: ScrollBar { policy: previewFlick.contentHeight>previewFlick.height ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
+                    Item {
+                        id: previewSurface
+                        objectName: "patternPreviewSurface"
+                        x: Math.max(0,(previewFlick.width-width)/2)
+                        y: Math.max(0,(previewFlick.height-height)/2)
+                        width: inspector.previewColumns*inspector.patternCellWidth
+                        height: Math.ceil(inspector.shownPatternCount/inspector.previewColumns)*inspector.patternCellHeight
+                        Repeater {
+                            id: patternPreviewRepeater
+                            objectName: "patternPreviewRepeater"
+                            model: inspector.shownPatternCount
+                            delegate: Item {
+                                required property int index
+                                readonly property int sourcePattern: inspector.isOutfit ? inspector.outfitPattern : index
+                                objectName: "patternPreviewTile"
+                                x: (index%inspector.previewColumns)*inspector.patternCellWidth
+                                y: Math.floor(index/inspector.previewColumns)*inspector.patternCellHeight
+                                width: inspector.patternCellWidth
+                                height: inspector.patternCellHeight
+                                Checker { anchors.fill: parent; z: -1 }
+                                Image {
+                                    anchors.fill: parent
+                                    source: {
+                                        let revision=Backend.objectEditor.revision
+                                        return parent.sourcePattern<inspector.savedPatternCount ? Backend.objectEditor.preview(Backend.objectEditor.selected,inspector.previewFrame,parent.sourcePattern,inspector.outfitGroup,inspector.isOutfit ? inspector.outfitLayer : -1) : ""
+                                    }
+                                    smooth: false; cache: false
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    z: 3
+                                    enabled: inspector.editPixelsMode
+                                    cursorShape: Qt.CrossCursor
+                                    onClicked: function(mouse) {
+                                        const cell=inspector.spriteSize*inspector.textureZoom
+                                        const x=Math.floor(mouse.x/cell)
+                                        const y=Math.floor(mouse.y/cell)
+                                        if(Backend.objectEditor.beginPixelEdit(inspector.outfitGroup,inspector.previewFrame,parent.sourcePattern,
+                                                                  inspector.isOutfit ? inspector.outfitLayer : 0,x,y)) {
+                                            inspector.editPixelsMode=false
+                                            pixelEditor.open()
+                                        }
+                                    }
+                                }
+                                Rectangle {
+                                    anchors.right: parent.right; anchors.bottom: parent.bottom
+                                    width: Math.min(parent.width,(inspector.activeFrameGroup.cropSize||32)*inspector.textureZoom)
+                                    height: Math.min(parent.height,(inspector.activeFrameGroup.cropSize||32)*inspector.textureZoom)
+                                    visible: inspector.cropVisible; color: "transparent"; border.color: "#39d56f"; border.width: 1; z: 2
+                                }
+                            }
+                        }
+                        Canvas {
+                            anchors.fill: parent; visible: inspector.gridVisible; z: 1
+                            onWidthChanged: requestPaint(); onHeightChanged: requestPaint(); onVisibleChanged: requestPaint()
+                            onPaint: {
+                                let c=getContext("2d")
+                                c.clearRect(0,0,width,height)
+                                c.strokeStyle="rgba(131,202,250,0.72)"
+                                c.lineWidth=1
+                                c.beginPath()
+                                let cell=inspector.spriteSize*inspector.textureZoom
+                                let columns=Math.max(1,Math.round(width/cell))
+                                let rows=Math.max(1,Math.round(height/cell))
+                                for(let column=0;column<=columns;++column) {
+                                    let x=Math.min(width,column*cell)
+                                    c.moveTo(x,0);c.lineTo(x,height)
+                                }
+                                for(let row=0;row<=rows;++row) {
+                                    let y=Math.min(height,row*cell)
+                                    c.moveTo(0,y);c.lineTo(width,y)
+                                }
+                                c.stroke()
+                            }
+                        }
+                        DropArea {
+                            id: textureDropArea
+                            objectName: "objectTextureDropArea"
+                            anchors.fill: parent
+                            z: 3
+                            enabled: Backend.objectEditor.loaded && Backend.objectEditor.selected >= 0
+                            onEntered: function(drag) {
+                                if (drag.hasUrls || (drag.source && drag.source.spriteId > 0)
+                                        || drag.formats.indexOf("application/x-oteditor-sprite-id") >= 0)
+                                    drag.accept(Qt.CopyAction)
+                                else drag.accepted = false
+                            }
+                            onDropped: function(drop) {
+                                const group = inspector.isOutfit ? inspector.outfitGroup : 0
+                                const layer = inspector.isOutfit ? inspector.outfitLayer : 0
+                                const column = Math.floor(drop.x / inspector.patternCellWidth)
+                                const row = Math.floor(drop.y / inspector.patternCellHeight)
+                                const displayedPattern = row * inspector.previewColumns + column
+                                if (displayedPattern < 0 || displayedPattern >= inspector.shownPatternCount) {
+                                    drop.accepted = false
+                                    return
+                                }
+                                const pattern = inspector.isOutfit ? inspector.outfitPattern : displayedPattern
+                                const width = Math.max(1, Number(inspector.activeFrameGroup.itemWidth || 1))
+                                const height = Math.max(1, Number(inspector.activeFrameGroup.itemHeight || 1))
+                                const tileSize = inspector.spriteSize * inspector.textureZoom
+                                const tileX = width - 1 - Math.floor((drop.x - column * inspector.patternCellWidth) / tileSize)
+                                const tileY = height - 1 - Math.floor((drop.y - row * inspector.patternCellHeight) / tileSize)
+                                let ok = false
+                                if (drop.hasUrls && drop.urls.length)
+                                    ok = Backend.objectEditor.importObjectImage(String(drop.urls[0]), group, inspector.previewFrame,
+                                                                   pattern, layer, tileX, tileY)
+                                else {
+                                    const spriteId = drop.source && drop.source.spriteId > 0
+                                        ? drop.source.spriteId
+                                        : Number(drop.getDataAsString("application/x-oteditor-sprite-id"))
+                                    if (spriteId > 0)
+                                        ok = Backend.objectEditor.assignSpriteToCell(group, inspector.previewFrame,
+                                                                        pattern, layer, tileX, tileY, spriteId)
+                                }
+                                if (ok) drop.accept(Qt.CopyAction)
+                                else drop.accepted = false
+                            }
+                        }
+                        Rectangle {
+                            anchors.fill: parent
+                            z: 4
+                            visible: textureDropArea.containsDrag
+                            color: "transparent"
+                            border.color: Colors.c("accent")
+                            border.width: 2
+                        }
+                    }
+                }
+                }
+                Label { visible: !inspector.isOutfit && inspector.patternCount>inspector.shownPatternCount; text: "Showing first " + inspector.shownPatternCount + " of " + inspector.patternCount + " patterns"; color: Colors.c("muted") }
+                ListView {
+                    Layout.fillWidth: true; Layout.preferredHeight: 70; visible: inspector.filmVisible; orientation: ListView.Horizontal; spacing: 5; clip: true
+                    model: inspector.activeFrameGroup.frames||1
+                    delegate: Rectangle {
+                        required property int index
+                        width: 62; height: 66; color: inspector.previewFrame===index ? Colors.c("selected") : Colors.c("surface"); border.color: Colors.c("border")
+                        Image { anchors.horizontalCenter: parent.horizontalCenter; y: 3; width: 44; height: 44; fillMode: Image.PreserveAspectFit; smooth: false; source: { let rev=Backend.objectEditor.revision; return Backend.objectEditor.preview(Backend.objectEditor.selected,index,inspector.outfitPattern,inspector.outfitGroup,inspector.isOutfit ? inspector.outfitLayer : -1) } }
+                        Label { anchors.horizontalCenter: parent.horizontalCenter; y: 48; text: index+1; font.pixelSize: 11 }
+                        MouseArea { anchors.fill: parent; onClicked: { inspector.previewFrame=index; inspector.animate=false } }
+                    }
+                    ScrollBar.horizontal: ScrollBar {}
+                }
+                Rectangle { Layout.fillWidth: true; height: 1; color: Colors.c("border") }
+                RowLayout {
+                    objectName: "objectPlaybackRow"
+                    Layout.fillWidth: true
+                    spacing: 6
+                    Label { text: "Frame"; font.bold: true; color: Colors.c("text") }
+                    Tool { text: "◀"; tip: "Previous frame"; implicitWidth: 26; implicitHeight: 24; padding: 2; enabled: Number(inspector.activeFrameGroup.frames||1)>1; onClicked: { inspector.animate=false; inspector.previewFrame=(inspector.previewFrame+inspector.activeFrameGroup.frames-1)%inspector.activeFrameGroup.frames } }
+                    Label { text: (inspector.previewFrame+1)+"/"+(inspector.activeFrameGroup.frames||1); color: Colors.c("text"); horizontalAlignment: Text.AlignHCenter; Layout.preferredWidth: 44 }
+                    Tool { text: "▶"; tip: "Next frame"; implicitWidth: 26; implicitHeight: 24; padding: 2; enabled: Number(inspector.activeFrameGroup.frames||1)>1; onClicked: { inspector.animate=false; inspector.previewFrame=(inspector.previewFrame+1)%inspector.activeFrameGroup.frames } }
+                    Tool { text: inspector.animate ? "Ⅱ" : "Play"; tip: inspector.animate ? "Pause animation" : "Play animation"; implicitHeight: 24; checked: inspector.animate; enabled: Number(inspector.activeFrameGroup.frames||1)>1; onClicked: inspector.animate=!inspector.animate }
+                    RowLayout {
+                        visible: (inspector.isItem || Backend.objectEditor.category===2) && Boolean(Backend.objectEditor.info.durations) && Number(inspector.activeFrameGroup.frames||1)>1
+                        spacing: 4
+                        Label { text: "ms"; color: Colors.c("muted"); ToolTip.visible: durationHover.hovered; ToolTip.text: "Frame duration range. Whole animation: " + inspector.totalDuration("minimum") + "–" + inspector.totalDuration("maximum") + " ms"; HoverHandler { id: durationHover } }
+                        SpinBox { id: minimumDuration; objectName: "minimumFrameDuration"; from: 1; to: 60000; value: 100; editable: true; implicitWidth: 120; implicitHeight: 26; onValueModified: inspector.applyFrameDuration("minimum") }
+                        Label { text: "–"; color: Colors.c("muted") }
+                        SpinBox { id: maximumDuration; objectName: "maximumFrameDuration"; from: 1; to: 60000; value: 100; editable: true; implicitWidth: 120; implicitHeight: 26; onValueModified: inspector.applyFrameDuration("maximum") }
+                    }
+                    RowLayout {
+                        visible: inspector.isOutfit && Number(inspector.draft.frameGroupCount||1)>1
+                        Label { text: "Group"; color: Colors.c("muted") }
+                        ComboBox { model: ["Idle / Stand","Walking"]; currentIndex: inspector.outfitGroup; implicitWidth: 120; implicitHeight: 26; onActivated: { inspector.outfitGroup=currentIndex; inspector.outfitLayer=0; inspector.previewFrame=0 } }
+                    }
+                    RowLayout {
+                        visible: inspector.isOutfit && Number(inspector.activeFrameGroup.layers||1)>1
+                        Label { text: "Layer"; color: Colors.c("muted") }
+                        SpinBox { from: 1; to: Math.max(1,Number(inspector.activeFrameGroup.layers||1)); value: inspector.outfitLayer+1; implicitWidth: 104; implicitHeight: 26; onValueModified: inspector.outfitLayer=value-1 }
+                    }
+                    Item { Layout.fillWidth: true }
+                    Label { text: "Zoom"; font.bold: true; color: Colors.c("text") }
+                    Repeater {
+                        model: [1, 2, 4, 8]
+                        Tool {
+                            required property int modelData
+                            text: modelData + "×"
+                            implicitWidth: 40; implicitHeight: 24; padding: 2
+                            checked: inspector.textureZoom===modelData
+                            onClicked: inspector.textureZoom=modelData
+                        }
+                    }
+                }
+                Flow {
+                    objectName: "objectTextureRow"
+                    Layout.fillWidth: true
+                    spacing: 10
+                    Label { text: "Texture"; font.bold: true; color: Colors.c("text"); height: 26; verticalAlignment: Text.AlignVCenter }
+                    Repeater {
+                        model: (inspector.isOutfit && Boolean(Backend.objectEditor.info.groups) ? [["groups","frameGroupCount",1,2]] : []).concat([["width","itemWidth",1,32],["height","itemHeight",1,32],["crop","cropSize",1,255],["layers","layers",1,16],["pattern X","patternX",1,32],["Y","patternY",1,32],["Z","patternZ",1,32],["frames","frames",1,255]])
+                        NumberField { required property var modelData; caption: modelData[0]; field: modelData[1]; minimum: modelData[2]; maximum: modelData[3]; labelWidth: -1; fieldWidth: 108; textureField: true; dataSource: field==="frameGroupCount" ? inspector.draft : inspector.activeFrameGroup; available: field!=="cropSize" || dataSource.itemWidth>1 || dataSource.itemHeight>1 }
+                    }
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+                    ListView {
+                        id: spriteSlots
+                        objectName: "objectSpriteSlots"
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 58
+                        orientation: ListView.Horizontal
+                        spacing: 4
+                        clip: true
+                        model: inspector.currentSpriteIds
+                        delegate: Rectangle {
+                            required property int index
+                            required property var modelData
+                            width: 54; height: 54
+                            color: Colors.c("field")
+                            border.color: inspector.owner && inspector.owner.selectedSprite===Number(modelData) && Number(modelData)>0 ? Colors.c("accent") : Colors.c("border")
+                            border.width: border.color===Colors.c("accent") ? 2 : 1
+                            Image { anchors.centerIn: parent; width: 36; height: 36; smooth: false; fillMode: Image.PreserveAspectFit; source: { let rev=Backend.objectEditor.revision; return Number(modelData)>0 ? Backend.objectEditor.spriteSource(Number(modelData)) : "" } }
+                            Label { anchors { right: parent.right; bottom: parent.bottom; margins: 2 } text: Number(modelData)>0 ? "#"+modelData : "—"; font.pixelSize: 9; color: Colors.c("muted") }
+                            MouseArea { anchors.fill: parent; onClicked: if (inspector.owner && Number(modelData)>0) inspector.owner.selectedSprite=Number(modelData) }
+                        }
+                        ScrollBar.horizontal: ScrollBar { policy: spriteSlots.contentWidth>spriteSlots.width ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
+                    }
+                    Label {
+                        Layout.preferredWidth: 170
+                        text: "Drop a PNG or library sprite on a preview tile to replace it."
+                        wrapMode: Text.WordWrap
+                        color: Colors.c("muted")
+                        font.pixelSize: 11
+                    }
+                    Tool {
+                        objectName: "spriteLibraryToggle"
+                        text: "Sprite library"
+                        checkable: true
+                        checked: inspector.owner ? inspector.owner.showSpritesPanel : false
+                        onClicked: if (inspector.owner) inspector.owner.showSpritesPanel=checked
+                    }
+                }
+            }
+        }
+        Panel {
+            id: propertiesPanel
+            objectName: "objectPropertiesPanel"
+            title: "Properties"
+            SplitView.preferredWidth: 440
+            SplitView.minimumWidth: 340
+            ColumnLayout {
+                anchors.fill: parent
+                spacing: 8
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 3
+                    Repeater { model: ["Client (.dat)","Server (.otb)"]
+                        Tool { required property int index; required property string modelData; objectName: index === 1 ? "serverAttributesTab" : "inspectorTab" + index; text: modelData; Layout.fillWidth: true; enabled: index === 0 || (inspector.isItem && Boolean(Backend.objectEditor.info.otb)); checked: inspector.tabIndex===index; implicitHeight: 28; onClicked: inspector.tabIndex=index }
+                    }
+                }
+                StackLayout {
+                    currentIndex: inspector.tabIndex
+                    Layout.fillWidth: true; Layout.fillHeight: true
+                    ScrollView {
+                        id: propertiesScroll; enabled: Backend.objectEditor.loaded && Backend.objectEditor.selected>=0; clip: true; contentWidth: availableWidth
+                        ColumnLayout {
+                            width: propertiesScroll.availableWidth - 12; spacing: 6
+                            Label {
+                                objectName: "objectPropertiesHeader"
+                                Layout.fillWidth: true
+                                text: inspector.headerText
+                                font.bold: true
+                                color: Colors.c("text")
+                                elide: Text.ElideRight
+                            }
+                            GridLayout {
+                                visible: inspector.isItem
+                                Layout.fillWidth: true
+                                columns: 2; columnSpacing: 10; rowSpacing: 4
+                                Label { text: "Placement"; color: Colors.c("muted"); Layout.preferredWidth: 110 }
+                                ComboBox {
+                                    objectName: "objectPlacement"
+                                    Layout.fillWidth: true; implicitHeight: 28
+                                    enabled: inspector.editable
+                                    textRole: "label"; valueRole: "value"
+                                    model: (inspector.clientVersion>=755 ? [{label:"Common",value:0},{label:"Ground border",value:1}] : [{label:"Common",value:0}]).concat([{label:"Bottom",value:2},{label:"Top",value:3}])
+                                    currentIndex: { let placement=inspector.draft.isOnTop ? 3 : inspector.draft.isOnBottom ? 2 : inspector.draft.isGroundBorder ? 1 : 0; return Math.max(0,model.findIndex(entry=>entry.value===placement)) }
+                                    onActivated: inspector.placement(currentValue)
+                                }
+                                FlagBox { text: "Ground"; field: "isGround"; Layout.preferredWidth: 110 }
+                                NumberField { caption: "speed"; field: "groundSpeed"; labelWidth: -1; fieldWidth: 110; available: Boolean(inspector.draft.isGround); Layout.alignment: Qt.AlignLeft }
+                            }
+                            SectionTitle { text: "Flags"; visible: Backend.objectEditor.category!==3 }
+                            GridLayout {
+                                visible: Backend.objectEditor.category!==3
+                                Layout.fillWidth: true
+                                columns: 2; columnSpacing: 10; rowSpacing: 0
+                                Repeater {
+                                    model: inspector.isItem ? inspector.leftFlags().concat(inspector.rightFlags()) : inspector.isOutfit ? [["Animate always","animateAlways"]] : []
+                                    FlagBox { required property var modelData; text: modelData[0]; field: modelData[1]; Layout.fillWidth: true }
+                                }
+                            }
+                            SectionTitle { text: "Attributes" }
+                            AttributeRow { caption: "Light"; field: "hasLight"
+                                NumberField { caption: "level"; field: "lightLevel"; labelWidth: -1; fieldWidth: 100; available: Boolean(inspector.draft.hasLight) }
+                                NumberField { caption: "color"; field: "lightColor"; labelWidth: -1; fieldWidth: 100; available: Boolean(inspector.draft.hasLight) }
+                            }
+                            AttributeRow { caption: "Offset"; field: "hasOffset"
+                                NumberField { caption: "X"; field: "offsetX"; minimum: -32768; maximum: 32767; labelWidth: -1; fieldWidth: 112; available: Boolean(inspector.draft.hasOffset) }
+                                NumberField { caption: "Y"; field: "offsetY"; minimum: -32768; maximum: 32767; labelWidth: -1; fieldWidth: 112; available: Boolean(inspector.draft.hasOffset) }
+                            }
+                            AttributeRow { caption: "Elevation"; field: "hasElevation"; visible: inspector.isItem
+                                NumberField { caption: ""; field: "elevation"; labelWidth: 0; fieldWidth: 112; available: Boolean(inspector.draft.hasElevation) }
+                            }
+                            AttributeRow { caption: "Minimap"; field: "hasMinimapColor"; visible: inspector.isItem
+                                NumberField { caption: ""; field: "minimapColor"; labelWidth: 0; fieldWidth: 112; available: Boolean(inspector.draft.hasMinimapColor) }
+                            }
+                            AttributeRow { caption: "Equip"; field: "hasCloth"; visible: inspector.isItem && inspector.clientVersion>=900
+                                ChoiceField { caption: ""; field: "clothSlot"; labelWidth: 0; available: Boolean(inspector.draft.hasCloth); choices: ["Two Hand Weapon","Head","Neck","Backpack","Body","Right Hand","Left Hand","Legs","Feet","Finger","Ammo","Purse"] }
+                            }
+                            AttributeRow { caption: "Action"; field: "hasAction"; visible: inspector.isItem && inspector.clientVersion>=1021
+                                ChoiceField { caption: ""; field: "defaultAction"; labelWidth: 0; available: Boolean(inspector.draft.hasAction); choices: ["None","1","2","3","4"] }
                             }
                             RowLayout {
-                                Label { text: "Direction"; Layout.preferredWidth: 110 }
-                                ComboBox { id: boneDirection; model: ["North","South","East","West"]; Layout.fillWidth: true }
+                                visible: inspector.isItem
+                                spacing: 6
+                                FlagBox { text: "Writable"; Layout.preferredWidth: 110; checked: Boolean(inspector.draft.isWritable); onClicked: { inspector.edit("isWritable",checked); if (!checked) inspector.edit("writableOnce",false) } }
+                                FlagBox { text: "once"; enabled: inspector.editable && Boolean(inspector.draft.isWritable); checked: Boolean(inspector.draft.writableOnce); onClicked: inspector.edit("writableOnce",checked) }
+                                NumberField { caption: "max length"; field: "maxTextLength"; labelWidth: -1; fieldWidth: 112; available: Boolean(inspector.draft.isWritable) }
                             }
                             RowLayout {
-                                enabled: Boolean(Backend.objectEditor.details.hasBones)
-                                Label { text: "Offset X"; Layout.preferredWidth: 110 }
+                                visible: inspector.isItem
+                                spacing: 6
+                                FlagBox { text: "Lens help"; Layout.preferredWidth: 110; checked: (inspector.draft.lensHelp||0)>0; onClicked: inspector.edit("lensHelp",checked ? 1100 : 0) }
+                                NumberField { caption: ""; field: "lensHelp"; labelWidth: 0; fieldWidth: 112; available: (inspector.draft.lensHelp||0)>0 }
+                            }
+                            SectionTitle { text: "Market"; visible: inspector.isItem && inspector.clientVersion>=940 }
+                            GridLayout {
+                                visible: inspector.isItem && inspector.clientVersion>=940
+                                Layout.fillWidth: true
+                                columns: 2; columnSpacing: 10; rowSpacing: 4
+                                FlagBox { text: "On market"; field: "hasMarket"; Layout.columnSpan: 2 }
+                                Label { text: "Name"; color: Colors.c("muted"); Layout.preferredWidth: 110 }
+                                TextField { Layout.fillWidth: true; implicitHeight: 28; text: inspector.draft.marketName||""; enabled: inspector.editable && Boolean(inspector.draft.hasMarket); onTextEdited: inspector.edit("marketName",text) }
+                                Label { text: "Category"; color: Colors.c("muted") }
+                                ChoiceField { caption: ""; field: "marketCategory"; labelWidth: 0; wide: true; available: Boolean(inspector.draft.hasMarket); choices: ["All","Armors","Amulets","Boots","Containers","Decoration","Food","Helmets and Hats","Legs","Others","Potions","Rings","Runes","Shields","Tools","Valuables","Ammunition","Axes","Clubs","Distance Weapons","Swords","Wands and Rods","Premium Scrolls","Tibia Coins","Creature Products"] }
+                                Repeater { model: [["Trade as","marketTradeAs"],["Show as","marketShowAs"],["Vocation","marketVocation"],["Level","marketLevel"]]
+                                    delegate: NumberField { required property var modelData; Layout.columnSpan: 2; Layout.alignment: Qt.AlignLeft; caption: modelData[0]; field: modelData[1]; labelWidth: 110; fieldWidth: 110; available: Boolean(inspector.draft.hasMarket) }
+                                }
+                            }
+                            SectionTitle { text: "Bones"; visible: inspector.isOutfit && inspector.clientVersion >= 780 }
+                            GridLayout {
+                                visible: inspector.isOutfit && inspector.clientVersion >= 780
+                                Layout.fillWidth: true
+                                columns: 2; columnSpacing: 10; rowSpacing: 4
+                                FlagBox { text: "Has bones"; Layout.columnSpan: 2; checked: Boolean(Backend.objectEditor.details.hasBones); onClicked: Backend.objectEditor.setOutfitBones(checked,boneDirection.currentIndex,boneX.value,boneY.value) }
+                                Label { text: "Direction"; color: Colors.c("muted"); Layout.preferredWidth: 110 }
+                                ComboBox { id: boneDirection; model: ["North","South","East","West"]; Layout.fillWidth: true; implicitHeight: 28 }
+                                Label { text: "Offset X"; color: Colors.c("muted") }
                                 SpinBox {
                                     id: boneX
-                                    from: -32768; to: 32767; editable: true; Layout.fillWidth: true
+                                    enabled: Boolean(Backend.objectEditor.details.hasBones)
+                                    from: -32768; to: 32767; editable: true; implicitHeight: 28
                                     value: Number((Backend.objectEditor.details.boneOffsetX || [0,0,0,0])[boneDirection.currentIndex] || 0)
                                     onValueModified: Backend.objectEditor.setOutfitBones(true,boneDirection.currentIndex,value,boneY.value)
                                 }
-                            }
-                            RowLayout {
-                                enabled: Boolean(Backend.objectEditor.details.hasBones)
-                                Label { text: "Offset Y"; Layout.preferredWidth: 110 }
+                                Label { text: "Offset Y"; color: Colors.c("muted") }
                                 SpinBox {
                                     id: boneY
-                                    from: -32768; to: 32767; editable: true; Layout.fillWidth: true
+                                    enabled: Boolean(Backend.objectEditor.details.hasBones)
+                                    from: -32768; to: 32767; editable: true; implicitHeight: 28
                                     value: Number((Backend.objectEditor.details.boneOffsetY || [0,0,0,0])[boneDirection.currentIndex] || 0)
                                     onValueModified: Backend.objectEditor.setOutfitBones(true,boneDirection.currentIndex,boneX.value,value)
                                 }
                             }
                         }
                     }
-                    Section {
-                        title: "Pattern"
-                        ColumnLayout { anchors.left: parent.left; anchors.right: parent.right; spacing: 3
-                            Repeater {
-                                model: (inspector.isOutfit && Boolean(Backend.objectEditor.info.groups) ? [["Frame Groups","frameGroupCount",1,2]] : []).concat([["Width","itemWidth",1,32],["Height","itemHeight",1,32],["Crop Size","cropSize",1,255],["Layers","layers",1,16],["Pattern X","patternX",1,32],["Pattern Y","patternY",1,32],["Pattern Z","patternZ",1,32],["Animations","frames",1,255]])
-                                NumberField { required property var modelData; caption: modelData[0]; field: modelData[1]; minimum: modelData[2]; maximum: modelData[3]; textureField: true; dataSource: field==="frameGroupCount" ? inspector.draft : inspector.activeFrameGroup; available: field!=="cropSize" || dataSource.itemWidth>1 || dataSource.itemHeight>1 }
-                            }
+                    ScrollView {
+                        id: serverScroll; clip: true; contentWidth: availableWidth
+                    ColumnLayout {
+                        width: serverScroll.availableWidth; spacing: 10
+                        Label { text: Backend.objectEditor.info.otb ? (Backend.objectEditor.serverId>=0 ? "Server ID: "+Backend.objectEditor.serverId+"  ·  Client ID: "+(inspector.draft.itemId||"") : "No OTB entry for this item") : "No items.otb in this project"; color: Colors.c("muted"); wrapMode: Text.Wrap; Layout.fillWidth: true }
+                        Button { text: "Create items.otb"; visible: Backend.objectEditor.loaded && inspector.isItem && !Boolean(Backend.objectEditor.info.otb); onClicked: Backend.objectEditor.createOtbFile() }
+                        Button { text: "Create server item"; visible: inspector.isItem && Boolean(Backend.objectEditor.info.otb) && Backend.objectEditor.serverId<0; enabled: inspector.editable && Number(inspector.draft.itemId||0)<=65535; onClicked: Backend.objectEditor.createServerItem() }
+                        ServerAttributesPanel {
+                            Layout.fillWidth: true
+                            visible: Backend.objectEditor.serverId >= 0
+                            editor: inspector
+                        }
+                        Label {
+                            visible: Backend.objectEditor.serverId >= 0 && String(inspector.serverDraft.nameSource || "").length > 0
+                            text: "Name source: " + inspector.serverDraft.nameSource + " · server ID " + Backend.objectEditor.serverId
+                            color: Colors.c("muted")
+                            Layout.fillWidth: true
+                            wrapMode: Text.Wrap
+                            ToolTip.visible: nameSourceArea.containsMouse
+                            ToolTip.text: inspector.serverDraft.nameSource === "items.xml" ? String(Backend.objectEditor.info.itemsXmlPath || "") : String(Backend.objectEditor.info.otbPath || "")
+                            MouseArea { id: nameSourceArea; anchors.fill: parent; hoverEnabled: true }
                         }
                     }
                 }
-            }
-            ScrollView {
-                id: propertiesScroll; enabled: Backend.objectEditor.loaded && Backend.objectEditor.selected>=0; clip: true; contentWidth: availableWidth
-                ColumnLayout {
-                    width: propertiesScroll.availableWidth; spacing: 10
-                    PropertyGroup { caption: "Is Ground"; field: "isGround"; visible: inspector.isItem
-                        ColumnLayout { anchors.left: parent.left; anchors.right: parent.right
-                            NumberField { caption: "Ground Speed"; field: "groundSpeed"; available: Boolean(inspector.draft.isGround) }
-                        }
-                    }
-                    PropertyGroup { caption: "Has Light"; field: "hasLight"
-                        ColumnLayout { anchors.left: parent.left; anchors.right: parent.right; spacing: 3
-                            NumberField { caption: "Light Color"; field: "lightColor"; available: Boolean(inspector.draft.hasLight) }
-                            NumberField { caption: "Light Intensity"; field: "lightLevel"; available: Boolean(inspector.draft.hasLight) }
-                        }
-                    }
-                    PropertyGroup { caption: "Automap"; field: "hasMinimapColor"; visible: inspector.isItem
-                        ColumnLayout { anchors.left: parent.left; anchors.right: parent.right
-                            NumberField { caption: "Automap Color"; field: "minimapColor"; available: Boolean(inspector.draft.hasMinimapColor) }
-                        }
-                    }
-                    PropertyGroup { caption: "Has Offset"; field: "hasOffset"
-                        ColumnLayout { anchors.left: parent.left; anchors.right: parent.right; spacing: 3
-                            NumberField { caption: "Offset X"; field: "offsetX"; minimum: -32768; maximum: 32767; available: Boolean(inspector.draft.hasOffset) }
-                            NumberField { caption: "Offset Y"; field: "offsetY"; minimum: -32768; maximum: 32767; available: Boolean(inspector.draft.hasOffset) }
-                        }
-                    }
-                    PropertyGroup { caption: "Has Elevation"; field: "hasElevation"; visible: inspector.isItem
-                        ColumnLayout { anchors.left: parent.left; anchors.right: parent.right
-                            NumberField { caption: "Elevation"; field: "elevation"; available: Boolean(inspector.draft.hasElevation) }
-                        }
-                    }
-                    PropertyGroup { caption: "Equip"; field: "hasCloth"; visible: inspector.isItem && inspector.clientVersion>=900
-                        ColumnLayout { anchors.left: parent.left; anchors.right: parent.right
-                            ChoiceField { caption: "Slot"; field: "clothSlot"; wide: true; available: Boolean(inspector.draft.hasCloth); choices: ["Two Hand Weapon","Head","Neck","Backpack","Body","Right Hand","Left Hand","Legs","Feet","Finger","Ammo","Purse"] }
-                        }
-                    }
-                    PropertyGroup { caption: "Market"; field: "hasMarket"; visible: inspector.isItem && inspector.clientVersion>=940
-                        ColumnLayout { anchors.left: parent.left; anchors.right: parent.right; spacing: 3
-                            RowLayout { Layout.fillWidth: true
-                                Label { text: "Name:"; color: Colors.c("muted") }
-                                TextField { Layout.fillWidth: true; text: inspector.draft.marketName||""; enabled: Boolean(inspector.draft.hasMarket); onTextEdited: inspector.edit("marketName",text) }
-                            }
-                            ChoiceField { caption: "Category"; field: "marketCategory"; available: Boolean(inspector.draft.hasMarket); choices: ["All","Armors","Amulets","Boots","Containers","Decoration","Food","Helmets and Hats","Legs","Others","Potions","Rings","Runes","Shields","Tools","Valuables","Ammunition","Axes","Clubs","Distance Weapons","Swords","Wands and Rods","Premium Scrolls","Tibia Coins","Creature Products"] }
-                            Repeater { model: [["Trade As","marketTradeAs"],["Show As","marketShowAs"],["Vocation","marketVocation"],["Level","marketLevel"]]
-                                NumberField { required property var modelData; caption: modelData[0]; field: modelData[1]; available: Boolean(inspector.draft.hasMarket) }
-                            }
-                        }
-                    }
-                    Section { title: "Write / Read"; visible: inspector.isItem
-                        ColumnLayout { anchors.left: parent.left; anchors.right: parent.right
-                            RowLayout { Layout.alignment: Qt.AlignRight
-                                Toggle { text: "Writable"; checked: Boolean(inspector.draft.isWritable) && !inspector.draft.writableOnce; onClicked: { inspector.edit("isWritable",checked); inspector.edit("writableOnce",false) } }
-                                NumberField { caption: "Max Length"; field: "maxTextLength"; available: Boolean(inspector.draft.isWritable) && !inspector.draft.writableOnce }
-                            }
-                            RowLayout { Layout.alignment: Qt.AlignRight
-                                Toggle { text: "Writable Once"; checked: Boolean(inspector.draft.isWritable) && Boolean(inspector.draft.writableOnce); onClicked: { inspector.edit("isWritable",checked); inspector.edit("writableOnce",checked) } }
-                                NumberField { caption: "Max Length"; field: "maxTextLength"; available: Boolean(inspector.draft.isWritable) && Boolean(inspector.draft.writableOnce) }
-                            }
-                        }
-                    }
-                    PropertyGroup { caption: "Has Action"; field: "hasAction"; visible: inspector.isItem && inspector.clientVersion>=1021
-                        ColumnLayout { anchors.left: parent.left; anchors.right: parent.right
-                            ChoiceField { caption: "Action Type"; field: "defaultAction"; available: Boolean(inspector.draft.hasAction); choices: ["None","1","2","3","4"] }
-                        }
-                    }
-                    Section { visible: inspector.isItem; label: Toggle { text: "Lens Help"; checked: (inspector.draft.lensHelp||0)>0; onClicked: inspector.edit("lensHelp",checked ? 1 : 0) }
-                        ColumnLayout { anchors.left: parent.left; anchors.right: parent.right
-                            NumberField { caption: "Lens Help"; field: "lensHelp"; available: (inspector.draft.lensHelp||0)>0 }
-                        }
-                    }
-                    Section { title: "Flags"; visible: Backend.objectEditor.category!==3
-                        RowLayout { anchors.left: parent.left; anchors.right: parent.right; spacing: 20
-                            ColumnLayout { Layout.fillWidth: true; spacing: 0; visible: inspector.isItem
-                                ButtonGroup { id: placementGroup }
-                                Repeater { model: inspector.clientVersion>=755 ? [["Common",0],["Ground Border",1],["Bottom",2],["Top",3]] : [["Common",0],["Bottom",2],["Top",3]]
-                                    PlacementRadio { required property var modelData; text: modelData[0]; ButtonGroup.group: placementGroup; checked: modelData[1]===(inspector.draft.isOnTop ? 3 : inspector.draft.isOnBottom ? 2 : inspector.draft.isGroundBorder ? 1 : 0); onClicked: inspector.placement(modelData[1]) }
-                                }
-                                Repeater { model: inspector.leftFlags()
-                                    Flag { required property var modelData; text: modelData[0]; field: modelData[1] }
-                                }
-                            }
-                            ColumnLayout { Layout.fillWidth: true; spacing: 0; visible: inspector.isItem
-                                Repeater { model: inspector.rightFlags()
-                                    Flag { required property var modelData; text: modelData[0]; field: modelData[1] }
-                                }
-                            }
-                            Flag { visible: inspector.isOutfit; text: "Animate Always"; field: "animateAlways"; Layout.alignment: Qt.AlignTop }
-                        }
-                    }
+                }
+                Label { visible: inspector.saveError.length>0; text: inspector.saveError; color: "#e7b467"; wrapMode: Text.Wrap; Layout.fillWidth: true }
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+                    Item { Layout.fillWidth: true }
+                    Tool { objectName: "inspectorResetButton"; text: "Discard"; implicitWidth: 84; enabled: inspector.tabIndex===1 ? Object.keys(inspector.serverChanges).length>0 : Object.keys(inspector.changes).length>0 || Backend.objectEditor.textureEditPending; onClicked: inspector.tabIndex===1 ? inspector.resetServer() : inspector.resetDraft() }
+                    Tool { objectName: "inspectorSaveButton"; text: "Apply"; accent: true; implicitWidth: 84; tip: "Apply the changes to the object. Compile writes the client files."; enabled: inspector.tabIndex===1 ? Backend.objectEditor.serverId>=0 && Object.keys(inspector.serverChanges).length>0 : (inspector.editable && Object.keys(inspector.changes).length>0) || Backend.objectEditor.textureEditPending; onClicked: inspector.tabIndex===1 ? inspector.saveServer() : inspector.saveDraft() }
                 }
             }
-            ScrollView {
-                id: serverScroll; clip: true; contentWidth: availableWidth
-                ColumnLayout {
-                    width: serverScroll.availableWidth; spacing: 10
-                    Label { text: Backend.objectEditor.info.otb ? (Backend.objectEditor.serverId>=0 ? "Server ID: "+Backend.objectEditor.serverId+"  ·  Client ID: "+(inspector.draft.itemId||"") : "No OTB entry for this item") : "No items.otb in this project"; color: Colors.c("muted"); wrapMode: Text.Wrap; Layout.fillWidth: true }
-                    Button { text: "Create items.otb"; visible: Backend.objectEditor.loaded && inspector.isItem && !Boolean(Backend.objectEditor.info.otb); onClicked: Backend.objectEditor.createOtbFile() }
-                    Button { text: "Create server item"; visible: inspector.isItem && Boolean(Backend.objectEditor.info.otb) && Backend.objectEditor.serverId<0; enabled: inspector.editable && Number(inspector.draft.itemId||0)<=65535; onClicked: Backend.objectEditor.createServerItem() }
-                    ServerAttributesPanel {
-                        Layout.fillWidth: true
-                        visible: Backend.objectEditor.serverId >= 0
-                        editor: inspector
-                    }
-                    Label {
-                        visible: Backend.objectEditor.serverId >= 0 && String(inspector.serverDraft.nameSource || "").length > 0
-                        text: "Name source: " + inspector.serverDraft.nameSource + " · server ID " + Backend.objectEditor.serverId
-                        color: Colors.c("muted")
-                        Layout.fillWidth: true
-                        wrapMode: Text.Wrap
-                        ToolTip.visible: nameSourceArea.containsMouse
-                        ToolTip.text: inspector.serverDraft.nameSource === "items.xml" ? String(Backend.objectEditor.info.itemsXmlPath || "") : String(Backend.objectEditor.info.otbPath || "")
-                        MouseArea { id: nameSourceArea; anchors.fill: parent; hoverEnabled: true }
-                    }
-                }
-            }
-        }
-        Label { visible: inspector.saveError.length>0; text: inspector.saveError; color: "#e7b467"; wrapMode: Text.Wrap; Layout.fillWidth: true }
-    }
-    Item {
-        anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-        height: 34
-        implicitHeight: 34
-        RowLayout {
-            anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
-            Tool { objectName: "inspectorResetButton"; text: "Reset"; implicitWidth: 72; enabled: inspector.tabIndex===2 ? Object.keys(inspector.serverChanges).length>0 : Object.keys(inspector.changes).length>0 || Backend.objectEditor.textureEditPending; onClicked: inspector.tabIndex===2 ? inspector.resetServer() : inspector.resetDraft() }
-            Tool { objectName: "inspectorSaveButton"; text: "Save"; accent: true; implicitWidth: 72; enabled: inspector.tabIndex===2 ? Backend.objectEditor.serverId>=0 && Object.keys(inspector.serverChanges).length>0 : (inspector.editable && Object.keys(inspector.changes).length>0) || Backend.objectEditor.textureEditPending; onClicked: inspector.tabIndex===2 ? inspector.saveServer() : inspector.saveDraft() }
         }
     }
     PaletteColorDialog {

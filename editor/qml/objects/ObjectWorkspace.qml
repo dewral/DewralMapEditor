@@ -7,8 +7,9 @@ import Tibia 1.0
 import "../style"
 
 /**
- * Object editing mode of the main window: client object browser, texture and
- * property inspector, and sprite list, backed by Backend.objectEditor.
+ * Object editing mode of the main window, laid out like the map editor: the
+ * object browser and tools on the left, the preview in the centre and the
+ * properties on the right. The sprite library opens on demand.
  *
  * The editor works on its own copy of the loaded profile's DAT/SPR and
  * items.otb/items.xml. Maps and the renderer keep the published client until
@@ -31,9 +32,10 @@ Control {
     readonly property int spriteSize: Number(String(backend.info.spriteDimension || "32x32").split("x")[0]) || 32
     property int selectedSprite: 0
     property bool showObjectsPanel: true
-    property bool showSpritesPanel: true
+    property bool showSpritesPanel: false
     property int browserMode: 1
     property string objectSearchQuery: ""
+    property bool hideEmptyObjects: false
     property int spriteMode: 0
     property string spriteImportMode: "replace"
     readonly property bool editable: backend.loaded && backend.category === 0 && backend.selected >= 0
@@ -57,9 +59,8 @@ Control {
         exportDialog.open();
     }
     function refreshFilter() {
-        backend.filter(browserMode === 2 ? objectSearchQuery : "", false);
+        backend.filter(objectSearchQuery, hideEmptyObjects);
     }
-    onBrowserModeChanged: refreshFilter()
 
     padding: 6
     palette {
@@ -115,69 +116,29 @@ Control {
         onActivated: findDialog.open()
     }
 
-    contentItem: ColumnLayout {
-        spacing: 6
-
-        RowLayout {
-            objectName: "objectToolbar"
-            Layout.fillWidth: true
-            spacing: 4
-            DmeButton {
-                objectName: "objectCompile"
-                text: "Compile"
-                variant: "primary"
-                enabled: root.backend.loaded && root.backend.dirty
-                onClicked: root.backend.compile()
-            }
-            DmeButton { text: "Undo"; enabled: root.backend.canUndo; onClicked: root.backend.undo() }
-            DmeButton { text: "Redo"; enabled: root.backend.canRedo; onClicked: root.backend.redo() }
-            DmeSeparator { orientation: Qt.Vertical; Layout.preferredHeight: 20 }
-            DmeButton { text: "New object"; enabled: root.backend.loaded; onClicked: root.backend.create(false) }
-            DmeButton { text: "Duplicate"; enabled: root.objectEditable; onClicked: root.backend.create(true) }
-            DmeButton { text: "Remove"; enabled: root.objectEditable; onClicked: removeConfirm.open() }
-            DmeSeparator { orientation: Qt.Vertical; Layout.preferredHeight: 20 }
-            DmeButton { text: "Import OBD…"; enabled: root.objectEditable && root.backend.info.spriteDimension === "32x32"; onClicked: obdImportDialog.open() }
-            DmeButton { text: "Export…"; enabled: root.backend.selected >= 0; onClicked: root.openObjectExport() }
-            DmeButton { text: "Find…"; enabled: root.backend.loaded; onClicked: findDialog.open() }
-            Text {
-                Layout.fillWidth: true
-                Layout.leftMargin: 8
-                text: root.openError.length ? root.openError : root.backend.status
-                color: root.openError.length ? "#e06c6c" : Colors.c("muted")
-                elide: Text.ElideRight
-                font.family: Colors.family()
-                font.pixelSize: Colors.size(12)
-            }
-            Text {
-                visible: root.backend.dirty
-                text: "Unsaved object changes"
-                color: "#f0c070"
-                font.family: Colors.family()
-                font.pixelSize: Colors.size(12)
-                font.bold: true
+    contentItem: SplitView {
+        orientation: Qt.Horizontal
+        handle: Rectangle {
+            implicitWidth: 6
+            color: "transparent"
+            Rectangle {
+                anchors.centerIn: parent
+                width: 2
+                height: 28
+                radius: 1
+                color: SplitHandle.hovered ? Colors.c("accent") : Colors.c("border")
             }
         }
-
-        SplitView {
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            orientation: Qt.Horizontal
-            handle: Rectangle {
-                implicitWidth: 6
-                color: "transparent"
-                Rectangle {
-                    anchors.centerIn: parent
-                    width: 2
-                    height: 28
-                    radius: 1
-                    color: SplitHandle.hovered ? Colors.c("accent") : Colors.c("border")
-                }
-            }
+        ColumnLayout {
+            SplitView.preferredWidth: 340
+            SplitView.minimumWidth: 270
+            spacing: 6
             ObjectsBrowserPanel {
                 id: objectsPanel
+                Layout.fillWidth: true
+                Layout.fillHeight: true
                 backend: root.backend
                 owner: root
-                SplitView.preferredWidth: 380
                 onFindRequested: findDialog.open()
                 onContextMenuRequested: (x, y) => objectMenu.popup(x, y)
                 onAttributesRequested: inspector.showProperties()
@@ -185,26 +146,78 @@ Control {
                 onRemoveRequested: removeConfirm.open()
             }
             Panel {
-                title: "Object Editor" + (root.d.itemId !== undefined ? " — ID: " + root.d.itemId : "")
-                SplitView.fillWidth: true
-                SplitView.minimumWidth: 440
-                ItemInspector {
-                    id: inspector
-                    anchors.fill: parent
-                    onPreviewFrameChanged: root.frame = previewFrame
+                objectName: "objectToolsPanel"
+                title: "Object tools"
+                Layout.fillWidth: true
+                Layout.preferredHeight: toolsLayout.implicitHeight + 46
+                ColumnLayout {
+                    id: toolsLayout
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    spacing: 6
+                    Flow {
+                        Layout.fillWidth: true
+                        spacing: 4
+                        DmeButton { text: "New"; enabled: root.backend.loaded; onClicked: root.backend.create(false) }
+                        DmeButton { text: "Duplicate"; enabled: root.objectEditable; onClicked: root.backend.create(true) }
+                        DmeButton { text: "Remove"; enabled: root.objectEditable; onClicked: removeConfirm.open() }
+                        DmeButton { text: "Undo"; enabled: root.backend.canUndo; onClicked: root.backend.undo() }
+                        DmeButton { text: "Redo"; enabled: root.backend.canRedo; onClicked: root.backend.redo() }
+                        DmeButton { text: "Import OBD…"; enabled: root.objectEditable && root.backend.info.spriteDimension === "32x32"; onClicked: obdImportDialog.open() }
+                        DmeButton { text: "Export OBD/PNG…"; enabled: root.backend.selected >= 0; onClicked: root.openObjectExport() }
+                        DmeButton { text: "Find…"; enabled: root.backend.loaded; onClicked: findDialog.open() }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 6
+                        Text {
+                            Layout.fillWidth: true
+                            text: root.openError.length ? root.openError : root.backend.dirty ? "Unsaved object changes" : "Client files unchanged"
+                            color: root.openError.length ? "#e06c6c" : root.backend.dirty ? "#f0c070" : Colors.c("muted")
+                            font.family: Colors.family()
+                            font.pixelSize: Colors.size(12)
+                            font.bold: root.backend.dirty
+                            elide: Text.ElideRight
+                        }
+                        DmeButton {
+                            objectName: "objectCompile"
+                            text: "Compile client"
+                            variant: "primary"
+                            enabled: root.backend.loaded && root.backend.dirty
+                            onClicked: root.backend.compile()
+                        }
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        visible: root.openError.length === 0
+                        text: root.backend.status
+                        color: Colors.c("muted")
+                        wrapMode: Text.WordWrap
+                        maximumLineCount: 3
+                        elide: Text.ElideRight
+                        font.family: Colors.family()
+                        font.pixelSize: Colors.size(11)
+                    }
                 }
             }
-            SpritesBrowserPanel {
-                backend: root.backend
-                owner: root
-                onContextMenuRequested: (x, y) => spriteMenu.popup(x, y)
-                onAssignRequested: assignDialog.open()
-                onImportRequested: mode => {
-                    root.spriteImportMode = mode;
-                    spriteImportDialog.open();
-                }
-                onRemoveRequested: removeSpriteConfirm.open()
+        }
+        ItemInspector {
+            id: inspector
+            owner: root
+            SplitView.fillWidth: true
+            SplitView.minimumWidth: 740
+            onPreviewFrameChanged: root.frame = previewFrame
+        }
+        SpritesBrowserPanel {
+            backend: root.backend
+            owner: root
+            onContextMenuRequested: (x, y) => spriteMenu.popup(x, y)
+            onAssignRequested: assignDialog.open()
+            onImportRequested: mode => {
+                root.spriteImportMode = mode;
+                spriteImportDialog.open();
             }
+            onRemoveRequested: removeSpriteConfirm.open()
         }
     }
 

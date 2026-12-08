@@ -19,34 +19,13 @@ Panel {
     }
 
     objectName: "objectsPanel"
-    visible: owner.showObjectsPanel
     title: "Objects"
-    SplitView.preferredWidth: 465
-    SplitView.minimumWidth: 380
     ColumnLayout {
         anchors.fill: parent
         spacing: 8
-        RowLayout {
-            spacing: 4
-            Layout.fillWidth: true
-            Repeater {
-                model: ["List", "Grid", "Found"]
-                Tool {
-                    required property int index
-                    required property string modelData
-                    text: modelData
-                    Layout.fillWidth: true
-                    checked: owner.browserMode === index
-                    onClicked: {
-                        owner.browserMode = index;
-                        if (index === 2)
-                            browserPanel.findRequested();
-                    }
-                }
-            }
-        }
         ComboBox {
             id: categoryPicker
+            objectName: "objectCategory"
             Layout.fillWidth: true
             implicitHeight: 28
             model: ["Items", "Outfits", "Effects", "Missiles"]
@@ -57,27 +36,61 @@ Panel {
                 backend.category = currentIndex;
             }
         }
+        Label {
+            text: "Filter:"
+            color: Colors.c("muted")
+        }
+        ComboBox {
+            id: emptyFilter
+            objectName: "objectEmptyFilter"
+            Layout.fillWidth: true
+            implicitHeight: 28
+            model: ["All objects", "Hide objects without sprites"]
+            onActivated: {
+                owner.hideEmptyObjects = currentIndex === 1;
+                owner.refreshFilter();
+            }
+        }
+        TextField {
+            id: searchField
+            objectName: "objectSearch"
+            Layout.fillWidth: true
+            implicitHeight: 28
+            placeholderText: "Search: client ID…"
+            text: owner.objectSearchQuery
+            inputMethodHints: Qt.ImhDigitsOnly
+            onTextEdited: searchDelay.restart()
+            Timer {
+                id: searchDelay
+                interval: 200
+                onTriggered: {
+                    owner.objectSearchQuery = searchField.text.trim();
+                    owner.refreshFilter();
+                }
+            }
+        }
         RowLayout {
             Layout.fillWidth: true
-            spacing: 6
+            spacing: 4
             Label {
-                text: "Columns:"
-                color: Colors.c("muted")
+                text: categoryPicker.currentText + " (" + backend.count + ")"
+                font.bold: true
+                color: Colors.c("text")
+                Layout.fillWidth: true
             }
-            SpinBox {
-                id: objectColumns
-                objectName: "objectColumns"
-                from: 1
-                to: 20
-                value: 9
-                editable: true
-                implicitWidth: 104
-                implicitHeight: 26
-                enabled: owner.browserMode !== 0
-            }
-            Label {
-                text: "Size:"
-                color: Colors.c("muted")
+            Repeater {
+                model: [["☰", "List"], ["▦", "Grid"]]
+                Tool {
+                    required property int index
+                    required property var modelData
+                    text: modelData[0]
+                    tip: modelData[1]
+                    implicitWidth: 28
+                    implicitHeight: 24
+                    padding: 2
+                    checked: owner.browserMode === index
+                    onClicked: owner.browserMode = index
+                }
             }
             SpinBox {
                 id: cellSize
@@ -87,10 +100,9 @@ Panel {
                 value: 54
                 editable: true
                 implicitWidth: 112
-                implicitHeight: 26
-            }
-            Item {
-                Layout.fillWidth: true
+                implicitHeight: 24
+                ToolTip.visible: hovered
+                ToolTip.text: "Thumbnail size"
             }
         }
         Item {
@@ -128,7 +140,7 @@ Panel {
                     leftMargin: 3
                 }
                 readonly property int scrollbarSpace: 18
-                readonly property int actualColumns: owner.browserMode === 0 ? 1 : Math.max(1, Math.min(objectColumns.value, Math.floor((width - scrollbarSpace) / (cellSize.value + 4))))
+                readonly property int actualColumns: owner.browserMode === 0 ? 1 : Math.max(1, Math.floor((width - scrollbarSpace) / (cellSize.value + 4)))
                 cellWidth: owner.browserMode === 0 ? width - scrollbarSpace : Math.floor((width - scrollbarSpace) / actualColumns)
                 cellHeight: cellSize.value + 20
                 boundsBehavior: Flickable.StopAtBounds
@@ -248,82 +260,6 @@ Panel {
                 text: backend.count + " objects"
                 color: Colors.c("muted")
                 font.pixelSize: 11
-            }
-        }
-        RowLayout {
-            Layout.alignment: Qt.AlignHCenter
-            spacing: 4
-            Tool {
-                text: "↗"
-                implicitWidth: 26
-                implicitHeight: 24
-                padding: 2
-                tip: "Export object"
-                enabled: backend.selected >= 0
-                onClicked: owner.openObjectExport()
-            }
-            Tool {
-                text: "▧"
-                implicitWidth: 26
-                implicitHeight: 24
-                padding: 2
-                tip: "Assign sprite"
-                enabled: owner.editable
-                onClicked: browserPanel.assignRequested()
-            }
-            Tool {
-                text: "↶"
-                implicitWidth: 26
-                implicitHeight: 24
-                padding: 2
-                tip: "Undo"
-                enabled: backend.canUndo
-                onClicked: backend.undo()
-            }
-            Tool {
-                text: "↷"
-                implicitWidth: 26
-                implicitHeight: 24
-                padding: 2
-                tip: "Redo"
-                enabled: backend.canRedo
-                onClicked: backend.redo()
-            }
-            Tool {
-                text: "✎"
-                implicitWidth: 26
-                implicitHeight: 24
-                padding: 2
-                tip: "Item attributes"
-                enabled: owner.editable
-                onClicked: browserPanel.attributesRequested()
-            }
-            Tool {
-                text: "⧉"
-                implicitWidth: 26
-                implicitHeight: 24
-                padding: 2
-                tip: "Duplicate object"
-                enabled: owner.objectEditable
-                onClicked: backend.create(true)
-            }
-            Tool {
-                text: "+"
-                implicitWidth: 26
-                implicitHeight: 24
-                padding: 2
-                tip: "New object"
-                enabled: backend.loaded
-                onClicked: backend.create()
-            }
-            Tool {
-                text: "×"
-                implicitWidth: 26
-                implicitHeight: 24
-                padding: 2
-                tip: "Remove selected object"
-                enabled: owner.objectEditable
-                onClicked: browserPanel.removeRequested()
             }
         }
     }

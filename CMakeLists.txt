@@ -88,6 +88,49 @@ target_link_libraries(OTFormats
 
 target_include_directories(OTFormats PUBLIC libs/otformats)
 
+# Object editor backend ported from OTEditor. It keeps its own writable
+# DAT/SPR/OTB/items.xml model in namespace ObjectEditor, separate from the
+# renderer's readers, so editing never touches loaded maps. Consumers include
+# it as "objecteditor/<file>.h"; the sources require C++20.
+add_library(DmeObjectEditor STATIC
+    libs/objecteditor/binaryreader.cpp
+    libs/objecteditor/binaryreader.h
+    libs/objecteditor/canonicalflags.h
+    libs/objecteditor/datreader.cpp
+    libs/objecteditor/datreader.h
+    libs/objecteditor/dmedatadir.h
+    libs/objecteditor/editorbackend.cpp
+    libs/objecteditor/editorbackend.h
+    libs/objecteditor/editorbackend_convert.cpp
+    libs/objecteditor/editorbackend_export.cpp
+    libs/objecteditor/editorbackend_merge.cpp
+    libs/objecteditor/editorbackend_obd.cpp
+    libs/objecteditor/editorbackend_sheet.cpp
+    libs/objecteditor/editorbackend_slicer.cpp
+    libs/objecteditor/itemsxmlreader.cpp
+    libs/objecteditor/itemsxmlreader.h
+    libs/objecteditor/nodefilereader.cpp
+    libs/objecteditor/nodefilereader.h
+    libs/objecteditor/obdcodec.cpp
+    libs/objecteditor/obdcodec.h
+    libs/objecteditor/otbreader.cpp
+    libs/objecteditor/otbreader.h
+    libs/objecteditor/otfireader.cpp
+    libs/objecteditor/otfireader.h
+    libs/objecteditor/projectmodel.cpp
+    libs/objecteditor/projectmodel.h
+    libs/objecteditor/sprreader.cpp
+    libs/objecteditor/sprreader.h
+)
+target_compile_features(DmeObjectEditor PRIVATE cxx_std_20)
+target_include_directories(DmeObjectEditor PUBLIC libs)
+target_link_libraries(DmeObjectEditor
+    PRIVATE DmeLzma
+    PUBLIC Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick
+)
+qt_add_resources(DmeObjectEditor objecteditor_assets PREFIX "/" BASE libs/objecteditor
+    FILES libs/objecteditor/assets/ObjectBuilder-versions.xml)
+
 add_executable(DewralMapEditor
     editor/main.cpp
     editor/core/dmewindow.cpp
@@ -292,6 +335,7 @@ target_compile_definitions(DewralMapEditor PRIVATE
 target_link_libraries(DewralMapEditor
     PRIVATE
         OTFormats
+        DmeObjectEditor
         DmeLuaScripts
         Qt6::Quick
         Qt6::GuiPrivate
@@ -352,6 +396,14 @@ if(BUILD_TESTING)
     target_include_directories(hotkey_settings_test PRIVATE editor/core)
     target_link_libraries(hotkey_settings_test PRIVATE Qt6::Gui Qt6::Qml)
     add_test(NAME hotkey_settings COMMAND hotkey_settings_test)
+    find_package(Qt6 QUIET COMPONENTS Test QuickControls2)
+    if(TARGET Qt6::Test)
+        add_executable(object_editor_test EXCLUDE_FROM_ALL tests/object_editor_test.cpp)
+        target_link_libraries(object_editor_test PRIVATE DmeObjectEditor Qt6::Test Qt6::QuickControls2)
+        add_test(NAME object_editor COMMAND object_editor_test)
+        set_tests_properties(object_editor PROPERTIES
+            ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    endif()
     add_executable(animation_preview_test EXCLUDE_FROM_ALL tests/animation_preview_test.cpp)
     target_link_libraries(animation_preview_test PRIVATE OTFormats)
     add_test(NAME animation_preview COMMAND animation_preview_test)

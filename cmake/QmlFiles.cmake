@@ -145,6 +145,20 @@ set(DME_QML_FILES
     editor/qml/themes/tibia/TibiaPopupWindow.qml
     editor/qml/themes/tibia/TibiaSeparator.qml
     editor/qml/themes/tibia/TibiaWindowFrame.qml
+    editor/qml/objects/AssetToggle.qml
+    editor/qml/objects/Checker.qml
+    editor/qml/objects/CompileProgressPopup.qml
+    editor/qml/objects/ExportObjectsDialog.qml
+    editor/qml/objects/FindObjectsDialog.qml
+    editor/qml/objects/ItemInspector.qml
+    editor/qml/objects/ObjectWorkspace.qml
+    editor/qml/objects/ObjectsBrowserPanel.qml
+    editor/qml/objects/PaletteColorDialog.qml
+    editor/qml/objects/Panel.qml
+    editor/qml/objects/PixelEditorDialog.qml
+    editor/qml/objects/ServerAttributesPanel.qml
+    editor/qml/objects/SpritesBrowserPanel.qml
+    editor/qml/objects/Tool.qml
     editor/qml/tools/ActivityDialogTool.qml
     editor/qml/tools/AiMapAssistantDialogTool.qml
     editor/qml/tools/BrowseFieldDialogTool.qml

@@ -30,6 +30,9 @@ public:
     Q_INVOKABLE quint64 validateProfile(const QVariantMap &profile);
     Q_INVOKABLE QString newProfileId() const;
     Q_INVOKABLE void cancel();
+    /** Resolved files and format flags of the last published client:
+     *  {paths: {dat, spr, otb, xml, otfi}, version, alpha, appearance}. */
+    Q_INVOKABLE QVariantMap activeClient() const { return m_activeClient; }
     void setMapView(MapView *view);
     Q_INVOKABLE void attachViewport(QObject *view);
     static QString fingerprint(const QString &dat, const QString &spr, const QString &otb,
@@ -59,5 +62,6 @@ private:
     bool m_busy = false;
     QString m_key;
     QString m_fingerprint;
+    QVariantMap m_activeClient;
 };
 #endif

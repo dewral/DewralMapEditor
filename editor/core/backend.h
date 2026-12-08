@@ -34,6 +34,8 @@
 #include "tilemapgenprofiles.h"
 #include "generationlibrary.h"
 
+namespace ObjectEditor { class EditorBackend; }
+
 class Backend : public QObject
 {
     Q_OBJECT
@@ -62,6 +64,7 @@ class Backend : public QObject
     Q_PROPERTY(TileMapGenBridge *tileMapGen READ tileMapGen CONSTANT)
     Q_PROPERTY(TileMapGenProfiles *tileMapGenProfiles READ tileMapGenProfiles CONSTANT)
     Q_PROPERTY(CustomGeneratorProfiles *generatorProfiles READ generatorProfiles CONSTANT)
+    Q_PROPERTY(QObject *objectEditor READ objectEditor CONSTANT)
 
 public:
     // An explicit parent makes QML use create() instead of constructing a second singleton.
@@ -92,6 +95,7 @@ public:
     TileMapGenBridge *tileMapGen() { return &m_tileMapGen; }
     TileMapGenProfiles *tileMapGenProfiles() { return &m_tileMapGenProfiles; }
     CustomGeneratorProfiles *generatorProfiles() { return &m_generatorProfiles; }
+    QObject *objectEditor() const;
 
     Q_INVOKABLE int preloadPaletteSprites() {
         LoadProfile::Scope timing(QStringLiteral("palette_visibility"));
@@ -117,6 +121,9 @@ public:
     Q_INVOKABLE QString exportWallBrush(const QVariantList &cells, const QUrl &destination);
     Q_INVOKABLE QString exportGroundBrushes(const QVariantList &brushes, const QUrl &destination);
     Q_INVOKABLE QString exportWallBrushes(const QVariantList &brushes, const QUrl &destination);
+    /** Opens the loaded profile's DAT/SPR and items.otb/items.xml in the object editor.
+     *  Returns an empty string on success, otherwise a user-visible error. */
+    Q_INVOKABLE QString openObjectEditor();
 
 signals:
     void otbmReaderChanged();
@@ -124,6 +131,7 @@ signals:
 private:
     friend class ClientLoadService;
     ClientLoadService *m_clientLoader = nullptr;
+    ObjectEditor::EditorBackend *m_objectEditor = nullptr;
     static Backend *s_instance;
     SprReader m_sprReader;
     DatReader m_datReader;

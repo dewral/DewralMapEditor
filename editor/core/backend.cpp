@@ -4,8 +4,10 @@
 #include "brushpngexport.h"
 #include "obdexport.h"
 #include "doodadimage.h"
+#include "objecteditor/editorbackend.h"
 
 #include <QDir>
+#include <QFileInfo>
 #include <QImageWriter>
 #include <QSaveFile>
 #include <QStandardPaths>
@@ -20,6 +22,7 @@ Backend::Backend(QObject *parent)
     Q_ASSERT(!s_instance);
     s_instance = this;
     m_clientLoader = new ClientLoadService(this);
+    m_objectEditor = new ObjectEditor::EditorBackend(this);
     m_otbReader.setDatReader(&m_datReader);
     m_otbReader.setItemsXml(&m_itemsXml);
     m_tilesetStore.setItemSource(&m_otbReader);
@@ -33,6 +36,28 @@ Backend::~Backend()
     delete m_clientLoader;
     m_clientLoader = nullptr;
     s_instance = nullptr;
+}
+
+QObject *Backend::objectEditor() const
+{
+    return m_objectEditor;
+}
+
+QString Backend::openObjectEditor()
+{
+    const QVariantMap client = m_clientLoader->activeClient();
+    if (client.isEmpty())
+        return tr("Load a client profile before editing objects.");
+    if (client.value("appearance").toBool())
+        return tr("Tibia 13+ appearances cannot be edited yet; choose a DAT/SPR client.");
+    const QVariantMap paths = client.value("paths").toMap();
+    const QString datPath = paths.value("dat").toString();
+    const QString otbPath = paths.value("otb").toString();
+    const QString serverFolder = otbPath.isEmpty() ? QString() : QFileInfo(otbPath).absolutePath();
+    if (!m_objectEditor->openFolder(QFileInfo(datPath).absolutePath(), client.value("version").toInt(),
+                                    client.value("alpha").toBool(), serverFolder))
+        return m_objectEditor->status();
+    return {};
 }
 
 Backend *Backend::create(QQmlEngine *engine, QJSEngine *scriptEngine)

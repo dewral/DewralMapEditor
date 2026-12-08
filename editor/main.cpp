@@ -24,6 +24,7 @@
 #include "minimapview.h"
 #include "palettefilter.h"
 #include "paletteimageprovider.h"
+#include "objecteditor/editorbackend.h"
 
 namespace {
 void profilePalette(QObject *root, Backend *backend, QGuiApplication *app, bool exitAfter)
@@ -173,6 +174,9 @@ int main(int argc, char *argv[])
                             new UiThemeImageProvider());
     engine.addImageProvider(QStringLiteral("paletteitem"),
                             new PaletteImageProvider(backend.sprReader()));
+    engine.addImageProvider(QStringLiteral("itempreview"),
+                            new ObjectEditor::EditorImageProvider(
+                                static_cast<ObjectEditor::EditorBackend *>(backend.objectEditor())));
 
     const QUrl url(QStringLiteral("qrc:/qml/Main.qml"));
     {
@@ -226,6 +230,28 @@ int main(int argc, char *argv[])
                     LoadProfile::record(QStringLiteral("readiness_timeout"));
                     app.exit(2);
                 });
+            }
+            const QString objectShot = option(QStringLiteral("--profile-object-editor"));
+            if (!objectShot.isEmpty()) {
+                const int category = option(QStringLiteral("--profile-object-category")).toInt();
+                const QString select = option(QStringLiteral("--profile-object-select"));
+                const QString tab = option(QStringLiteral("--profile-object-tab"));
+                if (auto *view = root->findChild<MapView *>())
+                    QObject::connect(view, &MapView::initialViewReady, &app,
+                        [&app, &backend, view, objectShot, category, select, tab] {
+                        QObject *scene = view->window();
+                        QMetaObject::invokeMethod(scene, "setObjectMode", Q_ARG(QVariant, true));
+                        auto *editor = static_cast<ObjectEditor::EditorBackend *>(backend.objectEditor());
+                        if (category > 0) editor->setCategory(category);
+                        if (!select.isEmpty()) editor->jump(select.toInt());
+                        if (!tab.isEmpty())
+                            if (auto *inspector = scene->findChild<QObject *>(QStringLiteral("objectInspector")))
+                                inspector->setProperty("tabIndex", tab.toInt());
+                        QTimer::singleShot(2000, &app, [&app, scene, objectShot] {
+                            auto *window = qobject_cast<QQuickWindow *>(scene);
+                            app.exit(window && window->grabWindow().save(objectShot) ? 0 : 9);
+                        });
+                    }, Qt::SingleShotConnection);
             }
             QTimer::singleShot(0, root, [root, path, folder, version] {
                 QMetaObject::invokeMethod(root, "profileOpen", Q_ARG(QVariant, path),

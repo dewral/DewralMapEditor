@@ -10,6 +10,7 @@ import "dialogs"
 import "style"
 import "controllers"
 import "components"
+import "objects"
 import "themes/fluent/Colors.js" as FluentColors
 
 DmeWindow {
@@ -19,6 +20,15 @@ DmeWindow {
     readonly property var prefs: applicationSession.settings
     readonly property alias appController: app
     readonly property alias profileMapView: workspace.mapView
+    /** Shows the client object editor in place of the map workspace and its docks. */
+    property bool objectMode: false
+    function setObjectMode(enabled) {
+        if (enabled) {
+            objectWorkspaceLoader.active = true;
+            objectWorkspaceLoader.item.ensureOpen();
+        }
+        objectMode = enabled;
+    }
 
     function toolEnvironment() {
         return ({activityLoader: activityLoader, aiMapAssistantLoader: aiMapAssistantLoader, app: app, browseFieldLoader: browseFieldLoader, brushEditorLoader: brushEditorLoader, cleanupLoader: cleanupLoader, colorizeLoader: colorizeLoader, containerDialog: containerDialog, containerLoader: containerLoader, creatureManagerLoader: creatureManagerLoader, customMapGeneratorLoader: customMapGeneratorLoader, dungeonGeneratorLoader: dungeonGeneratorLoader, exportMinimapLoader: exportMinimapLoader, findItemLoader: findItemLoader, gotoPosLoader: gotoPosLoader, groundClusterGeneratorLoader: groundClusterGeneratorLoader, importMapLoader: importMapLoader, luaGeneratorLoader: luaGeneratorLoader, mapPropsLoader: mapPropsLoader, newMapLoader: newMapLoader, numberedZonesLoader: numberedZonesLoader, palette: palette, prefs: prefs, propsDialog: propsDialog, propsDialogLoader: propsDialogLoader, searchResultsLoader: searchResultsLoader, selectionItemLoader: selectionItemLoader, statsLoader: statsLoader, terrainGeneratorLoader: terrainGeneratorLoader, themeLoader: themeLoader, tileMapGenDialog: tileMapGenDialog, tileMapGenLoader: tileMapGenLoader, townsLoader: townsLoader, waypointsLoader: waypointsLoader, weatherLoader: weatherLoader, workspace: workspace});
@@ -550,6 +560,8 @@ DmeWindow {
         onOpenRequested: startupScreen.openMapDialog()
         onSaveRequested: app.saveMap()
         onSaveAsRequested: saveDialog.open()
+        objectMode: root.objectMode
+        onObjectModeRequested: enabled => root.setObjectMode(enabled)
     }
 
     PaletteDockController {
@@ -584,7 +596,7 @@ DmeWindow {
     Item {
         id: searchResultsHost
         objectName: "searchResultsHost"
-        visible: root.searchResultsVisible
+        visible: root.searchResultsVisible && !root.objectMode
         x: root.compactSearchDock && prefs.ingamePreviewDockSide === "left"
             ? root.baseMapLeft : root.width - root.baseMapRight - width
         y: root.paletteTop
@@ -618,7 +630,7 @@ DmeWindow {
     Item {
         id:previewDockHost
         objectName:"previewDockHost"
-        visible:root.previewDocked
+        visible:root.previewDocked && !root.objectMode
         x:prefs.ingamePreviewDockSide==="left" ? root.baseMapLeft : root.width-root.baseMapRight-root.searchResultsExtent-width
         y:root.compactSearchDock ? searchResultsHost.y + searchResultsHost.height + 6 : root.paletteTop
         width:root.previewDockWidth
@@ -628,7 +640,7 @@ DmeWindow {
     Rectangle {
         x:prefs.ingamePreviewDockSide==="left" ? previewDockHost.x+previewDockHost.width : previewDockHost.x-6
         y:previewDockHost.y; width:6; height:previewDockHost.height; z:4
-        visible:root.previewDocked; color:resizePreview.containsMouse ? FluentColors.c("accent") : "transparent"
+        visible:root.previewDocked && !root.objectMode; color:resizePreview.containsMouse ? FluentColors.c("accent") : "transparent"
         MouseArea {
             id:resizePreview; anchors.fill:parent; hoverEnabled:true; cursorShape:Qt.SizeHorCursor
             property real startX:0; property real startWidth:0
@@ -671,7 +683,7 @@ DmeWindow {
                             Math.min(root.tibiaUi ? prefs.tibiaPaletteWidth : prefs.fluentPaletteWidth, root.maximumPaletteWidth));
         }
         opacity: prefs.paletteCollapsed ? 0 : 1
-        visible: !prefs.paletteCollapsed || (opacity > 0)
+        visible: !root.objectMode && (!prefs.paletteCollapsed || (opacity > 0))
         enabled: !prefs.paletteCollapsed && !root.clientBusy
         Behavior on opacity {
             enabled: true
@@ -724,7 +736,7 @@ DmeWindow {
         x: paletteDock.side === "right" ? palette.x - width : palette.x + palette.width
         width: 6
         z: 10
-        visible: !prefs.paletteCollapsed && (paletteDock.side !== "floating")
+        visible: !root.objectMode && !prefs.paletteCollapsed && (paletteDock.side !== "floating")
 
         Rectangle {
             anchors.centerIn: parent
@@ -773,7 +785,7 @@ DmeWindow {
         anchors.rightMargin: root.mapRight
         session: generationLibraryLoader.active ? generationLibraryLoader.item : null
         mapView: workspace.mapView
-        visible: app.started && Backend.otbmReader.loaded && (!root.tibiaUi || sessionActive)
+        visible: !root.objectMode && app.started && Backend.otbmReader.loaded && (!root.tibiaUi || sessionActive)
         height: visible ? implicitHeight : 0
         onActivationRequested: generationLibraryDialog.open()
     }
@@ -791,6 +803,8 @@ DmeWindow {
         visible: app.started
 
         sourceComponent: classicTabsComponent
+        opacity: root.objectMode ? 0 : 1
+        enabled: !root.objectMode
     }
 
     Component {
@@ -869,12 +883,28 @@ DmeWindow {
         anchors.right: parent.right
         anchors.rightMargin: root.mapRight
         anchors.bottomMargin: (fluentStatusBar.height + 2 + root.editorFrameInset)
-        visible: app.started
+        visible: app.started && !root.objectMode
         app: app
         settings: prefs
         propertiesDialog: propsDialog
         browseFieldDialog: browseFieldDialog
         paletteNavigator: palette
+    }
+
+    Loader {
+        id: objectWorkspaceLoader
+        objectName: "objectWorkspaceLoader"
+        active: false
+        visible: root.objectMode
+        anchors.top: fluentFileBar.bottom
+        anchors.topMargin: 4
+        anchors.left: parent.left
+        anchors.leftMargin: 6 + root.editorFrameInset
+        anchors.right: parent.right
+        anchors.rightMargin: 6 + root.editorFrameInset
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: fluentStatusBar.height + 2 + root.editorFrameInset
+        sourceComponent: ObjectWorkspace {}
     }
 
     DmeStatusBar {

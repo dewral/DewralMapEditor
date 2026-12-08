@@ -462,6 +462,8 @@ void ClientLoadService::publish(quint64 id, const std::shared_ptr<ClientPrepared
         otfi.m_frameDurations = state->durations; otfi.m_frameGroups = state->groups;
         otfi.m_metadataFile = state->metadataName; otfi.m_spritesFile = state->spritesName;
         emit otfi.foundChanged();
+        m_activeClient = {{"paths", state->report.value("paths")}, {"version", state->version},
+                          {"alpha", state->alpha}, {"appearance", state->report.value("appearance").toBool()}};
     };
     if (state->cached) { publishOtfi(); complete(id, state); return; }
     m_job->stage.store(6); m_job->progress.store(95);

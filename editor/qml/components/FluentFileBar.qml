@@ -37,6 +37,9 @@ Rectangle {
     signal openRequested()
     signal saveRequested()
     signal saveAsRequested()
+    /** True while the main window shows the object editor instead of the map. */
+    property bool objectMode: false
+    signal objectModeRequested(bool enabled)
     color: tibiaUi ? "transparent" : Colors.c("toolbar")
     Rectangle { visible: !root.tibiaUi; anchors.top: parent.top; width: parent.width; height: 1; color: Colors.c("separator") }
     Rectangle { visible: !root.tibiaUi; anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Colors.c("separator") }
@@ -120,12 +123,12 @@ Rectangle {
                 }
                 font.pixelSize: 16
                 palette.buttonText: "#eeeeee"
-                enabled: modelData.op === "new" || modelData.op === "open"
+                enabled: !root.objectMode && (modelData.op === "new" || modelData.op === "open"
                     || (Backend.otbmReader.loaded && (
                         modelData.op === "undo" ? (root.mapView.weatherEditing ? root.mapView.weatherDocument.canUndoGeometry : Backend.otbmReader.undoCount > 0)
                         : modelData.op === "redo" ? (root.mapView.weatherEditing ? root.mapView.weatherDocument.canRedoGeometry : Backend.otbmReader.redoCount > 0)
                         : modelData.op === "paste" ? root.mapView.hasClipboard
-                        : modelData.op === "cut" || modelData.op === "copy" ? root.mapView.selectionCount > 0 : true))
+                        : modelData.op === "cut" || modelData.op === "copy" ? root.mapView.selectionCount > 0 : true)))
                 Accessible.name: modelData.name
                 ToolTip.visible: hovered
                 ToolTip.delay: 500
@@ -143,6 +146,60 @@ Rectangle {
                     case "paste": root.mapView.startPasting(); break;
                     }
                 }
+                }
+            }
+        }
+        Item {
+            objectName: "topbarModeSwitch"
+            width: modeRow.width + (root.tibiaUi ? 0 : 13)
+            height: root.commandHeight
+            DmeSeparator {
+                visible: !root.tibiaUi
+                orientation: Qt.Vertical
+                x: 5; width: 1; height: 28
+                anchors.verticalCenter: parent.verticalCenter
+            }
+            Row {
+                id: modeRow
+                x: root.tibiaUi ? 0 : 13
+                spacing: root.tibiaUi ? 4 : 2
+                Repeater {
+                    model: [{name: "Map", objects: false}, {name: "Objects", objects: true}]
+                    delegate: ToolButton {
+                        id: modeButton
+                        required property var modelData
+                        objectName: "topbarMode_" + (modelData.objects ? "objects" : "map")
+                        focusPolicy: Qt.NoFocus
+                        width: Math.max(root.commandWidth, modeLabel.implicitWidth + 20)
+                        height: root.commandHeight
+                        checkable: true
+                        checked: root.objectMode === modelData.objects
+                        enabled: modelData.objects ? Backend.datReader.loaded : true
+                        onClicked: root.objectModeRequested(modelData.objects)
+                        contentItem: Text {
+                            id: modeLabel
+                            text: modeButton.modelData.name
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                            color: modeButton.enabled ? Colors.c("buttonText") : Colors.c("disabled")
+                            font.family: Colors.family()
+                            font.pixelSize: Colors.size(12)
+                            font.bold: modeButton.checked || Colors.bold()
+                        }
+                        background: Rectangle {
+                            radius: root.tibiaUi ? 0 : 4
+                            color: modeButton.down ? Colors.c("selectedHover")
+                                   : modeButton.checked || modeButton.hovered ? Colors.c("selected") : "transparent"
+                            border.width: modeButton.checked && !root.tibiaUi ? 1 : 0
+                            border.color: Colors.c("selectedBorder")
+                            TibiaSkin.TibiaSkin { anchors.fill: parent; kind: "button"; selected: modeButton.checked; hovered: modeButton.hovered; pressed: modeButton.down; visible: !root.tibiaUi }
+                            Loader { anchors.fill: parent; active: root.tibiaUi; sourceComponent: TibiaSkin.TibiaClassicFrame { kind: "button"; pressed: modeButton.down || modeButton.checked } }
+                        }
+                        Accessible.name: modelData.objects ? "Edit client objects" : "Edit the map"
+                        ToolTip.visible: hovered
+                        ToolTip.delay: 500
+                        ToolTip.text: modelData.objects ? "Edit client objects (DAT/SPR, items.otb, items.xml)" : "Edit the map"
+                    }
                 }
             }
         }
@@ -221,7 +278,7 @@ Rectangle {
         width: root.commandWidth
         height: root.commandHeight
 
-        enabled: Backend.otbmReader.loaded && !!root.settings
+        enabled: Backend.otbmReader.loaded && !!root.settings && !root.objectMode
         checkable: true
         checked: !!root.settings && root.settings.showIngamePreviewWindow
         onClicked: root.settings.showIngamePreviewWindow = !root.settings.showIngamePreviewWindow
@@ -257,7 +314,7 @@ Rectangle {
         width: root.commandWidth
         height: root.commandHeight
 
-        enabled: Backend.otbmReader.loaded
+        enabled: Backend.otbmReader.loaded && !root.objectMode
         checkable: true
         checked: root.mapView.showAnimations
         onClicked: root.mapView.showAnimations = !root.mapView.showAnimations

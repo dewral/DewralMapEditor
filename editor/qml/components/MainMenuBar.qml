@@ -48,7 +48,11 @@ DmeMenuBar {
     property int menuLeftInset: 4
     property int menuVerticalOffset: -4
 
+    /** True while another workspace owns the keyboard, e.g. object mode, so map shortcuts cannot collide with it. */
+    property bool mapShortcutsSuspended: false
     function commandShortcut(id) {
+        if (mapShortcutsSuspended)
+            return "";
         const binding = Backend.hotkeys.activeBindings[id] || "";
         if (id === "borderize_selection" && !menuBar.mapView.selectionCount) return "";
         if (id === "show_palette" && menuBar.mapView.selectionCount > 0

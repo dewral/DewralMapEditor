@@ -23,7 +23,17 @@ Item {
     readonly property bool clientChangesPending: (editable && Object.keys(changes).length > 0) || Backend.objectEditor.textureEditPending
     readonly property bool serverChangesPending: Backend.objectEditor.serverId >= 0 && Object.keys(serverChanges).length > 0
     readonly property bool hasPendingChanges: clientChangesPending || serverChangesPending
-    /** Applies the selected object's unapplied client and server edits; false when one was rejected. */
+    /** Keys ("category:clientId") of every object with unapplied edits, the selected one included. */
+    readonly property var pendingObjectKeys: {
+        let keys = {};
+        for (const key in pendingDrafts)
+            keys[key] = true;
+        if (hasPendingChanges && selectedKey.length)
+            keys[selectedKey] = true;
+        return keys;
+    }
+    readonly property int pendingObjectCount: Object.keys(pendingObjectKeys).length
+    /** Applies the unapplied edits of the selected object and of every other edited item; false when one was rejected. */
     function applyPending() {
         if (clientChangesPending)
             saveDraft();
@@ -31,6 +41,18 @@ Item {
             return false;
         if (serverChangesPending)
             saveServer();
+        if (saveError.length)
+            return false;
+        let remaining = Object.assign({}, pendingDrafts);
+        for (const key in pendingDrafts) {
+            const clientId = Number(key.split(":")[1]);
+            if (!Backend.objectEditor.setValuesForClientId(clientId, pendingDrafts[key])) {
+                saveError = "Could not save the values of item " + clientId + ".";
+                break;
+            }
+            delete remaining[key];
+        }
+        pendingDrafts = remaining;
         return saveError.length === 0;
     }
     function syncSelection() {
@@ -45,10 +67,18 @@ Item {
         }
         let key = Backend.objectEditor.category + ":" + (Backend.objectEditor.details.itemId ?? "");
         if (key !== selectedKey) {
-            if (selectedKey.length && Object.keys(changes).length)
-                pendingDrafts[selectedKey] = changes;
+            if (selectedKey.length && Object.keys(changes).length) {
+                let drafts = Object.assign({}, pendingDrafts);
+                drafts[selectedKey] = changes;
+                pendingDrafts = drafts;
+            }
             selectedKey = key;
             changes = pendingDrafts[key] || ({});
+            if (pendingDrafts[key] !== undefined) {
+                let drafts = Object.assign({}, pendingDrafts);
+                delete drafts[key];
+                pendingDrafts = drafts;
+            }
             previewFrame = 0;
             outfitGroup = 0;
             outfitLayer = 0;
@@ -102,7 +132,24 @@ Item {
         const revision = Backend.objectEditor.revision;
         return inspector.activeFrameGroup.spriteIds || [];
     }
-    property real textureZoom: 2
+    /** Fit picks the largest zoom that shows every displayed pattern; a fixed zoom turns it off. */
+    property bool fitZoom: true
+    property int manualZoom: 2
+    readonly property int textureZoom: fitZoom ? fittedZoom : manualZoom
+    readonly property int fittedZoom: {
+        const tileWidth = Math.max(1, Number(inspector.activeFrameGroup.itemWidth) || 1) * inspector.spriteSize;
+        const tileHeight = Math.max(1, Number(inspector.activeFrameGroup.itemHeight) || 1) * inspector.spriteSize;
+        const rows = Math.ceil(inspector.shownPatternCount / inspector.previewColumns);
+        const contentWidth = tileWidth * inspector.previewColumns;
+        const contentHeight = tileHeight * rows;
+        const availableWidth = previewFlick.width - 16;
+        const availableHeight = previewFlick.height - 16;
+        for (const zoom of [8, 4, 2]) {
+            if (contentWidth * zoom <= availableWidth && contentHeight * zoom <= availableHeight)
+                return zoom;
+        }
+        return 1;
+    }
     property bool editPixelsMode: false
     property int previewFrame: 0
     property int outfitGroup: 0
@@ -154,8 +201,7 @@ Item {
         }
         const objectId = Number(Backend.objectEditor.details.itemId || 0);
         const group = inspector.isOutfit ? outfitGroup : 0;
-        if (!Backend.objectEditor.setFrameDuration(Backend.objectEditor.category, objectId, group, previewFrame,
-                                                   minimumDuration.value, maximumDuration.value))
+        if (!Backend.objectEditor.setFrameDuration(Backend.objectEditor.category, objectId, group, previewFrame, minimumDuration.value, maximumDuration.value))
             syncDurationFields();
     }
     function totalDuration(field) {
@@ -183,7 +229,6 @@ Item {
             Backend.objectEditor.resetTextureEdit();
         draft = Object.assign({}, Backend.objectEditor.details);
         changes = ({});
-        delete pendingDrafts[selectedKey];
         saveError = "";
         previewFrame = Math.min(previewFrame, (draft.frames || 1) - 1);
     }
@@ -239,14 +284,7 @@ Item {
         let flags = [["Container", "isContainer"], ["Stackable", "isStackable"], ["Force Use", "forceUse"], ["Multi Use", "isUseable"]];
         if (clientVersion >= 780 && clientVersion <= 854)
             flags.push(["Chargeable", "chargeable"]);
-        return flags.concat([
-            ["Fluid Container", "isFluidContainer"],
-            ["Fluid", "isFluid"],
-            ["Unpassable", "isUnpassable"],
-            ["Unmovable", "isUnmoveable"],
-            ["Block Missile", "blocksMissiles"],
-            ["Block Pathfinder", "blocksPathfinder"]
-        ]);
+        return flags.concat([["Fluid Container", "isFluidContainer"], ["Fluid", "isFluid"], ["Unpassable", "isUnpassable"], ["Unmovable", "isUnmoveable"], ["Block Missile", "blocksMissiles"], ["Block Pathfinder", "blocksPathfinder"]]);
     }
     function rightFlags() {
         let flags = [];
@@ -437,15 +475,16 @@ Item {
             ColumnLayout {
                 anchors.fill: parent
                 spacing: 6
-                RowLayout {
+                Label {
+                    Layout.fillWidth: true
+                    text: inspector.previewSummary
+                    color: Colors.c("muted")
+                    elide: Text.ElideRight
+                }
+                Flow {
+                    objectName: "objectPreviewOptions"
                     Layout.fillWidth: true
                     spacing: 6
-                    Label {
-                        Layout.fillWidth: true
-                        text: inspector.previewSummary
-                        color: Colors.c("muted")
-                        elide: Text.ElideRight
-                    }
                     Repeater {
                         model: inspector.isOutfit ? [["↑", "North"], ["→", "East"], ["↓", "South"], ["←", "West"]] : []
                         Tool {
@@ -480,6 +519,42 @@ Item {
                         enabled: Backend.objectEditor.loaded && Backend.objectEditor.selected >= 0
                         checked: inspector.editPixelsMode
                         onClicked: inspector.editPixelsMode = !checked
+                    }
+                    Item {
+                        width: 8
+                        height: 1
+                    }
+                    Row {
+                        spacing: 4
+                        Label {
+                            text: "Zoom"
+                            font.bold: true
+                            color: Colors.c("text")
+                            height: 24
+                            verticalAlignment: Text.AlignVCenter
+                        }
+                        Tool {
+                            text: "Fit"
+                            tip: "Largest zoom that fits the preview"
+                            implicitHeight: 24
+                            checked: inspector.fitZoom
+                            onClicked: inspector.fitZoom = true
+                        }
+                        Repeater {
+                            model: [1, 2, 4, 8]
+                            Tool {
+                                required property int modelData
+                                text: modelData + "×"
+                                implicitWidth: 36
+                                implicitHeight: 24
+                                padding: 2
+                                checked: !inspector.fitZoom && inspector.manualZoom === modelData
+                                onClicked: {
+                                    inspector.manualZoom = modelData;
+                                    inspector.fitZoom = false;
+                                }
+                            }
+                        }
                     }
                 }
                 Item {
@@ -534,8 +609,7 @@ Item {
                                             if (parent.sourcePattern >= inspector.savedPatternCount)
                                                 return "";
                                             const layer = inspector.isOutfit ? inspector.outfitLayer : -1;
-                                            return Backend.objectEditor.preview(Backend.objectEditor.selected, inspector.previewFrame,
-                                                                                parent.sourcePattern, inspector.outfitGroup, layer);
+                                            return Backend.objectEditor.preview(Backend.objectEditor.selected, inspector.previewFrame, parent.sourcePattern, inspector.outfitGroup, layer);
                                         }
                                         smooth: false
                                         cache: false
@@ -711,7 +785,7 @@ Item {
                     implicitHeight: 1
                     color: Colors.c("border")
                 }
-                RowLayout {
+                Flow {
                     objectName: "objectPlaybackRow"
                     Layout.fillWidth: true
                     spacing: 6
@@ -719,6 +793,8 @@ Item {
                         text: "Frame"
                         font.bold: true
                         color: Colors.c("text")
+                        height: 24
+                        verticalAlignment: Text.AlignVCenter
                     }
                     Tool {
                         text: "◀"
@@ -736,7 +812,9 @@ Item {
                         text: (inspector.previewFrame + 1) + "/" + (inspector.activeFrameGroup.frames || 1)
                         color: Colors.c("text")
                         horizontalAlignment: Text.AlignHCenter
-                        Layout.preferredWidth: 44
+                        verticalAlignment: Text.AlignVCenter
+                        width: 44
+                        height: 24
                     }
                     Tool {
                         text: "▶"
@@ -829,26 +907,6 @@ Item {
                             }
                         }
                     }
-                    Item {
-                        Layout.fillWidth: true
-                    }
-                    Label {
-                        text: "Zoom"
-                        font.bold: true
-                        color: Colors.c("text")
-                    }
-                    Repeater {
-                        model: [1, 2, 4, 8]
-                        Tool {
-                            required property int modelData
-                            text: modelData + "×"
-                            implicitWidth: 40
-                            implicitHeight: 24
-                            padding: 2
-                            checked: inspector.textureZoom === modelData
-                            onClicked: inspector.textureZoom = modelData
-                        }
-                    }
                 }
                 Flow {
                     objectName: "objectTextureRow"
@@ -863,16 +921,7 @@ Item {
                     }
                     Repeater {
                         model: {
-                            const fields = [
-                                ["width", "itemWidth", 1, 32],
-                                ["height", "itemHeight", 1, 32],
-                                ["crop", "cropSize", 1, 255],
-                                ["layers", "layers", 1, 16],
-                                ["pattern X", "patternX", 1, 32],
-                                ["Y", "patternY", 1, 32],
-                                ["Z", "patternZ", 1, 32],
-                                ["frames", "frames", 1, 255]
-                            ];
+                            const fields = [["width", "itemWidth", 1, 32], ["height", "itemHeight", 1, 32], ["crop", "cropSize", 1, 255], ["layers", "layers", 1, 16], ["pattern X", "patternX", 1, 32], ["Y", "patternY", 1, 32], ["Z", "patternZ", 1, 32], ["frames", "frames", 1, 255]];
                             if (inspector.isOutfit && Boolean(Backend.objectEditor.info.groups))
                                 return [["groups", "frameGroupCount", 1, 2]].concat(fields);
                             return fields;
@@ -920,9 +969,10 @@ Item {
                                 }
                             }
                             Image {
-                                anchors.centerIn: parent
-                                width: 36
-                                height: 36
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                y: 3
+                                width: 34
+                                height: 34
                                 smooth: false
                                 fillMode: Image.PreserveAspectFit
                                 source: {
@@ -932,9 +982,9 @@ Item {
                             }
                             Label {
                                 anchors {
-                                    right: parent.right
+                                    horizontalCenter: parent.horizontalCenter
                                     bottom: parent.bottom
-                                    margins: 2
+                                    bottomMargin: 2
                                 }
                                 text: Number(modelData) > 0 ? "#" + modelData : "—"
                                 font.pixelSize: Colors.size(9)
@@ -947,16 +997,10 @@ Item {
                             }
                         }
                     }
-                    Label {
-                        Layout.preferredWidth: 170
-                        text: "Drop a PNG or library sprite on a preview tile to replace it."
-                        wrapMode: Text.WordWrap
-                        color: Colors.c("muted")
-                        font.pixelSize: Colors.size(11)
-                    }
                     Tool {
                         objectName: "spriteLibraryToggle"
                         text: "Sprite library"
+                        tip: "Drag a sprite from the library, or a PNG file, onto a preview tile to replace it."
                         checkable: true
                         checked: inspector.owner ? inspector.owner.showSpritesPanel : false
                         onClicked: if (inspector.owner)
@@ -1257,12 +1301,7 @@ Item {
                                     labelWidth: 0
                                     wide: true
                                     available: Boolean(inspector.draft.hasMarket)
-                                    choices: [
-                                        "All", "Armors", "Amulets", "Boots", "Containers", "Decoration", "Food",
-                                        "Helmets and Hats", "Legs", "Others", "Potions", "Rings", "Runes", "Shields",
-                                        "Tools", "Valuables", "Ammunition", "Axes", "Clubs", "Distance Weapons", "Swords",
-                                        "Wands and Rods", "Premium Scrolls", "Tibia Coins", "Creature Products"
-                                    ]
+                                    choices: ["All", "Armors", "Amulets", "Boots", "Containers", "Decoration", "Food", "Helmets and Hats", "Legs", "Others", "Potions", "Rings", "Runes", "Shields", "Tools", "Valuables", "Ammunition", "Axes", "Clubs", "Distance Weapons", "Swords", "Wands and Rods", "Premium Scrolls", "Tibia Coins", "Creature Products"]
                                 }
                                 Repeater {
                                     model: [["Trade as", "marketTradeAs"], ["Show as", "marketShowAs"], ["Vocation", "marketVocation"], ["Level", "marketLevel"]]

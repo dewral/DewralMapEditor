@@ -436,6 +436,12 @@ int OtbReader::rowForClientId(int clientId) const
     return m_clientIdToRow.value(static_cast<uint16_t>(clientId), -1);
 }
 
+int OtbReader::serverIdForClientId(int clientId) const
+{
+    const int row = rowForClientId(clientId);
+    return row < 0 ? 0 : m_items[static_cast<size_t>(row)].server_id;
+}
+
 int OtbReader::topOrderForServerId(int serverId) const
 {
     auto it = m_serverIdToRow.find(static_cast<uint16_t>(serverId));

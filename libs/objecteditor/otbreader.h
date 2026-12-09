@@ -136,6 +136,8 @@ public:
     Q_INVOKABLE bool loadFile(const QString &path);
     Q_INVOKABLE int clientIdForServerId(int serverId) const;
     Q_INVOKABLE int rowForClientId(int clientId) const;
+    /** Server ID of the item bound to a client ID, or 0 when there is none. */
+    int serverIdForClientId(int clientId) const;
     Q_INVOKABLE QString nameForServerId(int serverId) const;
 
     Q_INVOKABLE int rowForServerId(int serverId) const;

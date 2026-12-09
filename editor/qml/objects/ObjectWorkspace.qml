@@ -28,8 +28,9 @@ Control {
     signal clientCompiled(bool success)
     /** Set by the window while the map side reloads the compiled client. */
     property string reloadStatus: ""
-    readonly property bool compileAvailable: backend.loaded && !backend.compiling && !Backend.clientLoader.busy
-                                             && (backend.dirty || inspector.hasPendingChanges)
+    readonly property bool compileAvailable: backend.loaded && !backend.compiling && !Backend.clientLoader.busy && (backend.dirty || inspector.pendingObjectCount > 0)
+    /** Keys ("category:clientId") of objects with unapplied edits, for marking them in the browser. */
+    readonly property var pendingObjects: inspector.pendingObjectKeys
     /** Applies the selected object's pending edits, writes the client files and asks for a reload. */
     function compileClient() {
         if (!compileAvailable || !inspector.applyPending())
@@ -171,41 +172,52 @@ Control {
                     anchors.left: parent.left
                     anchors.right: parent.right
                     spacing: 6
-                    Flow {
+                    RowLayout {
                         Layout.fillWidth: true
                         spacing: 4
                         DmeButton {
                             text: "New"
+                            Layout.fillWidth: true
                             enabled: root.backend.loaded
                             onClicked: root.backend.create(false)
                         }
                         DmeButton {
                             text: "Duplicate"
+                            Layout.fillWidth: true
                             enabled: root.objectEditable
                             onClicked: root.backend.create(true)
                         }
                         DmeButton {
                             text: "Remove"
+                            Layout.fillWidth: true
                             enabled: root.objectEditable
                             onClicked: removeConfirm.open()
                         }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 4
                         DmeButton {
                             text: "Undo"
+                            Layout.fillWidth: true
                             enabled: root.backend.canUndo
                             onClicked: root.backend.undo()
                         }
                         DmeButton {
                             text: "Redo"
+                            Layout.fillWidth: true
                             enabled: root.backend.canRedo
                             onClicked: root.backend.redo()
                         }
                         DmeButton {
                             text: "Import OBD…"
+                            Layout.fillWidth: true
                             enabled: root.objectEditable && root.backend.info.spriteDimension === "32x32"
                             onClicked: obdImportDialog.open()
                         }
                         DmeButton {
-                            text: "Export OBD/PNG…"
+                            text: "Export…"
+                            Layout.fillWidth: true
                             enabled: root.backend.selected >= 0
                             onClicked: root.openObjectExport()
                         }
@@ -218,22 +230,24 @@ Control {
                             text: {
                                 if (root.openError.length)
                                     return root.openError;
-                                if (inspector.hasPendingChanges)
-                                    return "Unapplied changes";
+                                if (inspector.pendingObjectCount === 1)
+                                    return "Unapplied changes in 1 object";
+                                if (inspector.pendingObjectCount > 1)
+                                    return "Unapplied changes in " + inspector.pendingObjectCount + " objects";
                                 if (root.backend.dirty)
                                     return "Unsaved object changes";
                                 return root.reloadStatus.length ? root.reloadStatus : "Client files unchanged";
                             }
-                            color: root.openError.length ? "#e06c6c" : (root.backend.dirty || inspector.hasPendingChanges) ? "#f0c070" : Colors.c("muted")
+                            color: root.openError.length ? "#e06c6c" : (root.backend.dirty || inspector.pendingObjectCount > 0) ? "#f0c070" : Colors.c("muted")
                             font.family: Colors.family()
                             font.pixelSize: Colors.size(12)
-                            font.bold: root.backend.dirty || inspector.hasPendingChanges
+                            font.bold: root.backend.dirty || inspector.pendingObjectCount > 0
                             elide: Text.ElideRight
                         }
                         DmeButton {
                             objectName: "objectCompile"
                             text: "Compile client"
-                            variant: "primary"
+                            variant: Colors.isTibia() ? "default" : "primary"
                             enabled: root.compileAvailable
                             onClicked: root.compileClient()
                         }
@@ -401,9 +415,7 @@ Control {
         id: removeConfirm
         objectName: "removeObjectConfirm"
         title: "Remove object " + (root.d.itemId ?? "")
-        message: root.backend.category === 0
-                 ? "Remove the selected item? Its server item mapping will also be removed. Other client IDs stay unchanged."
-                 : "Remove the selected object? Other IDs in this category stay unchanged."
+        message: root.backend.category === 0 ? "Remove the selected item? Its server item mapping will also be removed. Other client IDs stay unchanged." : "Remove the selected object? Other IDs in this category stay unchanged."
         onAccepted: root.backend.removeObject()
     }
     DmeConfirmDialog {

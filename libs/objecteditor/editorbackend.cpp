@@ -332,10 +332,20 @@ void EditorBackend::populateRows()
                     return s == 0;
                 }))
                 continue;
-            if (!m_query.isEmpty() && !QString::number(item->id).contains(m_query)) continue;
+            if (!m_query.isEmpty() && !matchesQuery(*item)) continue;
             m_visiblePositions.insert(i, m_rows.size());
             m_rows.push_back(i);
         }
+}
+
+bool EditorBackend::matchesQuery(const ClientItem &item) const
+{
+    if (QString::number(item.id).contains(m_query)) return true;
+    if (m_category != 0 || !m_project.otbLoaded()) return false;
+    const int serverId = m_project.otb()->serverIdForClientId(item.id);
+    if (serverId <= 0) return false;
+    if (QString::number(serverId).contains(m_query)) return true;
+    return m_project.otb()->nameForServerId(serverId).contains(m_query, Qt::CaseInsensitive);
 }
 
 void EditorBackend::rebuild()
@@ -786,6 +796,22 @@ QImage EditorBackend::image(const QString &id)
         return ok && index >= 0 && index < m_slicerTiles.size() ? m_slicerTiles.at(index) : QImage();
     }
     return m_project.sprites() ? m_project.sprites()->imageForProviderId(clean) : QImage();
+}
+
+bool EditorBackend::setValuesForClientId(int clientId, const QVariantMap &values)
+{
+    const int row = clientId - 100;
+    if (!loaded() || values.isEmpty() || !m_project.dat()->objectAt(0, row)) return false;
+    const auto before = *m_project.dat()->objectAt(0, row);
+    if (!m_project.dat()->setValues(row, values)) {
+        message(QStringLiteral("Cannot save the properties of item %1 for this DAT version.").arg(clientId));
+        return false;
+    }
+    m_undo.push_back({0, row, before, *m_project.dat()->objectAt(0, row)});
+    if (m_undo.size() > 100) m_undo.erase(m_undo.begin());
+    m_redo.clear();
+    refresh();
+    return true;
 }
 
 void EditorBackend::remember(const ClientItem &before)

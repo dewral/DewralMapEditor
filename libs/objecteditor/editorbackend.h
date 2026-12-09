@@ -188,6 +188,8 @@ public:
     Q_INVOKABLE QString spriteSource(int id) const;
     Q_INVOKABLE bool setValue(const QString &key, const QVariant &value);
     Q_INVOKABLE bool setValues(const QVariantMap &values);
+    /** Writes item values to the item with this client ID without changing the selection; undoable like setValues. */
+    Q_INVOKABLE bool setValuesForClientId(int clientId, const QVariantMap &values);
     Q_INVOKABLE bool setTextureValue(int group, const QString &key, int value);
     Q_INVOKABLE bool setOutfitBones(bool enabled, int direction, int x, int y);
     Q_INVOKABLE bool beginPixelEdit(int group, int frame, int pattern, int layer, int x, int y);
@@ -250,6 +252,8 @@ private:
     void refresh();
     void rebuild();
     void populateRows();
+    /** Whether an object matches the search: its client ID, or for items its server ID or name. */
+    bool matchesQuery(const ClientItem &item) const;
     void notifySelection();
     void remember(const ClientItem &before);
     void stageTextureEdit(const ClientItem &before);

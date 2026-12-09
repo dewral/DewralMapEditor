@@ -436,6 +436,7 @@ DmeWindow {
         appController: app
         mapView: workspace.mapView
         mapRenderer: workspace.mapRenderer
+        mapShortcutsSuspended: root.objectMode
         settings: prefs
         titleBarItem: titleBar
         startupWindow: startupScreen
@@ -477,25 +478,25 @@ DmeWindow {
 
     Shortcut {
         sequence: Backend.hotkeys.activeBindings.save_as_alternative
-        enabled: Backend.otbmReader.loaded
+        enabled: !root.objectMode && Backend.otbmReader.loaded
         onActivated: saveDialog.open()
     }
 
     Shortcut {
         sequence: Backend.hotkeys.activeBindings.zoom_in_alternative
-        enabled: Backend.otbmReader.loaded
+        enabled: !root.objectMode && Backend.otbmReader.loaded
         onActivated: workspace.mapView.zoomSteps(1)
     }
 
     Shortcut {
         sequence: Backend.hotkeys.activeBindings.redo_alternative
-        enabled: workspace.mapView.weatherEditing ? workspace.mapView.weatherDocument.canRedoGeometry : Backend.otbmReader.redoCount > 0
+        enabled: !root.objectMode && (workspace.mapView.weatherEditing ? workspace.mapView.weatherDocument.canRedoGeometry : Backend.otbmReader.redoCount > 0)
         onActivated: { if(workspace.mapView.weatherEditing)workspace.mapView.weatherDocument.redoGeometry();else workspace.mapView.redo(); }
     }
 
     Shortcut {
         sequence: Backend.hotkeys.activeBindings.browse_field
-        enabled: Backend.otbmReader.loaded && workspace.mapView.selectionCount === 1
+        enabled: !root.objectMode && Backend.otbmReader.loaded && workspace.mapView.selectionCount === 1
         onActivated: {
             if (workspace.mapView.setContextFromSelection())
                 browseFieldDialog.open();

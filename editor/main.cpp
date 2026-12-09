@@ -38,6 +38,10 @@ struct ObjectEditorProfile {
     QString compileFlag;
     QString replacementSprite;
     bool createObject = false;
+    QString pendingFlag;
+    QString search;
+    bool keyboard = false;
+    QSize windowSize;
 };
 
 /**
@@ -47,6 +51,10 @@ struct ObjectEditorProfile {
 void profileObjectEditor(
     QObject *scene, Backend *backend, QGuiApplication *app, const ObjectEditorProfile &options)
 {
+    if (auto *window = qobject_cast<QWindow *>(scene); window && options.windowSize.isValid()) {
+        window->showNormal();
+        window->resize(options.windowSize);
+    }
     QMetaObject::invokeMethod(scene, "setObjectMode", Q_ARG(QVariant, true));
     auto *editor = static_cast<ObjectEditor::EditorBackend *>(backend->objectEditor());
     auto *inspector = scene->findChild<QObject *>(QStringLiteral("objectInspector"));
@@ -58,6 +66,30 @@ void profileObjectEditor(
         editor->create(true);
         qInfo().noquote() << "profile object new:" << editor->status();
     }
+    if (!options.pendingFlag.isEmpty() && inspector) {
+        const bool current = inspector->property("draft").toMap().value(options.pendingFlag).toBool();
+        QMetaObject::invokeMethod(
+            inspector, "edit", Q_ARG(QVariant, options.pendingFlag), Q_ARG(QVariant, !current));
+        editor->step(1);
+        qInfo().noquote() << "profile object pending:" << inspector->property("pendingObjectCount").toInt();
+    }
+    if (!options.search.isEmpty()) {
+        editor->filter(options.search, false);
+        qInfo().noquote() << "profile object search:" << options.search << editor->rowCount();
+    }
+    if (options.keyboard)
+        QTimer::singleShot(1000, app, [scene, editor] {
+            auto *grid = scene->findChild<QQuickItem *>(QStringLiteral("objectsGrid"));
+            auto *window = qobject_cast<QQuickWindow *>(scene);
+            if (!grid || !window) return;
+            grid->forceActiveFocus();
+            for (const int key : {Qt::Key_Right, Qt::Key_Down}) {
+                QKeyEvent press(QEvent::KeyPress, key, Qt::NoModifier);
+                QGuiApplication::sendEvent(window, &press);
+            }
+            qInfo().noquote() << "profile object keyboard:" << editor->details().value("itemId").toInt()
+                              << "columns:" << grid->property("actualColumns").toInt();
+        });
     if (!options.replacementSprite.isEmpty())
         editor->replaceSprite(1, QUrl::fromLocalFile(options.replacementSprite).toString());
     const bool compile = !options.compileFlag.isEmpty() && inspector && workspace;
@@ -67,7 +99,8 @@ void profileObjectEditor(
             inspector, "edit", Q_ARG(QVariant, options.compileFlag), Q_ARG(QVariant, !current));
         QVariant compiled;
         QMetaObject::invokeMethod(workspace, "compileClient", Q_RETURN_ARG(QVariant, compiled));
-        qInfo().noquote() << "profile object compile:" << compiled.toBool() << editor->status();
+        qInfo().noquote() << "profile object compile:" << compiled.toBool() << editor->status()
+                          << "pending:" << inspector->property("pendingObjectCount").toInt();
     }
     const int settleMs = compile ? 8000 : 2000;
     QTimer::singleShot(settleMs, app, [app, backend, scene, workspace, screenshot = options.screenshot] {
@@ -299,6 +332,11 @@ int main(int argc, char *argv[])
                 objectProfile.compileFlag = option(QStringLiteral("--profile-object-compile"));
                 objectProfile.replacementSprite = option(QStringLiteral("--profile-object-sprite"));
                 objectProfile.createObject = args.contains(QStringLiteral("--profile-object-new"));
+                objectProfile.pendingFlag = option(QStringLiteral("--profile-object-pending"));
+                objectProfile.search = option(QStringLiteral("--profile-object-search"));
+                objectProfile.keyboard = args.contains(QStringLiteral("--profile-object-keyboard"));
+                const QStringList size = option(QStringLiteral("--profile-window-size")).split(QLatin1Char('x'));
+                if (size.size() == 2) objectProfile.windowSize = QSize(size[0].toInt(), size[1].toInt());
                 if (auto *view = root->findChild<MapView *>())
                     QObject::connect(
                         view, &MapView::initialViewReady, &app,

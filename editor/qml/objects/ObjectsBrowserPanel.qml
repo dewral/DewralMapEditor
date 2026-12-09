@@ -60,7 +60,7 @@ Panel {
             id: searchField
             objectName: "objectSearch"
             Layout.fillWidth: true
-            placeholderText: "Search: client ID…"
+            placeholderText: owner.backend.category === 0 ? "Search: client ID, server ID or name…" : "Search: client ID…"
             text: owner.objectSearchQuery
             onTextChanged: if (text.trim() !== owner.objectSearchQuery)
                 searchDelay.restart()
@@ -143,6 +143,37 @@ Panel {
                 cellWidth: owner.browserMode === 0 ? width - scrollbarSpace : Math.floor((width - scrollbarSpace) / actualColumns)
                 cellHeight: cellSize.value + 20
                 boundsBehavior: Flickable.StopAtBounds
+                activeFocusOnTab: true
+                /** Moves the selection by a number of visible objects and keeps it in view. */
+                function stepSelection(offset) {
+                    backend.step(offset);
+                    browserPanel.revealSelection();
+                    owner.frame = 0;
+                    owner.pattern = backend.category === 1 ? 2 : 0;
+                }
+                Keys.onPressed: function (event) {
+                    const page = actualColumns * Math.max(1, Math.floor(height / cellHeight));
+                    const steps = {
+                        [Qt.Key_Left]: -1,
+                        [Qt.Key_Right]: 1,
+                        [Qt.Key_Up]: -actualColumns,
+                        [Qt.Key_Down]: actualColumns,
+                        [Qt.Key_PageUp]: -page,
+                        [Qt.Key_PageDown]: page,
+                        [Qt.Key_Home]: -backend.count,
+                        [Qt.Key_End]: backend.count
+                    };
+                    if (steps[event.key] !== undefined) {
+                        stepSelection(steps[event.key]);
+                        event.accepted = true;
+                    } else if (event.key === Qt.Key_Delete && owner.objectEditable) {
+                        browserPanel.removeRequested();
+                        event.accepted = true;
+                    } else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && owner.editable) {
+                        browserPanel.attributesRequested();
+                        event.accepted = true;
+                    }
+                }
                 delegate: Rectangle {
                     required property int objectId
                     required property int sourceRow
@@ -152,6 +183,7 @@ Panel {
                         backend.selectionRevision;
                         return backend.isSelected(sourceRow);
                     }
+                    readonly property bool pendingEdit: owner.pendingObjects[backend.category + ":" + objectId] === true
                     objectName: "objectCell" + objectId
                     width: objects.cellWidth - 3
                     height: objects.cellHeight - 3
@@ -194,12 +226,32 @@ Panel {
                         font.pixelSize: 10
                         color: Colors.c("placeholder")
                     }
+                    Rectangle {
+                        objectName: "objectPendingMark"
+                        visible: pendingEdit
+                        anchors {
+                            top: parent.top
+                            right: parent.right
+                            margins: 4
+                        }
+                        width: 8
+                        height: 8
+                        radius: 4
+                        color: "#f0c070"
+                        border.color: "#3a2a10"
+                        ToolTip.visible: pendingMarkHover.hovered
+                        ToolTip.text: "Unapplied changes"
+                        HoverHandler {
+                            id: pendingMarkHover
+                        }
+                    }
                     MouseArea {
                         id: mouse
                         anchors.fill: parent
                         hoverEnabled: true
                         acceptedButtons: Qt.LeftButton | Qt.RightButton
                         onClicked: function (event) {
+                            objects.forceActiveFocus();
                             if (event.button === Qt.RightButton) {
                                 if (backend.isSelected(sourceRow))
                                     backend.activateSelected(sourceRow);

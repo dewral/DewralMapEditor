@@ -9,8 +9,7 @@
 
 namespace ObjectEditor {
 
-class BinaryNode
-{
+class BinaryNode {
 public:
     bool getU8(uint8_t &value);
     bool getU16(uint16_t &value);
@@ -20,7 +19,9 @@ public:
     bool readBytes(qsizetype count, QByteArray &out);
 
     qsizetype bytesRemaining() const;
+
     const QVector<BinaryNode> &children() const { return m_children; }
+
     const QByteArray &rawData() const { return m_data; }
 
 private:
@@ -31,26 +32,23 @@ private:
     friend class NodeFileReader;
 };
 
-class NodeFileReader
-{
+class NodeFileReader {
 public:
     using ProgressCallback = std::function<void(double)>;
 
-    bool loadFile(const QString &path,
-                  const QVector<QByteArray> &acceptedIdentifiers,
-                  ProgressCallback progressCallback = {});
+    bool loadFile(const QString &path, const QVector<QByteArray> &acceptedIdentifiers,
+        ProgressCallback progressCallback = {});
 
     bool isOk() const { return m_ok; }
+
     QString errorString() const { return m_errorString; }
+
     BinaryNode &rootNode() { return m_root; }
+
     const BinaryNode &rootNode() const { return m_root; }
 
 private:
-    enum Marker : uint8_t {
-        Start = 0xFE,
-        End = 0xFF,
-        Escape = 0xFD
-    };
+    enum Marker : uint8_t { Start = 0xFE, End = 0xFF, Escape = 0xFD };
 
     static constexpr int kMaxDepth = 512;
     bool parseNode(const QByteArray &data, qsizetype &pos, BinaryNode &node, int depth);

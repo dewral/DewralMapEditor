@@ -23,11 +23,20 @@ Popup {
         width: parent.width
         spacing: 10
         Label {
-            text: compilePopup.backend.compileStage.startsWith("Import:") ? "Importing objects"
-                : compilePopup.backend.compileStage.startsWith("Converting") ? "Converting project"
-                : compilePopup.backend.compileStage.startsWith("Creating OTB items") ? "Creating OTB items"
-                : compilePopup.backend.compileStage.startsWith("Exporting") ? "Exporting selected objects"
-                : compilePopup.backend.compileStage === "Optimizing sprites" ? "Optimizing sprites" : "Compiling client"
+            text: {
+                const stage = compilePopup.backend.compileStage;
+                if (stage.startsWith("Import:"))
+                    return "Importing objects";
+                if (stage.startsWith("Converting"))
+                    return "Converting project";
+                if (stage.startsWith("Creating OTB items"))
+                    return "Creating OTB items";
+                if (stage.startsWith("Exporting"))
+                    return "Exporting selected objects";
+                if (stage === "Optimizing sprites")
+                    return "Optimizing sprites";
+                return "Compiling client";
+            }
             font.bold: true
             color: Colors.c("heading")
         }
@@ -40,10 +49,13 @@ Popup {
         Rectangle {
             objectName: "compileProgressBar"
             Layout.fillWidth: true
-            height: 14
+            implicitHeight: 14
             color: Colors.c("field")
             border.color: Colors.c("border")
-            TibiaSkin.TibiaSkin { anchors.fill: parent; kind: "field" }
+            TibiaSkin.TibiaSkin {
+                anchors.fill: parent
+                kind: "field"
+            }
             Rectangle {
                 x: 2
                 y: 2

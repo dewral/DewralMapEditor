@@ -11,17 +11,14 @@ namespace {
 uint16_t readLe16(const QByteArray &data, qsizetype offset)
 {
     const auto *raw = reinterpret_cast<const uchar *>(data.constData());
-    return static_cast<uint16_t>(raw[offset])
-         | static_cast<uint16_t>(raw[offset + 1] << 8);
+    return static_cast<uint16_t>(raw[offset]) | static_cast<uint16_t>(raw[offset + 1] << 8);
 }
 
 uint32_t readLe32(const QByteArray &data, qsizetype offset)
 {
     const auto *raw = reinterpret_cast<const uchar *>(data.constData());
-    return static_cast<uint32_t>(raw[offset])
-         | (static_cast<uint32_t>(raw[offset + 1]) << 8)
-         | (static_cast<uint32_t>(raw[offset + 2]) << 16)
-         | (static_cast<uint32_t>(raw[offset + 3]) << 24);
+    return static_cast<uint32_t>(raw[offset]) | (static_cast<uint32_t>(raw[offset + 1]) << 8)
+        | (static_cast<uint32_t>(raw[offset + 2]) << 16) | (static_cast<uint32_t>(raw[offset + 3]) << 24);
 }
 
 }
@@ -106,9 +103,8 @@ qsizetype BinaryNode::bytesRemaining() const
     return m_readOffset < m_data.size() ? m_data.size() - m_readOffset : 0;
 }
 
-bool NodeFileReader::loadFile(const QString &path,
-                              const QVector<QByteArray> &acceptedIdentifiers,
-                              ProgressCallback progressCallback)
+bool NodeFileReader::loadFile(
+    const QString &path, const QVector<QByteArray> &acceptedIdentifiers, ProgressCallback progressCallback)
 {
     m_root = BinaryNode();
     m_ok = false;
@@ -208,8 +204,7 @@ void NodeFileReader::reportProgress(qsizetype position, qsizetype total)
         return;
     }
     m_lastProgressPosition = position;
-    m_progressCallback(std::clamp(static_cast<double>(position) / static_cast<double>(total),
-                                  0.0, 1.0));
+    m_progressCallback(std::clamp(static_cast<double>(position) / static_cast<double>(total), 0.0, 1.0));
 }
 
 bool NodeFileReader::parseChildNodes(const QByteArray &data, qsizetype &pos, BinaryNode &node, int depth)

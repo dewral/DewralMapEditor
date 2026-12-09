@@ -88,9 +88,20 @@ uint64_t BinaryReader::readU64()
     return qFromLittleEndian<quint64>(ptr);
 }
 
-int8_t BinaryReader::readS8() { return static_cast<int8_t>(readU8()); }
-int16_t BinaryReader::readS16() { return static_cast<int16_t>(readU16()); }
-int32_t BinaryReader::readS32() { return static_cast<int32_t>(readU32()); }
+int8_t BinaryReader::readS8()
+{
+    return static_cast<int8_t>(readU8());
+}
+
+int16_t BinaryReader::readS16()
+{
+    return static_cast<int16_t>(readU16());
+}
+
+int32_t BinaryReader::readS32()
+{
+    return static_cast<int32_t>(readU32());
+}
 
 QString BinaryReader::readString()
 {
@@ -109,8 +120,7 @@ QString BinaryReader::readString(size_t length)
         return QString();
     }
 
-    const QByteArray buf = m_data.mid(static_cast<qsizetype>(m_position),
-                                      static_cast<qsizetype>(length));
+    const QByteArray buf = m_data.mid(static_cast<qsizetype>(m_position), static_cast<qsizetype>(length));
     m_position += length;
     return QString::fromLatin1(buf);
 }
@@ -138,8 +148,7 @@ size_t BinaryReader::tell() const
 
 bool BinaryReader::seek(size_t position)
 {
-    if (position > m_fileSize)
-        return false;
+    if (position > m_fileSize) return false;
     m_position = position;
     return true;
 }

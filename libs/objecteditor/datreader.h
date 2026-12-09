@@ -30,9 +30,9 @@ struct ClientFrameGroup {
     std::vector<uint32_t> sprite_ids;
     QByteArray animation_data;
 
-    uint64_t getTotalSprites() const {
-        return static_cast<uint64_t>(width) * height * layers
-             * pattern_x * pattern_y * pattern_z * frames;
+    uint64_t getTotalSprites() const
+    {
+        return static_cast<uint64_t>(width) * height * layers * pattern_x * pattern_y * pattern_z * frames;
     }
 };
 
@@ -77,8 +77,8 @@ struct ClientItem {
     bool is_translucent = false;
     bool has_offset = false;
     bool has_bones = false;
-    std::array<int16_t,4> bone_offset_x{};
-    std::array<int16_t,4> bone_offset_y{};
+    std::array<int16_t, 4> bone_offset_x{};
+    std::array<int16_t, 4> bone_offset_y{};
     int bone_flag_offset = -1;
     int16_t offset_x = 0;
     int16_t offset_y = 0;
@@ -103,18 +103,15 @@ struct ClientItem {
     uint8_t exact_size = 32;
     bool writable_once = false;
 
-    uint32_t previewSpriteId() const {
-        return sprite_ids.empty() ? 0 : sprite_ids.front();
-    }
+    uint32_t previewSpriteId() const { return sprite_ids.empty() ? 0 : sprite_ids.front(); }
 
-    uint64_t getTotalSprites() const {
-        return static_cast<uint64_t>(width) * height * layers
-             * pattern_x * pattern_y * pattern_z * frames;
+    uint64_t getTotalSprites() const
+    {
+        return static_cast<uint64_t>(width) * height * layers * pattern_x * pattern_y * pattern_z * frames;
     }
 };
 
-class DatReader : public QAbstractListModel
-{
+class DatReader : public QAbstractListModel {
     Q_OBJECT
     QML_ANONYMOUS
     Q_PROPERTY(int itemCount READ itemCount NOTIFY itemCountChanged)
@@ -145,17 +142,23 @@ public:
     QHash<int, QByteArray> roleNames() const override;
 
     int itemCount() const { return static_cast<int>(m_items.size()); }
+
     bool isLoaded() const { return m_loaded; }
+
     QString errorString() const { return m_errorString; }
+
     bool isDirty() const { return m_dirty; }
+
     QString filePath() const { return m_filePath; }
 
     Q_PROPERTY(int clientVersion READ clientVersion WRITE setClientVersion NOTIFY clientVersionChanged)
 
     int clientVersion() const { return m_clientVersion; }
+
     Q_INVOKABLE void setClientVersion(int v);
 
-    Q_INVOKABLE void setOtfiOverrides(bool has, bool extended, bool frameDurations, bool frameGroups) {
+    Q_INVOKABLE void setOtfiOverrides(bool has, bool extended, bool frameDurations, bool frameGroups)
+    {
         m_otfiActive = has;
         m_otfiExtended = extended;
         m_otfiFrameDurations = frameDurations;
@@ -190,7 +193,9 @@ public:
     const ClientItem *effectById(int id) const;
     const ClientItem *objectAt(int category, int row) const;
     int categoryCount(int category) const;
+
     quint32 signature() const { return m_signature; }
+
     void restoreItem(int row, const ClientItem &item);
     void restoreObject(int category, int row, const ClientItem &item);
     bool replaceItems(int firstRow, const std::vector<ClientItem> &items);
@@ -201,10 +206,9 @@ public:
     bool deleteFrame(int category, int row, int group, int frame);
     int optimizeFrameDurations(bool items, bool outfits, bool effects, quint32 minimum, quint32 maximum);
     int convertFrameDurations(bool enabled, quint32 minimum, quint32 maximum);
-    int convertFrameGroups(bool enabled, bool removeMounts=false);
+    int convertFrameGroups(bool enabled, bool removeMounts = false);
     QSet<quint32> usedSpriteIds() const;
     int remapSpriteIds(const QHash<quint32, quint32> &mapping);
-
 
 signals:
     void itemCountChanged();
@@ -214,10 +218,8 @@ signals:
     void dirtyChanged();
 
 private:
-
-    void readCategory(BinaryReader &reader,
-                      std::vector<ClientItem> *outItems,
-                      uint16_t minId, uint16_t maxId, bool outfits = false);
+    void readCategory(BinaryReader &reader, std::vector<ClientItem> *outItems, uint16_t minId, uint16_t maxId,
+        bool outfits = false);
 
     void readItemFlags(ClientItem &item, BinaryReader &reader);
     void readSpriteData(ClientItem &item, BinaryReader &reader, bool outfits);
@@ -226,8 +228,10 @@ private:
     uint8_t encodeFlag(uint8_t canonical) const;
 
     bool extendedSprites() const { return m_otfiActive ? m_otfiExtended : m_clientVersion >= 960; }
-    bool frameDurations() const  { return m_otfiActive ? m_otfiFrameDurations : m_clientVersion >= 1050; }
-    bool frameGroups() const     { return m_otfiActive ? m_otfiFrameGroups : m_clientVersion >= 1057; }
+
+    bool frameDurations() const { return m_otfiActive ? m_otfiFrameDurations : m_clientVersion >= 1050; }
+
+    bool frameGroups() const { return m_otfiActive ? m_otfiFrameGroups : m_clientVersion >= 1057; }
 
     void setError(const QString &message);
     void reset();

@@ -17,10 +17,16 @@ Rectangle {
     color: Colors.c("surface")
     border.color: Colors.c("border")
     radius: tibiaUi ? 0 : 6
-    TibiaSkin.TibiaSkin { anchors.fill: parent }
+    TibiaSkin.TibiaSkin {
+        anchors.fill: parent
+    }
     TibiaSkin.TibiaPanelHeader {
         visible: root.tibiaUi
-        anchors { left: parent.left; right: parent.right; top: parent.top }
+        anchors {
+            left: parent.left
+            right: parent.right
+            top: parent.top
+        }
         captionHeight: root.captionHeight
         caption: root.title
         centerCaption: true
@@ -29,20 +35,40 @@ Rectangle {
     }
     Item {
         visible: !root.tibiaUi
-        anchors { left: parent.left; right: parent.right; top: parent.top; margins: 1 }
+        anchors {
+            left: parent.left
+            right: parent.right
+            top: parent.top
+            margins: 1
+        }
         height: root.captionHeight
         Label {
-            anchors { left: parent.left; leftMargin: 10; verticalCenter: parent.verticalCenter }
+            anchors {
+                left: parent.left
+                leftMargin: 10
+                verticalCenter: parent.verticalCenter
+            }
             text: root.title
             font.bold: true
             font.family: Colors.family()
             font.pixelSize: Colors.size(12)
             color: Colors.c("heading")
         }
-        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Colors.c("border") }
+        Rectangle {
+            anchors.bottom: parent.bottom
+            width: parent.width
+            height: 1
+            color: Colors.c("border")
+        }
     }
     Item {
         id: body
-        anchors { fill: parent; topMargin: root.captionHeight + 6; leftMargin: 8; rightMargin: 8; bottomMargin: 8 }
+        anchors {
+            fill: parent
+            topMargin: root.captionHeight + 6
+            leftMargin: 8
+            rightMargin: 8
+            bottomMargin: 8
+        }
     }
 }

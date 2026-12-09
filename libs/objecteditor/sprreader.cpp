@@ -25,7 +25,10 @@ QByteArray encodeSprite(const QImage &source, bool useAlpha, bool *tooLarge = nu
     bool hasPixels = false;
     for (int y = 0; y < image.height() && !hasPixels; ++y) {
         for (int x = 0; x < image.width(); ++x) {
-            if (qAlpha(image.pixel(x, y)) != 0) { hasPixels = true; break; }
+            if (qAlpha(image.pixel(x, y)) != 0) {
+                hasPixels = true;
+                break;
+            }
         }
     }
     if (!hasPixels) return {};
@@ -37,11 +40,13 @@ QByteArray encodeSprite(const QImage &source, bool useAlpha, bool *tooLarge = nu
     while (pixel < pixelCount) {
         const int transparentStart = pixel;
         while (pixel < pixelCount && pixel - transparentStart < 65535
-               && qAlpha(image.pixel(pixel % spriteSize, pixel / spriteSize)) == 0) ++pixel;
+            && qAlpha(image.pixel(pixel % spriteSize, pixel / spriteSize)) == 0)
+            ++pixel;
         const int transparent = pixel - transparentStart;
         const int coloredStart = pixel;
         while (pixel < pixelCount && pixel - coloredStart < 65535
-               && qAlpha(image.pixel(pixel % spriteSize, pixel / spriteSize)) != 0) ++pixel;
+            && qAlpha(image.pixel(pixel % spriteSize, pixel / spriteSize)) != 0)
+            ++pixel;
         const int colored = pixel - coloredStart;
         appendU16(payload, static_cast<quint16>(transparent));
         appendU16(payload, static_cast<quint16>(colored));
@@ -68,8 +73,7 @@ QByteArray encodeSprite(const QImage &source, bool useAlpha, bool *tooLarge = nu
 }
 }
 
-bool SpriteData::decode(const uchar *encodedData, qsizetype encodedSize,
-                        int spriteSize, bool useAlpha)
+bool SpriteData::decode(const uchar *encodedData, qsizetype encodedSize, int spriteSize, bool useAlpha)
 {
     image = QImage(spriteSize, spriteSize, QImage::Format_RGBA8888);
     image.fill(Qt::transparent);
@@ -83,10 +87,16 @@ bool SpriteData::decode(const uchar *encodedData, qsizetype encodedSize,
     const uchar *raw = encodedData;
     qint64 pos = 0;
 
-    if (pos + 3 > dataSize) { is_empty = true; return false; }
+    if (pos + 3 > dataSize) {
+        is_empty = true;
+        return false;
+    }
     pos += 3;
 
-    if (pos + 2 > dataSize) { is_empty = true; return false; }
+    if (pos + 2 > dataSize) {
+        is_empty = true;
+        return false;
+    }
     uint16_t compressedSize = static_cast<uint16_t>(raw[pos]) | (static_cast<uint16_t>(raw[pos + 1]) << 8);
     pos += 2;
 
@@ -100,7 +110,8 @@ bool SpriteData::decode(const uchar *encodedData, qsizetype encodedSize,
     const qsizetype stride = image.bytesPerLine();
 
     while (pos + 4 <= dataEnd && pixelIndex < totalPixels) {
-        uint16_t transparentCount = static_cast<uint16_t>(raw[pos]) | (static_cast<uint16_t>(raw[pos + 1]) << 8);
+        uint16_t transparentCount
+            = static_cast<uint16_t>(raw[pos]) | (static_cast<uint16_t>(raw[pos + 1]) << 8);
         pos += 2;
         uint16_t coloredCount = static_cast<uint16_t>(raw[pos]) | (static_cast<uint16_t>(raw[pos + 1]) << 8);
         pos += 2;
@@ -128,10 +139,7 @@ bool SpriteData::decode(const uchar *encodedData, qsizetype encodedSize,
     return true;
 }
 
-SprReader::SprReader(QObject *parent)
-    : QAbstractListModel(parent)
-{
-}
+SprReader::SprReader(QObject *parent) : QAbstractListModel(parent) { }
 
 SprReader::~SprReader() = default;
 
@@ -209,15 +217,13 @@ bool SprReader::loadFile(const QString &path, quint32 expectedSignature, bool ex
     }
     const uchar *raw = reinterpret_cast<const uchar *>(header.constData());
 
-    m_signature = static_cast<uint32_t>(raw[0])
-                | (static_cast<uint32_t>(raw[1]) << 8)
-                | (static_cast<uint32_t>(raw[2]) << 16)
-                | (static_cast<uint32_t>(raw[3]) << 24);
+    m_signature = static_cast<uint32_t>(raw[0]) | (static_cast<uint32_t>(raw[1]) << 8)
+        | (static_cast<uint32_t>(raw[2]) << 16) | (static_cast<uint32_t>(raw[3]) << 24);
 
     if (expectedSignature != 0 && m_signature != expectedSignature) {
         setError(QStringLiteral("Invalid .spr signature (expected 0x%1, got 0x%2)")
-                      .arg(expectedSignature, 0, 16)
-                      .arg(m_signature, 0, 16));
+                .arg(expectedSignature, 0, 16)
+                .arg(m_signature, 0, 16));
         reset();
         return false;
     }
@@ -225,14 +231,11 @@ bool SprReader::loadFile(const QString &path, quint32 expectedSignature, bool ex
     qint64 pos = 4;
 
     if (m_extended) {
-        m_spriteCount = static_cast<uint32_t>(raw[pos])
-                       | (static_cast<uint32_t>(raw[pos + 1]) << 8)
-                       | (static_cast<uint32_t>(raw[pos + 2]) << 16)
-                       | (static_cast<uint32_t>(raw[pos + 3]) << 24);
+        m_spriteCount = static_cast<uint32_t>(raw[pos]) | (static_cast<uint32_t>(raw[pos + 1]) << 8)
+            | (static_cast<uint32_t>(raw[pos + 2]) << 16) | (static_cast<uint32_t>(raw[pos + 3]) << 24);
         pos += 4;
     } else {
-        m_spriteCount = static_cast<uint32_t>(raw[pos])
-                       | (static_cast<uint32_t>(raw[pos + 1]) << 8);
+        m_spriteCount = static_cast<uint32_t>(raw[pos]) | (static_cast<uint32_t>(raw[pos + 1]) << 8);
         pos += 2;
     }
 
@@ -261,10 +264,9 @@ bool SprReader::loadFile(const QString &path, quint32 expectedSignature, bool ex
 
     for (uint32_t i = 0; i < m_spriteCount; ++i) {
         const qint64 p = static_cast<qint64>(i) * 4;
-        uint32_t offset = static_cast<uint32_t>(offsetRaw[p])
-                         | (static_cast<uint32_t>(offsetRaw[p + 1]) << 8)
-                         | (static_cast<uint32_t>(offsetRaw[p + 2]) << 16)
-                         | (static_cast<uint32_t>(offsetRaw[p + 3]) << 24);
+        uint32_t offset = static_cast<uint32_t>(offsetRaw[p]) | (static_cast<uint32_t>(offsetRaw[p + 1]) << 8)
+            | (static_cast<uint32_t>(offsetRaw[p + 2]) << 16)
+            | (static_cast<uint32_t>(offsetRaw[p + 3]) << 24);
         m_offsets.append(offset);
     }
 
@@ -296,8 +298,7 @@ std::shared_ptr<SpriteData> SprReader::loadSpriteUncached(uint32_t spriteId)
 void SprReader::beginBulkAccess()
 {
     ++m_bulkAccessDepth;
-    if (m_bulkAccessDepth == 1 && m_file.isOpen() && m_fileSize > 0)
-        m_mappedData = m_file.map(0, m_fileSize);
+    if (m_bulkAccessDepth == 1 && m_file.isOpen() && m_fileSize > 0) m_mappedData = m_file.map(0, m_fileSize);
 }
 
 void SprReader::endBulkAccess()
@@ -352,8 +353,10 @@ void SprReader::clearImageCaches()
 
 QByteArray SprReader::rawSpriteBlock(uint32_t spriteId)
 {
-    if(!m_compactedBlocks.isEmpty())
-        return spriteId>=1 && spriteId<=uint32_t(m_compactedBlocks.size()) ? m_compactedBlocks.at(int(spriteId)-1) : QByteArray();
+    if (!m_compactedBlocks.isEmpty())
+        return spriteId >= 1 && spriteId <= uint32_t(m_compactedBlocks.size())
+            ? m_compactedBlocks.at(int(spriteId) - 1)
+            : QByteArray();
     if (spriteId < 1 || spriteId > static_cast<uint32_t>(m_offsets.size())) return {};
     const uint32_t offset = m_offsets.at(static_cast<int>(spriteId) - 1);
     if (offset == 0 || static_cast<qint64>(offset) + 5 > m_fileSize) return {};
@@ -361,8 +364,7 @@ QByteArray SprReader::rawSpriteBlock(uint32_t spriteId)
     QByteArray header = m_file.read(5);
     if (header.size() != 5) return {};
     const auto *raw = reinterpret_cast<const uchar *>(header.constData());
-    const quint16 size = static_cast<quint16>(raw[3])
-                       | static_cast<quint16>(raw[4] << 8);
+    const quint16 size = static_cast<quint16>(raw[3]) | static_cast<quint16>(raw[4] << 8);
     QByteArray payload = m_file.read(size);
     if (payload.size() != size) return {};
     return header + payload;
@@ -375,8 +377,7 @@ bool SprReader::replaceSprite(int spriteId, const QImage &image)
         setError(QStringLiteral("Sprite image must be exactly %1x%1 pixels").arg(m_spriteSize));
         return false;
     }
-    m_modifiedSprites.insert(static_cast<uint32_t>(spriteId),
-                             image.convertToFormat(QImage::Format_RGBA8888));
+    m_modifiedSprites.insert(static_cast<uint32_t>(spriteId), image.convertToFormat(QImage::Format_RGBA8888));
     clearImageCaches();
     m_dirty = true;
     emit dirtyChanged();
@@ -403,11 +404,11 @@ int SprReader::addSprites(const QVector<QImage> &images)
         return 0;
     }
     const int firstId = static_cast<int>(m_spriteCount) + 1;
-    beginInsertRows({}, firstId-1, firstId+images.size()-2);
+    beginInsertRows({}, firstId - 1, firstId + images.size() - 2);
     for (const QImage &image : images) {
         ++m_spriteCount;
         m_offsets.append(0);
-        if(!m_compactedBlocks.isEmpty())m_compactedBlocks.append(QByteArray());
+        if (!m_compactedBlocks.isEmpty()) m_compactedBlocks.append(QByteArray());
         m_modifiedSprites.insert(m_spriteCount, image.convertToFormat(QImage::Format_RGBA8888));
     }
     endInsertRows();
@@ -420,12 +421,13 @@ int SprReader::addSprites(const QVector<QImage> &images)
 
 bool SprReader::hasSpriteData(quint32 spriteId) const
 {
-    if(!m_loaded || spriteId<1 || spriteId>m_spriteCount)return false;
-    const auto modified=m_modifiedSprites.constFind(spriteId);
-    if(modified!=m_modifiedSprites.cend())return !modified.value().isNull();
-    if(!m_compactedBlocks.isEmpty())
-        return spriteId<=quint32(m_compactedBlocks.size()) && !m_compactedBlocks.at(int(spriteId)-1).isEmpty();
-    return spriteId<=quint32(m_offsets.size()) && m_offsets.at(int(spriteId)-1)!=0;
+    if (!m_loaded || spriteId < 1 || spriteId > m_spriteCount) return false;
+    const auto modified = m_modifiedSprites.constFind(spriteId);
+    if (modified != m_modifiedSprites.cend()) return !modified.value().isNull();
+    if (!m_compactedBlocks.isEmpty())
+        return spriteId <= quint32(m_compactedBlocks.size())
+            && !m_compactedBlocks.at(int(spriteId) - 1).isEmpty();
+    return spriteId <= quint32(m_offsets.size()) && m_offsets.at(int(spriteId) - 1) != 0;
 }
 
 bool SprReader::removeSprite(int spriteId)
@@ -438,17 +440,16 @@ bool SprReader::removeSprite(int spriteId)
     emit dataChanged(index(spriteId - 1), index(spriteId - 1));
     return true;
 }
+
 void SprReader::discardImportedSprites(const QSet<quint32> &ids, const QSet<quint32> &usedIds)
 {
     if (!m_loaded || ids.isEmpty()) return;
     const uint32_t oldCount = m_spriteCount;
     uint32_t newCount = oldCount;
-    while (newCount > 0 && ids.contains(newCount) && !usedIds.contains(newCount))
-        --newCount;
+    while (newCount > 0 && ids.contains(newCount) && !usedIds.contains(newCount)) --newCount;
     if (newCount < oldCount) {
         beginRemoveRows({}, int(newCount), int(oldCount) - 1);
-        for (uint32_t id = newCount + 1; id <= oldCount; ++id)
-            m_modifiedSprites.remove(id);
+        for (uint32_t id = newCount + 1; id <= oldCount; ++id) m_modifiedSprites.remove(id);
         m_offsets.resize(int(newCount));
         if (!m_compactedBlocks.isEmpty()) m_compactedBlocks.resize(int(newCount));
         m_spriteCount = newCount;
@@ -469,39 +470,49 @@ void SprReader::discardImportedSprites(const QSet<quint32> &ids, const QSet<quin
     emit dirtyChanged();
     if (lastCleared >= 0) emit dataChanged(index(firstCleared), index(lastCleared));
 }
-int SprReader::clearSprites(const QSet<quint32> &ids) {
-    if(!m_loaded)return 0;
-    int count=0;
-    for(const auto id:ids){
-        if(id<1 || id>m_spriteCount)continue;
-        m_modifiedSprites.insert(id,QImage());
+
+int SprReader::clearSprites(const QSet<quint32> &ids)
+{
+    if (!m_loaded) return 0;
+    int count = 0;
+    for (const auto id : ids) {
+        if (id < 1 || id > m_spriteCount) continue;
+        m_modifiedSprites.insert(id, QImage());
         ++count;
     }
-    if(count){clearImageCaches();m_dirty=true;emit dirtyChanged();}
+    if (count) {
+        clearImageCaches();
+        m_dirty = true;
+        emit dirtyChanged();
+    }
     return count;
 }
-bool SprReader::compactSprites(const QList<quint32> &sourceIds) {
-    if(!m_loaded || (!m_extended && sourceIds.size()>65535))return false;
+
+bool SprReader::compactSprites(const QList<quint32> &sourceIds)
+{
+    if (!m_loaded || (!m_extended && sourceIds.size() > 65535)) return false;
     QVector<QByteArray> blocks;
     blocks.reserve(sourceIds.size());
-    for(const auto sourceId:sourceIds){
-        if(sourceId<1 || sourceId>m_spriteCount)return false;
-        const auto modified=m_modifiedSprites.constFind(sourceId);
-        if(modified==m_modifiedSprites.cend())blocks.append(rawSpriteBlock(sourceId));
+    for (const auto sourceId : sourceIds) {
+        if (sourceId < 1 || sourceId > m_spriteCount) return false;
+        const auto modified = m_modifiedSprites.constFind(sourceId);
+        if (modified == m_modifiedSprites.cend())
+            blocks.append(rawSpriteBlock(sourceId));
         else {
-            bool tooLarge=false;
-            blocks.append(encodeSprite(modified.value(),m_useAlpha,&tooLarge));
-            if(tooLarge)return false;
+            bool tooLarge = false;
+            blocks.append(encodeSprite(modified.value(), m_useAlpha, &tooLarge));
+            if (tooLarge) return false;
         }
     }
     beginResetModel();
-    m_compactedBlocks=std::move(blocks);
-    m_spriteCount=uint32_t(sourceIds.size());
+    m_compactedBlocks = std::move(blocks);
+    m_spriteCount = uint32_t(sourceIds.size());
     m_modifiedSprites.clear();
     clearImageCaches();
-    m_dirty=true;
+    m_dirty = true;
     endResetModel();
-    emit spriteCountChanged();emit dirtyChanged();
+    emit spriteCountChanged();
+    emit dirtyChanged();
     return true;
 }
 
@@ -552,8 +563,10 @@ bool SprReader::saveFile(const QString &path, const std::function<void(int)> &pr
     QDataStream stream(&output);
     stream.setByteOrder(QDataStream::LittleEndian);
     stream << static_cast<quint32>(m_signature);
-    if (m_extended) stream << static_cast<quint32>(m_spriteCount);
-    else stream << static_cast<quint16>(m_spriteCount);
+    if (m_extended)
+        stream << static_cast<quint32>(m_spriteCount);
+    else
+        stream << static_cast<quint16>(m_spriteCount);
     const qint64 offsetsPosition = output.pos();
     for (uint32_t id = 0; id < m_spriteCount; ++id) stream << quint32(0);
 
@@ -598,9 +611,10 @@ std::shared_ptr<SpriteData> SprReader::decodeSprite(uint32_t spriteId)
     auto sprite = std::make_shared<SpriteData>();
     sprite->id = spriteId;
 
-    if(!m_compactedBlocks.isEmpty()){
-        const QByteArray block=m_compactedBlocks.value(int(spriteId)-1);
-        sprite->decode(reinterpret_cast<const uchar *>(block.constData()),block.size(),m_spriteSize,m_useAlpha);
+    if (!m_compactedBlocks.isEmpty()) {
+        const QByteArray block = m_compactedBlocks.value(int(spriteId) - 1);
+        sprite->decode(
+            reinterpret_cast<const uchar *>(block.constData()), block.size(), m_spriteSize, m_useAlpha);
         return sprite;
     }
 
@@ -631,8 +645,7 @@ std::shared_ptr<SpriteData> SprReader::decodeSprite(uint32_t spriteId)
         }
         raw = reinterpret_cast<const uchar *>(encoded.constData());
     }
-    const uint16_t compressedSize = static_cast<uint16_t>(raw[3])
-                                  | (static_cast<uint16_t>(raw[4]) << 8);
+    const uint16_t compressedSize = static_cast<uint16_t>(raw[3]) | (static_cast<uint16_t>(raw[4]) << 8);
     const qint64 encodedSize = 5 + static_cast<qint64>(compressedSize);
     if (static_cast<qint64>(offset) + encodedSize > m_fileSize) {
         sprite->decode(nullptr, 0, m_spriteSize, m_useAlpha);
@@ -654,8 +667,8 @@ std::shared_ptr<SpriteData> SprReader::decodeSprite(uint32_t spriteId)
 void SprReader::cacheSprite(uint32_t spriteId, const std::shared_ptr<SpriteData> &sprite)
 {
     const qsizetype bytes = sprite && !sprite->image.isNull()
-                                ? sprite->image.sizeInBytes() + static_cast<qsizetype>(sizeof(SpriteData))
-                                : static_cast<qsizetype>(sizeof(SpriteData));
+        ? sprite->image.sizeInBytes() + static_cast<qsizetype>(sizeof(SpriteData))
+        : static_cast<qsizetype>(sizeof(SpriteData));
 
     m_cacheLru.push_front(spriteId);
     m_cache.insert(spriteId, SpriteCacheEntry{sprite, m_cacheLru.begin(), bytes});
@@ -683,10 +696,7 @@ QString SprReader::spriteImageSource(int spriteId)
     return QStringLiteral("image://itempreview/sprite/%1").arg(spriteId);
 }
 
-QString SprReader::itemImageSource(const QVariantList &spriteIds,
-                                   int itemWidth,
-                                   int itemHeight,
-                                   int layers)
+QString SprReader::itemImageSource(const QVariantList &spriteIds, int itemWidth, int itemHeight, int layers)
 {
     const int width = qMax(1, itemWidth);
     const int height = qMax(1, itemHeight);
@@ -722,9 +732,7 @@ QImage SprReader::imageForProviderId(const QString &id)
 
     auto cached = m_itemImageCache.find(id);
     if (cached != m_itemImageCache.end()) {
-        m_itemImageCacheLru.splice(m_itemImageCacheLru.begin(),
-                                   m_itemImageCacheLru,
-                                   cached->lru);
+        m_itemImageCacheLru.splice(m_itemImageCacheLru.begin(), m_itemImageCacheLru, cached->lru);
         return cached->image;
     }
 
@@ -743,11 +751,8 @@ QImage SprReader::imageForProviderId(const QString &id)
         return QImage();
     }
 
-    const QStringList spriteIdParts = parts.at(4).split(QLatin1Char(','),
-                                                        Qt::SkipEmptyParts);
-    QImage composite(width * m_spriteSize,
-                     height * m_spriteSize,
-                     QImage::Format_RGBA8888);
+    const QStringList spriteIdParts = parts.at(4).split(QLatin1Char(','), Qt::SkipEmptyParts);
+    QImage composite(width * m_spriteSize, height * m_spriteSize, QImage::Format_RGBA8888);
     composite.fill(Qt::transparent);
 
     QPainter painter(&composite);
@@ -795,8 +800,7 @@ void SprReader::cacheItemImage(const QString &key, const QImage &image)
     m_itemImageCache.insert(key, ItemImageCacheEntry{image, m_itemImageCacheLru.begin(), bytes});
     m_itemImageCacheBytes += bytes;
 
-    while (m_itemImageCacheBytes > kMaxItemImageCacheBytes
-           && m_itemImageCacheLru.size() > 1) {
+    while (m_itemImageCacheBytes > kMaxItemImageCacheBytes && m_itemImageCacheLru.size() > 1) {
         const QString evictedKey = m_itemImageCacheLru.back();
         auto evicted = m_itemImageCache.find(evictedKey);
         if (evicted != m_itemImageCache.end()) {
@@ -826,14 +830,10 @@ QVariant SprReader::data(const QModelIndex &index, int role) const
     auto *self = const_cast<SprReader *>(this);
 
     switch (role) {
-    case SpriteIdRole:
-        return spriteId;
-    case SpriteImageRole:
-        return self->spriteImage(spriteId);
-    case SpriteImageSourceRole:
-        return self->spriteImageSource(spriteId);
-    default:
-        return QVariant();
+    case SpriteIdRole: return spriteId;
+    case SpriteImageRole: return self->spriteImage(spriteId);
+    case SpriteImageSourceRole: return self->spriteImageSource(spriteId);
+    default: return QVariant();
     }
 }
 

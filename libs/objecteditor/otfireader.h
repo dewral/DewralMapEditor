@@ -7,8 +7,7 @@
 
 namespace ObjectEditor {
 
-class OtfiReader : public QObject
-{
+class OtfiReader : public QObject {
     Q_OBJECT
     QML_ANONYMOUS
     Q_PROPERTY(bool found READ found NOTIFY foundChanged)
@@ -25,14 +24,23 @@ public:
     Q_INVOKABLE bool loadFromFolder(const QString &folder);
 
     bool found() const { return m_found; }
+
     bool extended() const { return m_extended; }
+
     bool transparency() const { return m_transparency; }
+
     bool frameDurations() const { return m_frameDurations; }
+
     bool frameGroups() const { return m_frameGroups; }
+
     QString metadataFile() const { return m_metadataFile; }
+
     QString spritesFile() const { return m_spritesFile; }
+
     QString attributeServer() const { return m_attributeServer; }
+
     QString metadataController() const { return m_metadataController; }
+
     int spriteSize() const { return m_spriteSize; }
 
 signals:

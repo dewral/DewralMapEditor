@@ -44,32 +44,54 @@ class EditorBackend final : public QAbstractListModel {
     Q_PROPERTY(int pixelEditSpriteId READ pixelEditSpriteId NOTIFY pixelEditChanged)
     Q_PROPERTY(int pixelEditSize READ pixelEditSize NOTIFY pixelEditChanged)
 public:
-    enum Roles { ObjectId = Qt::UserRole+1, SourceRow, ImageSource, Description };
-    explicit EditorBackend(QObject *parent=nullptr);
-    int rowCount(const QModelIndex &parent={}) const override;
+    enum Roles { ObjectId = Qt::UserRole + 1, SourceRow, ImageSource, Description };
+
+    explicit EditorBackend(QObject *parent = nullptr);
+    int rowCount(const QModelIndex &parent = {}) const override;
     QVariant data(const QModelIndex &index, int role) const override;
-    QHash<int,QByteArray> roleNames() const override;
+    QHash<int, QByteArray> roleNames() const override;
+
     bool loaded() const { return m_project.loaded(); }
+
     bool dirty() const { return m_project.dirty(); }
+
+    /** Client folder of the open project; empty before the first open. */
+    QString folder() const { return m_folder; }
+
     int count() const { return m_rows.size(); }
+
     int selected() const { return m_selected; }
+
     QVariantList selectedRows() const;
+
     int selectedCount() const { return m_selectedRows.size(); }
+
     int selectionRevision() const { return m_selectionRevision; }
+
     int category() const { return m_category; }
+
     int spriteCount() const { return m_project.sprites() ? m_project.sprites()->spriteCount() : 0; }
+
     int revision() const { return m_revision; }
+
     QString status() const { return m_status; }
+
     QString log() const { return m_log; }
+
     QVariantMap details() const;
     QVariantMap info() const;
+
     bool canUndo() const { return textureEditPending() || !m_undo.empty(); }
+
     bool canRedo() const { return m_textureEdits.isEmpty() && !m_redo.empty(); }
+
     bool textureEditPending() const;
     QVariantMap objectClipboard() const;
     int serverId() const;
     QVariantMap serverAttributes() const;
+
     bool hasCopiedServerAttributes() const { return !m_serverAttributesCopy.isEmpty(); }
+
     Q_INVOKABLE bool setServerAttributes(const QVariantMap &values);
     Q_INVOKABLE bool copyServerAttributes();
     Q_INVOKABLE bool pasteServerAttributes();
@@ -80,22 +102,34 @@ public:
     Q_INVOKABLE bool saveOtbAsFile(const QString &fileUrl);
     Q_INVOKABLE bool saveItemsXmlAsFile(const QString &fileUrl);
     Q_INVOKABLE QVariantMap xmlAttributes() const;
-    Q_INVOKABLE bool setXmlAttribute(const QString &key,const QString &value);
+    Q_INVOKABLE bool setXmlAttribute(const QString &key, const QString &value);
     Q_INVOKABLE bool removeXmlAttribute(const QString &key);
     Q_INVOKABLE bool reloadSelectedOtbItem();
     Q_INVOKABLE bool updateOtbVersion(int major, int minor, int build);
     Q_INVOKABLE QVariantMap compareOtbFile(const QString &fileUrl) const;
+
     bool compiling() const { return m_compiling; }
+
     int compileProgress() const { return m_compileProgress; }
+
     QString compileStage() const { return m_compileStage; }
+
     int slicerWidth() const { return m_slicerImage.width(); }
+
     int slicerHeight() const { return m_slicerImage.height(); }
+
     int slicerCount() const { return m_slicerTiles.size(); }
+
     int slicerRevision() const { return m_slicerRevision; }
+
     bool pixelEditActive() const { return !m_pixelEditImage.isNull(); }
+
     int pixelEditRevision() const { return m_pixelEditRevision; }
+
     int pixelEditSpriteId() const { return m_pixelEditSpriteId; }
+
     int pixelEditSize() const { return m_pixelEditImage.width(); }
+
     Q_INVOKABLE bool copyObjectPart(const QString &part);
     Q_INVOKABLE bool pasteObjectPart(const QString &part);
     Q_INVOKABLE bool replaceObject(int clientId);
@@ -103,48 +137,54 @@ public:
     Q_INVOKABLE int bulkSetItemAttribute(const QString &key, const QVariant &value);
     Q_INVOKABLE QVariantMap compareSelectedObjects() const;
     Q_INVOKABLE bool importItemGraphics(const QString &folderUrl, int sourceVersion, int sourceId);
-    Q_INVOKABLE int importItemGraphicsRange(const QString &folderUrl, int sourceVersion,
-                                           int sourceFirstId, int sourceLastId, int targetFirstId);
-    Q_INVOKABLE void copyId(bool server=false);
-    Q_INVOKABLE bool openFolder(const QString &url, int version, bool alpha=false,
-                               const QString &serverFolder=QString(), int spriteSizeOverride=0);
+    Q_INVOKABLE int importItemGraphicsRange(
+        const QString &folderUrl, int sourceVersion, int sourceFirstId, int sourceLastId, int targetFirstId);
+    Q_INVOKABLE void copyId(bool server = false);
+    Q_INVOKABLE bool openFolder(const QString &url, int version, bool alpha = false,
+        const QString &serverFolder = QString(), int spriteSizeOverride = 0);
     Q_INVOKABLE QString localPath(const QString &url) const;
     Q_INVOKABLE bool openNewWindow() const;
-    Q_INVOKABLE int mergeProject(const QString &folderUrl, int version=0);
+    Q_INVOKABLE int mergeProject(const QString &folderUrl, int version = 0);
     Q_INVOKABLE bool importObd(const QString &fileUrl);
     Q_INVOKABLE int detectFolderVersion(const QString &url) const;
-    Q_INVOKABLE QVariantMap inspectFolder(const QString &url, int version, bool alpha=false,
-                                          const QString &serverFolder=QString(), int spriteSizeOverride=0);
-    Q_INVOKABLE bool createAssetFiles(const QString &folderUrl, int version, bool extended,
-                                     bool transparency, bool durations, bool groups, int spriteSize=32);
+    Q_INVOKABLE QVariantMap inspectFolder(const QString &url, int version, bool alpha = false,
+        const QString &serverFolder = QString(), int spriteSizeOverride = 0);
+    Q_INVOKABLE bool createAssetFiles(const QString &folderUrl, int version, bool extended, bool transparency,
+        bool durations, bool groups, int spriteSize = 32);
     Q_INVOKABLE void select(int row);
     Q_INVOKABLE void selectWithModifiers(int row, int modifiers);
     Q_INVOKABLE void activateSelected(int row);
     Q_INVOKABLE void setCategory(int category);
     Q_INVOKABLE void filter(const QString &query, bool hideEmpty);
     Q_INVOKABLE void jump(int id);
-    Q_INVOKABLE int visibleIndex() const { return m_visiblePositions.value(m_selected,-1); }
+
+    Q_INVOKABLE int visibleIndex() const { return m_visiblePositions.value(m_selected, -1); }
+
     Q_INVOKABLE bool isSelected(int row) const { return m_selectedRows.contains(row); }
+
     Q_INVOKABLE void step(int offset);
-    Q_INVOKABLE QString preview(int row, int frame=0, int pattern=0, int group=0, int layer=-1) const;
-    Q_INVOKABLE QString previewObject(int category, int id, int frame=0, int pattern=0, int group=0, int layer=-1) const;
+    Q_INVOKABLE QString preview(int row, int frame = 0, int pattern = 0, int group = 0, int layer = -1) const;
+    Q_INVOKABLE QString previewObject(
+        int category, int id, int frame = 0, int pattern = 0, int group = 0, int layer = -1) const;
     Q_INVOKABLE void copyText(const QString &text);
     Q_INVOKABLE int sliceImage(const QString &sourceUrl, const QString &folderUrl, int tileSize);
-    Q_INVOKABLE int importSheetSprites(const QString &sourceUrl, bool skipEmpty=true);
+    Q_INVOKABLE int importSheetSprites(const QString &sourceUrl, bool skipEmpty = true);
     Q_INVOKABLE bool slicerOpen(const QString &sourceUrl);
     Q_INVOKABLE bool slicerTransform(const QString &operation);
-    Q_INVOKABLE int slicerCut(int offsetX, int offsetY, int columns, int rows, int tileSize, bool includeEmpty);
+    Q_INVOKABLE int slicerCut(
+        int offsetX, int offsetY, int columns, int rows, int tileSize, bool includeEmpty);
     Q_INVOKABLE void slicerClear();
     Q_INVOKABLE int slicerImport();
     Q_INVOKABLE QVariantMap frameDuration(int category, int id, int group, int frame) const;
     Q_INVOKABLE bool setFrameDuration(int category, int id, int group, int frame, int minimum, int maximum);
-    Q_INVOKABLE bool setAnimationSettings(int category, int id, int group, int mode, int loopCount, int startFrame);
+    Q_INVOKABLE bool setAnimationSettings(
+        int category, int id, int group, int mode, int loopCount, int startFrame);
     Q_INVOKABLE bool duplicateFrame(int category, int id, int group, int frame);
     Q_INVOKABLE bool deleteFrame(int category, int id, int group, int frame);
     Q_INVOKABLE int optimizeFrameDurations(bool items, bool outfits, bool effects, int minimum, int maximum);
-    Q_INVOKABLE bool convertFrameDurations(bool enabled, int minimum=100, int maximum=100);
-    Q_INVOKABLE bool convertFrameGroups(bool enabled, bool removeMounts=false);
-    Q_INVOKABLE QVariantMap optimizeSprites(bool compactIds=false);
+    Q_INVOKABLE bool convertFrameDurations(bool enabled, int minimum = 100, int maximum = 100);
+    Q_INVOKABLE bool convertFrameGroups(bool enabled, bool removeMounts = false);
+    Q_INVOKABLE QVariantMap optimizeSprites(bool compactIds = false);
     Q_INVOKABLE QString spriteSource(int id) const;
     Q_INVOKABLE bool setValue(const QString &key, const QVariant &value);
     Q_INVOKABLE bool setValues(const QVariantMap &values);
@@ -156,35 +196,34 @@ public:
     Q_INVOKABLE bool savePixelEdit();
     Q_INVOKABLE void cancelPixelEdit();
     Q_INVOKABLE bool assignSprite(int slot, int id);
-    Q_INVOKABLE bool assignSpriteToCell(int group, int frame, int pattern, int layer,
-                                       int tileX, int tileY, int spriteId);
-    Q_INVOKABLE bool importObjectImage(const QString &fileUrl, int group, int frame,
-                                      int pattern, int layer, int tileX, int tileY);
+    Q_INVOKABLE bool assignSpriteToCell(
+        int group, int frame, int pattern, int layer, int tileX, int tileY, int spriteId);
+    Q_INVOKABLE bool importObjectImage(
+        const QString &fileUrl, int group, int frame, int pattern, int layer, int tileX, int tileY);
     Q_INVOKABLE bool saveTextureEdit();
     Q_INVOKABLE bool resetTextureEdit();
-    Q_INVOKABLE void create(bool duplicate=false);
+    Q_INVOKABLE void create(bool duplicate = false);
     Q_INVOKABLE void clearObject();
     Q_INVOKABLE bool removeObject();
     Q_INVOKABLE void undo();
     Q_INVOKABLE void redo();
     Q_INVOKABLE bool compile();
     Q_INVOKABLE bool compileAs(const QString &folderUrl);
-    Q_INVOKABLE bool compileAsOptions(const QString &folderUrl, const QString &baseName,
-                                    int targetVersion, bool extended, bool transparency,
-                                    bool durations, bool groups, bool exportServer);
-    Q_INVOKABLE bool convertProject(const QString &folderUrl,int targetVersion);
-    Q_INVOKABLE bool save(const QString &url=QString());
+    Q_INVOKABLE bool compileAsOptions(const QString &folderUrl, const QString &baseName, int targetVersion,
+        bool extended, bool transparency, bool durations, bool groups, bool exportServer);
+    Q_INVOKABLE bool convertProject(const QString &folderUrl, int targetVersion);
+    Q_INVOKABLE bool save(const QString &url = QString());
     Q_INVOKABLE int createMissingOtbItems();
     Q_INVOKABLE int reloadItemAttributes();
     Q_INVOKABLE bool replaceSprite(int spriteId, const QString &fileUrl);
     Q_INVOKABLE int addSprite(const QString &fileUrl);
     Q_INVOKABLE bool removeSprite(int spriteId);
-    Q_INVOKABLE bool exportPng(const QString &url, bool sheet=false);
-    Q_INVOKABLE int exportSelectedPngs(const QString &folderUrl, bool sheet=false);
-    Q_INVOKABLE int exportAllObjects(const QString &folderUrl, bool sheet=false);
+    Q_INVOKABLE bool exportPng(const QString &url, bool sheet = false);
+    Q_INVOKABLE int exportSelectedPngs(const QString &folderUrl, bool sheet = false);
+    Q_INVOKABLE int exportAllObjects(const QString &folderUrl, bool sheet = false);
     Q_INVOKABLE int exportAllSprites(const QString &folderUrl);
-    Q_INVOKABLE int exportObjects(const QString &folderUrl, const QString &name,
-                                 const QString &format, bool transparentBackground);
+    Q_INVOKABLE int exportObjects(
+        const QString &folderUrl, const QString &name, const QString &format, bool transparentBackground);
     Q_INVOKABLE QString defaultExportFolder() const;
     Q_INVOKABLE QVariantMap preferences() const;
     Q_INVOKABLE bool setPreferences(const QVariantMap &values);
@@ -192,16 +231,21 @@ public:
     Q_INVOKABLE void clearLog();
     QImage image(const QString &id);
     void message(const QString &text);
+
 private:
     /** Adds an items.otb entry for an item row that has none; false when there is no OTB or it exists. */
     bool createServerItemForRow(int datRow);
-    bool createNamedAssetFiles(const QString &folderUrl, int version, bool extended,
-                               bool transparency, bool durations, bool groups, int spriteSize,
-                               const QString &baseName);
-    bool convertProjectTo(const QString &folderUrl, const QString &baseName, int targetVersion,
-                          bool extended, bool transparency, bool durations, bool groups,
-                          bool exportServer, bool compileAsRequest);
-    struct Edit { int category; int row; ClientItem before, after; };
+    bool createNamedAssetFiles(const QString &folderUrl, int version, bool extended, bool transparency,
+        bool durations, bool groups, int spriteSize, const QString &baseName);
+    bool convertProjectTo(const QString &folderUrl, const QString &baseName, int targetVersion, bool extended,
+        bool transparency, bool durations, bool groups, bool exportServer, bool compileAsRequest);
+
+    struct Edit {
+        int category;
+        int row;
+        ClientItem before, after;
+    };
+
     static QString path(const QString &url);
     void refresh();
     void rebuild();
@@ -213,36 +257,36 @@ private:
     quint64 textureEditKey() const;
     bool applyObject(ClientItem item);
     bool exportPngAt(const QString &filePath, bool sheet, int row);
-    QImage renderObjectAt(bool sheet, int row, int category=-1);
+    QImage renderObjectAt(bool sheet, int row, int category = -1);
     QString previewForCategory(int category, int row, int frame, int pattern, int group, int layer) const;
     std::optional<ClientItem> m_objectCopy, m_patternsCopy, m_propertiesCopy;
     QVariantMap m_serverAttributesCopy;
     ProjectModel m_project;
     QVector<int> m_rows;
-    QHash<int,int> m_visiblePositions;
-    std::vector<Edit> m_undo,m_redo;
+    QHash<int, int> m_visiblePositions;
+    std::vector<Edit> m_undo, m_redo;
     QHash<quint64, ClientItem> m_textureEdits;
     QHash<quint64, QSet<quint32>> m_textureImportedSprites;
-    int m_selected=-1, m_category=0, m_revision=0, m_version=1098;
+    int m_selected = -1, m_category = 0, m_revision = 0, m_version = 1098;
     QSet<int> m_selectedRows;
-    int m_selectionAnchor=-1;
-    int m_selectionRevision=0;
-    bool m_hideEmpty=false, m_alpha=false, m_extended=false, m_durations=false, m_groups=false;
-    QString m_query, m_folder, m_status="Open a client folder to begin", m_log;
-    bool m_compiling=false;
-    int m_compileProgress=0;
+    int m_selectionAnchor = -1;
+    int m_selectionRevision = 0;
+    bool m_hideEmpty = false, m_alpha = false, m_extended = false, m_durations = false, m_groups = false;
+    QString m_query, m_folder, m_status = "Open a client folder to begin", m_log;
+    bool m_compiling = false;
+    int m_compileProgress = 0;
     QString m_compileStage;
     QImage m_slicerImage;
     QVector<QImage> m_slicerTiles;
-    int m_slicerRevision=0;
+    int m_slicerRevision = 0;
     QImage m_pixelEditImage;
     QImage m_pixelEditOriginal;
-    int m_pixelEditSpriteId=0;
-    int m_pixelEditSlot=-1;
-    int m_pixelEditCategory=-1;
-    int m_pixelEditRow=-1;
-    int m_pixelEditGroup=0;
-    int m_pixelEditRevision=0;
+    int m_pixelEditSpriteId = 0;
+    int m_pixelEditSlot = -1;
+    int m_pixelEditCategory = -1;
+    int m_pixelEditRow = -1;
+    int m_pixelEditGroup = 0;
+    int m_pixelEditRevision = 0;
     QString m_slicerLastCut;
 signals:
     void changed();
@@ -252,13 +296,20 @@ signals:
     void slicerChanged();
     void pixelEditChanged();
 };
+
 class EditorImageProvider final : public QQuickImageProvider {
 public:
-    explicit EditorImageProvider(EditorBackend *backend):QQuickImageProvider(Image),m_backend(backend){}
-    QImage requestImage(const QString &id,QSize *size,const QSize &) override {
-        QImage result=m_backend->image(id); if(size)*size=result.size(); return result;
+    explicit EditorImageProvider(EditorBackend *backend) : QQuickImageProvider(Image), m_backend(backend) { }
+
+    QImage requestImage(const QString &id, QSize *size, const QSize &) override
+    {
+        QImage result = m_backend->image(id);
+        if (size) *size = result.size();
+        return result;
     }
-private: EditorBackend *m_backend;
+
+private:
+    EditorBackend *m_backend;
 };
 
 } // namespace ObjectEditor

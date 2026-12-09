@@ -19,8 +19,7 @@ DmeDialog {
         const size = backend.pixelEditSize;
         if (size < 1)
             return;
-        backend.paintPixel(Math.floor(x / pixelImage.width * size), Math.floor(y / pixelImage.height * size),
-                           erase ? Qt.rgba(0, 0, 0, 0) : paintColor);
+        backend.paintPixel(Math.floor(x / pixelImage.width * size), Math.floor(y / pixelImage.height * size), erase ? Qt.rgba(0, 0, 0, 0) : paintColor);
     }
     function finish(save) {
         if (save)
@@ -33,16 +32,37 @@ DmeDialog {
         spacing: 10
         RowLayout {
             spacing: 8
-            DmeButton { text: "Color…"; onClicked: colorPicker.open() }
-            Rectangle { width: 28; height: 22; color: pixelEditor.paintColor; border.color: Colors.c("border") }
-            DmeCheckBox { text: "Eraser"; checked: pixelEditor.erase; onClicked: pixelEditor.erase = !checked }
-            Item { Layout.fillWidth: true }
-            DmeButton { text: "Reset pixels"; onClicked: pixelEditor.backend.resetPixelEdit() }
+            DmeButton {
+                text: "Color…"
+                onClicked: colorPicker.open()
+            }
+            Rectangle {
+                implicitWidth: 28
+                implicitHeight: 22
+                color: pixelEditor.paintColor
+                border.color: Colors.c("border")
+            }
+            DmeCheckBox {
+                text: "Eraser"
+                checked: pixelEditor.erase
+                onClicked: pixelEditor.erase = !checked
+            }
+            Item {
+                Layout.fillWidth: true
+            }
+            DmeButton {
+                text: "Reset pixels"
+                onClicked: pixelEditor.backend.resetPixelEdit()
+            }
         }
         Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            Checker { anchors.centerIn: parent; width: pixelImage.width; height: pixelImage.height }
+            Checker {
+                anchors.centerIn: parent
+                width: pixelImage.width
+                height: pixelImage.height
+            }
             Image {
                 id: pixelImage
                 anchors.centerIn: parent
@@ -64,9 +84,7 @@ DmeDialog {
             }
         }
         Label {
-            text: pixelEditor.backend.pixelEditSpriteId > 0
-                  ? "Editing this sprite also changes other objects that reference its ID."
-                  : "Saving adds a new sprite and assigns it to this cell."
+            text: pixelEditor.backend.pixelEditSpriteId > 0 ? "Editing this sprite also changes other objects that reference its ID." : "Saving adds a new sprite and assigns it to this cell."
             color: Colors.c("muted")
             wrapMode: Text.Wrap
             Layout.fillWidth: true
@@ -74,9 +92,18 @@ DmeDialog {
         RowLayout {
             Layout.fillWidth: true
             spacing: 8
-            Item { Layout.fillWidth: true }
-            DmeButton { text: "Save"; variant: "primary"; onClicked: pixelEditor.finish(true) }
-            DmeButton { text: "Cancel"; onClicked: pixelEditor.finish(false) }
+            Item {
+                Layout.fillWidth: true
+            }
+            DmeButton {
+                text: "Save"
+                variant: "primary"
+                onClicked: pixelEditor.finish(true)
+            }
+            DmeButton {
+                text: "Cancel"
+                onClicked: pixelEditor.finish(false)
+            }
         }
     }
     ColorDialog {

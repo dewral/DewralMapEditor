@@ -11,13 +11,13 @@ namespace ObjectEditor {
 namespace {
 constexpr int MaxTiles = 100000;
 
-QString tileFileName(int row, int column) {
-    return QStringLiteral("tile_%1_%2.png")
-        .arg(row, 4, 10, QChar('0'))
-        .arg(column, 4, 10, QChar('0'));
+QString tileFileName(int row, int column)
+{
+    return QStringLiteral("tile_%1_%2.png").arg(row, 4, 10, QChar('0')).arg(column, 4, 10, QChar('0'));
 }
 
-bool hasVisiblePixels(const QImage &image) {
+bool hasVisiblePixels(const QImage &image)
+{
     for (int y = 0; y < image.height(); ++y) {
         for (int x = 0; x < image.width(); ++x) {
             if (qAlpha(image.pixel(x, y)) > 0) return true;
@@ -27,7 +27,8 @@ bool hasVisiblePixels(const QImage &image) {
 }
 } // namespace
 
-int EditorBackend::sliceImage(const QString &sourceUrl, const QString &folderUrl, int tileSize) {
+int EditorBackend::sliceImage(const QString &sourceUrl, const QString &folderUrl, int tileSize)
+{
     if (tileSize < 1 || tileSize > 256) return 0;
     const QImage source(path(sourceUrl));
     if (source.isNull()) {
@@ -73,7 +74,9 @@ int EditorBackend::sliceImage(const QString &sourceUrl, const QString &folderUrl
     message(QStringLiteral("Sliced image into %1 tile(s)").arg(count));
     return count;
 }
-int EditorBackend::importSheetSprites(const QString &sourceUrl, bool skipEmpty) {
+
+int EditorBackend::importSheetSprites(const QString &sourceUrl, bool skipEmpty)
+{
     if (!loaded() || m_compiling) return 0;
     const QImage source(path(sourceUrl));
     if (source.isNull()) {
@@ -110,7 +113,9 @@ int EditorBackend::importSheetSprites(const QString &sourceUrl, bool skipEmpty) 
     message(QStringLiteral("Imported %1 sprite(s) from sheet").arg(count));
     return count;
 }
-bool EditorBackend::slicerOpen(const QString &sourceUrl) {
+
+bool EditorBackend::slicerOpen(const QString &sourceUrl)
+{
     QImage source(path(sourceUrl));
     if (source.isNull()) {
         message(QStringLiteral("Cannot read slicer image"));
@@ -124,7 +129,9 @@ bool EditorBackend::slicerOpen(const QString &sourceUrl) {
     message(QStringLiteral("Slicer opened %1 x %2 image").arg(source.width()).arg(source.height()));
     return true;
 }
-bool EditorBackend::slicerTransform(const QString &operation) {
+
+bool EditorBackend::slicerTransform(const QString &operation)
+{
     if (m_slicerImage.isNull()) return false;
     if (operation == QLatin1String("rotateRight")) {
         m_slicerImage = m_slicerImage.transformed(QTransform().rotate(90));
@@ -142,26 +149,30 @@ bool EditorBackend::slicerTransform(const QString &operation) {
     emit slicerChanged();
     return true;
 }
-int EditorBackend::slicerCut(int offsetX, int offsetY, int columns, int rows,
-                             int tileSize, bool includeEmpty) {
-    if (m_slicerImage.isNull() || tileSize < 1 || tileSize > 256 ||
-        columns < 1 || columns > 20 || rows < 1 || rows > 20 ||
-        offsetX < 0 || offsetY < 0 ||
-        offsetX + columns * tileSize > m_slicerImage.width() ||
-        offsetY + rows * tileSize > m_slicerImage.height()) {
+
+int EditorBackend::slicerCut(int offsetX, int offsetY, int columns, int rows, int tileSize, bool includeEmpty)
+{
+    if (m_slicerImage.isNull() || tileSize < 1 || tileSize > 256 || columns < 1 || columns > 20 || rows < 1
+        || rows > 20 || offsetX < 0 || offsetY < 0 || offsetX + columns * tileSize > m_slicerImage.width()
+        || offsetY + rows * tileSize > m_slicerImage.height()) {
         message(QStringLiteral("Slicer selection must fit inside the image"));
         return 0;
     }
     const QString key = QStringLiteral("%1:%2:%3:%4:%5:%6")
-        .arg(offsetX).arg(offsetY).arg(columns).arg(rows).arg(tileSize).arg(includeEmpty);
+                            .arg(offsetX)
+                            .arg(offsetY)
+                            .arg(columns)
+                            .arg(rows)
+                            .arg(tileSize)
+                            .arg(includeEmpty);
     if (!m_slicerTiles.isEmpty() && m_slicerLastCut == key) return 0;
     QVector<QImage> tiles;
     tiles.reserve(columns * rows);
     // ObjectBuilder walks columns first, then rows; this is also the import order.
     for (int column = 0; column < columns; ++column) {
         for (int row = 0; row < rows; ++row) {
-            QImage tile = m_slicerImage.copy(offsetX + column * tileSize,
-                                              offsetY + row * tileSize, tileSize, tileSize);
+            QImage tile = m_slicerImage.copy(
+                offsetX + column * tileSize, offsetY + row * tileSize, tileSize, tileSize);
             bool visible = false;
             for (int y = 0; y < tileSize; ++y) {
                 QRgb *pixels = reinterpret_cast<QRgb *>(tile.scanLine(y));
@@ -184,20 +195,24 @@ int EditorBackend::slicerCut(int offsetX, int offsetY, int columns, int rows,
     message(QStringLiteral("Cut %1 sprite(s); %2 in slicer list").arg(added).arg(m_slicerTiles.size()));
     return added;
 }
-void EditorBackend::slicerClear() {
+
+void EditorBackend::slicerClear()
+{
     m_slicerTiles.clear();
     m_slicerLastCut.clear();
     ++m_slicerRevision;
     emit slicerChanged();
 }
-int EditorBackend::slicerImport() {
+
+int EditorBackend::slicerImport()
+{
     if (!loaded() || m_compiling || m_slicerTiles.isEmpty()) return 0;
     const QSize spriteSize(m_project.spriteSize(), m_project.spriteSize());
     const bool wrongSize = std::any_of(m_slicerTiles.cbegin(), m_slicerTiles.cend(),
-                                       [spriteSize](const QImage &image) { return image.size() != spriteSize; });
+        [spriteSize](const QImage &image) { return image.size() != spriteSize; });
     if (wrongSize) {
         message(QStringLiteral("Cut sprites must match the client sprite dimension (%1 x %1)")
-                    .arg(m_project.spriteSize()));
+                .arg(m_project.spriteSize()));
         return 0;
     }
     if (!m_project.sprites()->addSprites(m_slicerTiles)) {

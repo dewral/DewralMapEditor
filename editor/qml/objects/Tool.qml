@@ -26,16 +26,36 @@ Button {
             anchors.fill: parent
             visible: !root.tibiaUi
             radius: 4
-            color: root.checked ? (root.hovered ? Colors.c("selectedHover") : Colors.c("selected"))
-                 : root.accent ? (root.down ? Qt.darker(Colors.c("accent"), 1.2) : root.hovered ? Qt.lighter(Colors.c("accent"), 1.15) : Colors.c("accent"))
-                 : root.down ? Colors.c("pressed") : root.hovered ? Colors.c("hover") : Colors.c("button")
+            color: {
+                if (root.checked)
+                    return Colors.c(root.hovered ? "selectedHover" : "selected");
+                if (root.accent) {
+                    if (root.down)
+                        return Qt.darker(Colors.c("accent"), 1.2);
+                    return root.hovered ? Qt.lighter(Colors.c("accent"), 1.15) : Colors.c("accent");
+                }
+                if (root.down)
+                    return Colors.c("pressed");
+                return Colors.c(root.hovered ? "hover" : "button");
+            }
             border.width: 1
             border.color: root.checked || root.accent ? Colors.c("selectedBorder") : Colors.c("border")
         }
-        TibiaSkin.TibiaSkin { anchors.fill: parent; kind: "button"; pressed: root.down; hovered: root.hovered; selected: root.checked }
+        TibiaSkin.TibiaSkin {
+            anchors.fill: parent
+            kind: "button"
+            pressed: root.down
+            hovered: root.hovered
+            selected: root.checked
+        }
         Rectangle {
             visible: root.tibiaUi && (root.checked || root.accent)
-            anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 2 }
+            anchors {
+                left: parent.left
+                right: parent.right
+                bottom: parent.bottom
+                margins: 2
+            }
             height: 2
             color: Colors.c("accent")
         }
@@ -44,8 +64,7 @@ Button {
         text: root.text
         font: root.font
         renderType: Text.NativeRendering
-        color: !root.enabled ? Colors.c("placeholder")
-             : root.accent && !root.tibiaUi && !root.checked ? "#101b23" : Colors.c("buttonText")
+        color: !root.enabled ? Colors.c("placeholder") : root.accent && !root.tibiaUi && !root.checked ? "#101b23" : Colors.c("buttonText")
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
         topPadding: root.tibiaUi && (root.down || root.checked) ? 1 : 0

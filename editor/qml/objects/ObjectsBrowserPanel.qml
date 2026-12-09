@@ -62,7 +62,8 @@ Panel {
             Layout.fillWidth: true
             placeholderText: "Search: client ID…"
             text: owner.objectSearchQuery
-            onTextChanged: if (text.trim() !== owner.objectSearchQuery) searchDelay.restart()
+            onTextChanged: if (text.trim() !== owner.objectSearchQuery)
+                searchDelay.restart()
             Timer {
                 id: searchDelay
                 interval: 200
@@ -162,7 +163,10 @@ Panel {
                     Loader {
                         anchors.fill: parent
                         active: Colors.isTibia()
-                        sourceComponent: TibiaSkin.TibiaSlot { selected: multiSelected; hovered: mouse.containsMouse }
+                        sourceComponent: TibiaSkin.TibiaSlot {
+                            selected: multiSelected
+                            hovered: mouse.containsMouse
+                        }
                     }
                     Image {
                         source: imageSource
@@ -217,7 +221,11 @@ Panel {
             }
             DmeScrollBar {
                 objectName: "objectsScrollBar"
-                anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
+                anchors {
+                    right: parent.right
+                    top: parent.top
+                    bottom: parent.bottom
+                }
                 flickable: objects
             }
             Column {
@@ -241,7 +249,14 @@ Panel {
             Layout.fillWidth: true
             spacing: 3
             Label {
-                text: backend.selectedCount > 1 ? backend.selectedCount + " selected · active ID: " + (owner.d.itemId ?? "-") : backend.selected >= 0 && backend.visibleIndex() >= 0 ? "Selected ID: " + (owner.d.itemId ?? "-") : ""
+                text: {
+                    const activeId = owner.d.itemId ?? "-";
+                    if (backend.selectedCount > 1)
+                        return backend.selectedCount + " selected · active ID: " + activeId;
+                    if (backend.selected >= 0 && backend.visibleIndex() >= 0)
+                        return "Selected ID: " + activeId;
+                    return "";
+                }
                 color: Colors.c("muted")
                 font.pixelSize: Colors.size(11)
             }

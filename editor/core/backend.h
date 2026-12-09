@@ -34,7 +34,9 @@
 #include "tilemapgenprofiles.h"
 #include "generationlibrary.h"
 
-namespace ObjectEditor { class EditorBackend; }
+namespace ObjectEditor {
+class EditorBackend;
+}
 
 class Backend : public QObject
 {
@@ -95,6 +97,7 @@ public:
     TileMapGenBridge *tileMapGen() { return &m_tileMapGen; }
     TileMapGenProfiles *tileMapGenProfiles() { return &m_tileMapGenProfiles; }
     CustomGeneratorProfiles *generatorProfiles() { return &m_generatorProfiles; }
+
     QObject *objectEditor() const;
 
     Q_INVOKABLE int preloadPaletteSprites() {

@@ -35,7 +35,12 @@ ColumnLayout {
         font.bold: true
         color: Colors.c("heading")
         bottomPadding: 3
-        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Colors.c("separator") }
+        Rectangle {
+            anchors.bottom: parent.bottom
+            width: parent.width
+            height: 1
+            color: Colors.c("separator")
+        }
     }
     /** Text bound to a server field; the binding is restored after each edit. */
     component ServerText: DmeTextField {
@@ -51,43 +56,68 @@ ColumnLayout {
         }
     }
 
-    SectionTitle { text: "Flags" }
+    SectionTitle {
+        text: "Flags"
+    }
     GridLayout {
         Layout.fillWidth: true
         columns: 2
         columnSpacing: 10
         rowSpacing: 0
         Repeater {
-            model: [["Unpassable", "unpassable"], ["Movable", "moveable"],
-                    ["Block Missiles", "blockMissiles"], ["Block Pathfinder", "blockPathfinder"],
-                    ["Pickupable", "pickupable"], ["Stackable", "stackable"],
-                    ["Force Use", "forceUse"], ["Multi Use", "useable"],
-                    ["Rotatable", "rotatable"], ["Hangable", "hangable"],
-                    ["Hook South", "hookSouth"], ["Hook East", "hookEast"],
-                    ["Has Elevation", "hasElevation"], ["Ignore Look", "ignoreLook"],
-                    ["Readable", "readable"], ["Full Ground", "fullGround"]]
-            ServerFlag { required property var modelData; text: modelData[0]; field: modelData[1] }
+            model: [
+                ["Unpassable", "unpassable"],
+                ["Movable", "moveable"],
+                ["Block Missiles", "blockMissiles"],
+                ["Block Pathfinder", "blockPathfinder"],
+                ["Pickupable", "pickupable"],
+                ["Stackable", "stackable"],
+                ["Force Use", "forceUse"],
+                ["Multi Use", "useable"],
+                ["Rotatable", "rotatable"],
+                ["Hangable", "hangable"],
+                ["Hook South", "hookSouth"],
+                ["Hook East", "hookEast"],
+                ["Has Elevation", "hasElevation"],
+                ["Ignore Look", "ignoreLook"],
+                ["Readable", "readable"],
+                ["Full Ground", "fullGround"]
+            ]
+            ServerFlag {
+                required property var modelData
+                text: modelData[0]
+                field: modelData[1]
+            }
         }
     }
 
-    SectionTitle { text: "Attributes" }
+    SectionTitle {
+        text: "Attributes"
+    }
     GridLayout {
         Layout.fillWidth: true
         columns: 2
         columnSpacing: 10
         rowSpacing: 4
         Repeater {
-            model: [["Ground speed", "speed", 65535], ["Minimap color", "minimapColor", 65535],
-                    ["Light level", "lightLevel", 255], ["Light color", "lightColor", 255],
-                    ["Ware ID", "wareId", 65535], ["Read length", "maxReadLength", 65535],
-                    ["Read / write length", "maxReadWriteLength", 65535]]
+            model: [
+                ["Ground speed", "speed", 65535],
+                ["Minimap color", "minimapColor", 65535],
+                ["Light level", "lightLevel", 255],
+                ["Light color", "lightColor", 255],
+                ["Ware ID", "wareId", 65535],
+                ["Read length", "maxReadLength", 65535],
+                ["Read / write length", "maxReadWriteLength", 65535]
+            ]
             delegate: RowLayout {
                 id: valueRow
                 required property var modelData
                 Layout.columnSpan: 2
                 Layout.fillWidth: true
                 spacing: 10
-                Caption { text: valueRow.modelData[0] }
+                Caption {
+                    text: valueRow.modelData[0]
+                }
                 DmeSpinBox {
                     objectName: "serverValue_" + valueRow.modelData[1]
                     Layout.preferredWidth: 120
@@ -99,10 +129,14 @@ ColumnLayout {
                         value = Qt.binding(() => Number(panel.draft[valueRow.modelData[1]] || 0));
                     }
                 }
-                Item { Layout.fillWidth: true }
+                Item {
+                    Layout.fillWidth: true
+                }
             }
         }
-        Caption { text: "Stack order" }
+        Caption {
+            text: "Stack order"
+        }
         DmeComboBox {
             objectName: "serverStackOrder"
             Layout.fillWidth: true
@@ -114,14 +148,20 @@ ColumnLayout {
                 currentIndex = Qt.binding(() => Number(panel.draft.stackOrder || 0));
             }
         }
-        Caption { text: "Name" }
-        ServerText { objectName: "serverItemName"; field: "name" }
-        Caption { text: "Type" }
+        Caption {
+            text: "Name"
+        }
+        ServerText {
+            objectName: "serverItemName"
+            field: "name"
+        }
+        Caption {
+            text: "Type"
+        }
         DmeComboBox {
             objectName: "serverItemType"
             Layout.fillWidth: true
-            model: ["None", "Ground", "Container", "Weapon", "Ammunition", "Armor", "Changes",
-                    "Teleport", "Magic Field", "Writeable", "Key", "Splash", "Fluid", "Door", "Deprecated", "Podium"]
+            model: ["None", "Ground", "Container", "Weapon", "Ammunition", "Armor", "Changes", "Teleport", "Magic Field", "Writeable", "Key", "Splash", "Fluid", "Door", "Deprecated", "Podium"]
             currentIndex: Number(panel.draft.groupId || 0)
             onActivated: index => {
                 panel.editor.editServer("groupId", index);
@@ -149,7 +189,9 @@ ColumnLayout {
                 required property var modelData
                 Layout.columnSpan: 2
                 spacing: 10
-                Caption { text: identityRow.modelData[0] }
+                Caption {
+                    text: identityRow.modelData[0]
+                }
                 DmeSpinBox {
                     Layout.preferredWidth: 120
                     from: identityRow.modelData[2]
@@ -162,12 +204,19 @@ ColumnLayout {
                 }
             }
         }
-        Caption { text: "Description" }
-        ServerText { field: "description" }
+        Caption {
+            text: "Description"
+        }
+        ServerText {
+            field: "description"
+        }
         Repeater {
-            model: [["Distance read", "allowDistRead"], ["Client duration", "clientDuration"],
-                    ["Client charges", "clientCharges"], ["Animation", "animation"]]
-            ServerFlag { required property var modelData; text: modelData[0]; field: modelData[1] }
+            model: [["Distance read", "allowDistRead"], ["Client duration", "clientDuration"], ["Client charges", "clientCharges"], ["Animation", "animation"]]
+            ServerFlag {
+                required property var modelData
+                text: modelData[0]
+                field: modelData[1]
+            }
         }
     }
 }

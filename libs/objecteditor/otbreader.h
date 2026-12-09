@@ -76,8 +76,7 @@ struct OtbItem {
     QVector<QPair<uint8_t, QByteArray>> raw_attributes;
 };
 
-class OtbReader : public QAbstractListModel
-{
+class OtbReader : public QAbstractListModel {
     Q_OBJECT
     QML_ANONYMOUS
     Q_PROPERTY(int itemCount READ itemCount NOTIFY itemCountChanged)
@@ -115,12 +114,19 @@ public:
     QHash<int, QByteArray> roleNames() const override;
 
     int itemCount() const { return static_cast<int>(m_items.size()); }
+
     bool isLoaded() const { return m_loaded; }
+
     QString errorString() const { return m_errorString; }
+
     quint32 majorVersion() const { return m_majorVersion; }
+
     quint32 minorVersion() const { return m_minorVersion; }
+
     quint32 buildNumber() const { return m_buildNumber; }
+
     QString filePath() const { return m_filePath; }
+
     bool dirty() const { return m_dirty; }
 
     void setDatReader(DatReader *datReader);

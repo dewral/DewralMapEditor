@@ -18,9 +18,9 @@ struct ObdObject {
 
 class ObdCodec {
 public:
-    static QByteArray encode(int clientVersion, int category, const ClientItem &item,
-                             SprReader &sprites, QString *error=nullptr);
-    static bool decode(const QByteArray &fileData, ObdObject &object, QString *error=nullptr);
+    static QByteArray encode(int clientVersion, int category, const ClientItem &item, SprReader &sprites,
+        QString *error = nullptr);
+    static bool decode(const QByteArray &fileData, ObdObject &object, QString *error = nullptr);
 };
 
 } // namespace ObjectEditor

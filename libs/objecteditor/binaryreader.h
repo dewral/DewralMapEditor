@@ -8,8 +8,7 @@
 
 namespace ObjectEditor {
 
-class BinaryReader
-{
+class BinaryReader {
 public:
     BinaryReader() = default;
     explicit BinaryReader(const QString &path);
@@ -20,6 +19,7 @@ public:
 
     bool open(const QString &path);
     void close();
+
     bool isOpen() const { return m_open; }
 
     uint8_t readU8();
@@ -41,12 +41,16 @@ public:
     bool skip(size_t bytes);
 
     size_t size() const { return m_fileSize; }
+
     size_t remaining() const;
     bool eof() const;
 
     bool good() const { return !m_error && m_open; }
+
     bool hasError() const { return m_error; }
+
     const QString &getError() const { return m_errorMessage; }
+
     void clearError();
 
 private:

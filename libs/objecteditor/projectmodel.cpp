@@ -9,70 +9,74 @@
 
 namespace ObjectEditor {
 
-ProjectModel::ProjectModel(QObject *parent)
-    : QObject(parent)
-{
-}
+ProjectModel::ProjectModel(QObject *parent) : QObject(parent) { }
 
-QString ProjectModel::findFile(const QDir &folder, const QString &preferred,
-                               const QString &suffix)
+QString ProjectModel::findFile(const QDir &folder, const QString &preferred, const QString &suffix)
 {
     if (!preferred.isEmpty()) {
         const QString candidate = folder.filePath(preferred);
         if (QFileInfo::exists(candidate)) return QFileInfo(candidate).absoluteFilePath();
     }
-    const QFileInfoList files = folder.entryInfoList({QStringLiteral("*.%1").arg(suffix)},
-                                                     QDir::Files, QDir::Name);
+    const QFileInfoList files
+        = folder.entryInfoList({QStringLiteral("*.%1").arg(suffix)}, QDir::Files, QDir::Name);
     return files.isEmpty() ? QString() : files.constFirst().absoluteFilePath();
 }
 
 QString ProjectModel::findServerFile(const QString &folder, const QString &fileName)
 {
     if (folder.isEmpty()) return {};
-    const QString direct=QDir(folder).filePath(fileName);
+    const QString direct = QDir(folder).filePath(fileName);
     return QFileInfo(direct).isFile() ? QFileInfo(direct).absoluteFilePath() : QString();
 }
 
 bool ProjectModel::dirty() const
 {
-    return loaded() && (m_dat->isDirty() || m_sprites->isDirty()
-                        || m_otfiGroupsModified
-                        || m_otfiDurationsModified
-                        || (m_otb && m_otb->dirty())
-                        || (m_itemsXml && m_itemsXml->dirty()));
+    return loaded()
+        && (m_dat->isDirty() || m_sprites->isDirty() || m_otfiGroupsModified || m_otfiDurationsModified
+            || (m_otb && m_otb->dirty()) || (m_itemsXml && m_itemsXml->dirty()));
 }
-bool ProjectModel::convertFrameGroups(bool enabled,bool removeMounts) {
-    if(!loaded() || m_frameGroups==enabled)return false;
-    m_dat->convertFrameGroups(enabled,removeMounts);
-    m_frameGroups=enabled;
-    m_dat->setOtfiOverrides(true,m_extended,m_frameDurations,m_frameGroups);
-    m_otfiGroupsModified=true;
-    if(m_otfiPath.isEmpty())m_otfiPath=QDir(m_folder).filePath(QStringLiteral("Tibia.otfi"));
-    if(!m_otfiData.isEmpty()) {
-        QString data=QString::fromUtf8(m_otfiData);
+
+bool ProjectModel::convertFrameGroups(bool enabled, bool removeMounts)
+{
+    if (!loaded() || m_frameGroups == enabled) return false;
+    m_dat->convertFrameGroups(enabled, removeMounts);
+    m_frameGroups = enabled;
+    m_dat->setOtfiOverrides(true, m_extended, m_frameDurations, m_frameGroups);
+    m_otfiGroupsModified = true;
+    if (m_otfiPath.isEmpty()) m_otfiPath = QDir(m_folder).filePath(QStringLiteral("Tibia.otfi"));
+    if (!m_otfiData.isEmpty()) {
+        QString data = QString::fromUtf8(m_otfiData);
         const QRegularExpression line(QStringLiteral("(?m)^\\s*frame-groups\\s*:\\s*[^\\r\\n]*"));
-        const QString replacement=QStringLiteral("  frame-groups: %1").arg(enabled?QStringLiteral("true"):QStringLiteral("false"));
-        if(data.contains(line))data.replace(line,replacement);
-        else data+=QStringLiteral("\n")+replacement+QStringLiteral("\n");
-        m_otfiData=data.toUtf8();
+        const QString replacement = QStringLiteral("  frame-groups: %1")
+                                        .arg(enabled ? QStringLiteral("true") : QStringLiteral("false"));
+        if (data.contains(line))
+            data.replace(line, replacement);
+        else
+            data += QStringLiteral("\n") + replacement + QStringLiteral("\n");
+        m_otfiData = data.toUtf8();
     }
     emit changed();
     return true;
 }
-bool ProjectModel::convertFrameDurations(bool enabled,int minimum,int maximum) {
-    if(!loaded() || m_frameDurations==enabled || minimum<1 || minimum>maximum)return false;
-    if(m_dat->convertFrameDurations(enabled,quint32(minimum),quint32(maximum))<0)return false;
-    m_frameDurations=enabled;
-    m_dat->setOtfiOverrides(true,m_extended,m_frameDurations,m_frameGroups);
-    m_otfiDurationsModified=true;
-    if(m_otfiPath.isEmpty())m_otfiPath=QDir(m_folder).filePath(QStringLiteral("Tibia.otfi"));
-    if(!m_otfiData.isEmpty()) {
-        QString data=QString::fromUtf8(m_otfiData);
+
+bool ProjectModel::convertFrameDurations(bool enabled, int minimum, int maximum)
+{
+    if (!loaded() || m_frameDurations == enabled || minimum < 1 || minimum > maximum) return false;
+    if (m_dat->convertFrameDurations(enabled, quint32(minimum), quint32(maximum)) < 0) return false;
+    m_frameDurations = enabled;
+    m_dat->setOtfiOverrides(true, m_extended, m_frameDurations, m_frameGroups);
+    m_otfiDurationsModified = true;
+    if (m_otfiPath.isEmpty()) m_otfiPath = QDir(m_folder).filePath(QStringLiteral("Tibia.otfi"));
+    if (!m_otfiData.isEmpty()) {
+        QString data = QString::fromUtf8(m_otfiData);
         const QRegularExpression line(QStringLiteral("(?m)^[ \\t]*frame-durations[ \\t]*:[ \\t]*[^\\r\\n]*"));
-        const QString replacement=QStringLiteral("  frame-durations: %1").arg(enabled?QStringLiteral("true"):QStringLiteral("false"));
-        if(data.contains(line))data.replace(line,replacement);
-        else data+=QStringLiteral("\n")+replacement+QStringLiteral("\n");
-        m_otfiData=data.toUtf8();
+        const QString replacement = QStringLiteral("  frame-durations: %1")
+                                        .arg(enabled ? QStringLiteral("true") : QStringLiteral("false"));
+        if (data.contains(line))
+            data.replace(line, replacement);
+        else
+            data += QStringLiteral("\n") + replacement + QStringLiteral("\n");
+        m_otfiData = data.toUtf8();
     }
     emit changed();
     return true;
@@ -86,8 +90,8 @@ void ProjectModel::connectStateSignals()
     connect(m_itemsXml.get(), &ItemsXmlReader::loadedChanged, this, &ProjectModel::changed);
 }
 
-bool ProjectModel::open(const QString &folder, int clientVersion, bool alphaWithoutOtfi,
-                        QString *error, const QString &serverFolder, int spriteSizeOverride)
+bool ProjectModel::open(const QString &folder, int clientVersion, bool alphaWithoutOtfi, QString *error,
+    const QString &serverFolder, int spriteSizeOverride)
 {
     if (spriteSizeOverride != 0 && spriteSizeOverride != 32 && spriteSizeOverride != 64
         && spriteSizeOverride != 128 && spriteSizeOverride != 256) {
@@ -120,8 +124,9 @@ bool ProjectModel::open(const QString &folder, int clientVersion, bool alphaWith
     dat->setClientVersion(clientVersion);
     dat->setOtfiOverrides(hasOtfi, extended, durations, groups);
     if (!dat->loadFile(datPath)) {
-        if (error) *error = QStringLiteral("DAT: %1. Check the selected DAT version / OTFI.")
-                                .arg(dat->errorString());
+        if (error)
+            *error
+                = QStringLiteral("DAT: %1. Check the selected DAT version / OTFI.").arg(dat->errorString());
         return false;
     }
 
@@ -179,11 +184,15 @@ bool ProjectModel::open(const QString &folder, int clientVersion, bool alphaWith
             QString data = QString::fromUtf8(m_otfiData);
             auto replaceSetting = [&data](const QString &key, const QString &value) {
                 const QRegularExpression re(QStringLiteral("(?m)^([ \\t]*%1:[ \\t]*)[^\\r\\n]*").arg(key));
-                if (data.contains(re)) data.replace(re,QStringLiteral("\\1")+value);
-                else data.replace(QStringLiteral("DatSpr\n"),QStringLiteral("DatSpr\n  %1: %2\n").arg(key,value));
+                if (data.contains(re))
+                    data.replace(re, QStringLiteral("\\1") + value);
+                else
+                    data.replace(
+                        QStringLiteral("DatSpr\n"), QStringLiteral("DatSpr\n  %1: %2\n").arg(key, value));
             };
-            replaceSetting(QStringLiteral("sprite-size"),QString::number(spriteSize));
-            replaceSetting(QStringLiteral("sprite-data-size"),QString::number(spriteSize*spriteSize*(transparency?4:3)));
+            replaceSetting(QStringLiteral("sprite-size"), QString::number(spriteSize));
+            replaceSetting(QStringLiteral("sprite-data-size"),
+                QString::number(spriteSize * spriteSize * (transparency ? 4 : 3)));
             m_otfiData = data.toUtf8();
         }
     }
@@ -242,12 +251,19 @@ bool ProjectModel::compile(QString *error, const CompileProgress &progress)
         return false;
     }
     if (m_otb && m_otb->isLoaded()) m_otb->syncNamesToItemsXml();
-    if (progress) progress(5, QStringLiteral("Saving DAT"));
-    if (!m_dat->saveFile(m_datPath)) { if (error) *error = m_dat->errorString(); return false; }
-    if (progress) progress(25, QStringLiteral("Saving sprites"));
+    // Sprites go first: a DAT saved after a failed SPR write would reference sprites the SPR lacks.
+    if (progress) progress(5, QStringLiteral("Saving sprites"));
     if (m_sprites->isDirty() && !m_sprites->saveFile(m_sprPath, [&](int value) {
-            if (progress) progress(25 + value * 60 / 100, QStringLiteral("Saving sprites"));
-        })) { if (error) *error = m_sprites->errorString(); return false; }
+            if (progress) progress(5 + value * 60 / 100, QStringLiteral("Saving sprites"));
+        })) {
+        if (error) *error = m_sprites->errorString();
+        return false;
+    }
+    if (progress) progress(65, QStringLiteral("Saving DAT"));
+    if (!m_dat->saveFile(m_datPath)) {
+        if (error) *error = m_dat->errorString();
+        return false;
+    }
     if (progress) progress(85, QStringLiteral("Saving server files"));
     if (m_otb && m_otb->isLoaded() && !m_otb->saveFile(m_otbPath)) {
         if (error) *error = m_otb->errorString();
@@ -258,7 +274,9 @@ bool ProjectModel::compile(QString *error, const CompileProgress &progress)
         return false;
     }
     if (progress) progress(96, QStringLiteral("Finishing"));
-    if ((m_otfiSizeModified || m_otfiGroupsModified || m_otfiDurationsModified) && !writeOtfi(m_otfiPath,error)) return false;
+    if ((m_otfiSizeModified || m_otfiGroupsModified || m_otfiDurationsModified)
+        && !writeOtfi(m_otfiPath, error))
+        return false;
     m_otfiSizeModified = false;
     m_otfiGroupsModified = false;
     m_otfiDurationsModified = false;
@@ -273,8 +291,8 @@ bool ProjectModel::createOtb(QString *error)
         if (error) *error = QStringLiteral("Open a client without items.otb first");
         return false;
     }
-    const QString target = QDir(m_serverFolder.isEmpty() ? m_folder : m_serverFolder)
-                               .filePath(QStringLiteral("items.otb"));
+    const QString target
+        = QDir(m_serverFolder.isEmpty() ? m_folder : m_serverFolder).filePath(QStringLiteral("items.otb"));
     if (QFileInfo::exists(target)) {
         if (error) *error = QStringLiteral("items.otb already exists: %1").arg(target);
         return false;
@@ -327,17 +345,22 @@ bool ProjectModel::compileAs(const QString &folder, QString *error, const Compil
     const QString sprTarget = target.filePath(m_sprName);
     const QString otbTarget = target.filePath(QStringLiteral("items.otb"));
     const QString xmlTarget = target.filePath(QStringLiteral("items.xml"));
-    const QString otfiTarget = target.filePath(m_otfiPath.isEmpty()
-                                                   ? QStringLiteral("Tibia.otfi")
-                                                   : QFileInfo(m_otfiPath).fileName());
+    const QString otfiTarget = target.filePath(
+        m_otfiPath.isEmpty() ? QStringLiteral("Tibia.otfi") : QFileInfo(m_otfiPath).fileName());
 
     if (m_otb && m_otb->isLoaded()) m_otb->syncNamesToItemsXml();
     if (progress) progress(5, QStringLiteral("Saving DAT"));
-    if (!m_dat->saveFile(datTarget)) { if (error) *error = m_dat->errorString(); return false; }
+    if (!m_dat->saveFile(datTarget)) {
+        if (error) *error = m_dat->errorString();
+        return false;
+    }
     if (progress) progress(25, QStringLiteral("Saving sprites"));
     if (!m_sprites->saveFile(sprTarget, [&](int value) {
             if (progress) progress(25 + value * 60 / 100, QStringLiteral("Saving sprites"));
-        })) { if (error) *error = m_sprites->errorString(); return false; }
+        })) {
+        if (error) *error = m_sprites->errorString();
+        return false;
+    }
     if (progress) progress(85, QStringLiteral("Saving server files"));
     if (m_otb && m_otb->isLoaded() && !m_otb->saveFile(otbTarget)) {
         if (error) *error = m_otb->errorString();

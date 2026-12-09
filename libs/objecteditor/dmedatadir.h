@@ -12,8 +12,7 @@ inline QString dmeDataDir()
 #ifdef DME_DATA_DIR
     return QStringLiteral(DME_DATA_DIR);
 #else
-    return QDir(QCoreApplication::applicationDirPath())
-        .filePath(QStringLiteral("data"));
+    return QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("data"));
 #endif
 }
 

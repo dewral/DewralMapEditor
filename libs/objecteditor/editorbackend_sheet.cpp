@@ -22,50 +22,44 @@ struct SheetGeometry {
 bool geometryFor(ClientItem &item, int category, int groupIndex, SheetGeometry &out)
 {
     if (category == 1 && !item.frame_groups.empty()) {
-        if (groupIndex < 0 || groupIndex >= int(item.frame_groups.size()))
-            return false;
+        if (groupIndex < 0 || groupIndex >= int(item.frame_groups.size())) return false;
         auto &group = item.frame_groups[size_t(groupIndex)];
-        out = {group.width, group.height, group.layers, group.pattern_x,
-               group.pattern_y, group.pattern_z, group.frames, &group.sprite_ids};
+        out = {group.width, group.height, group.layers, group.pattern_x, group.pattern_y, group.pattern_z,
+            group.frames, &group.sprite_ids};
         return true;
     }
-    if (groupIndex != 0)
-        return false;
-    out = {item.width, item.height, item.layers, item.pattern_x,
-           item.pattern_y, item.pattern_z, item.frames, &item.sprite_ids};
+    if (groupIndex != 0) return false;
+    out = {item.width, item.height, item.layers, item.pattern_x, item.pattern_y, item.pattern_z, item.frames,
+        &item.sprite_ids};
     return true;
 }
 
 qint64 sheetSpriteCount(const SheetGeometry &g)
 {
-    return qint64(g.width) * g.height * g.layers * g.patternX
-         * g.patternY * g.patternZ * g.frames;
+    return qint64(g.width) * g.height * g.layers * g.patternX * g.patternY * g.patternZ * g.frames;
 }
 
 int spriteIndex(const SheetGeometry &g, int frame, int pattern, int layer, int x, int y)
 {
-    if (frame < 0 || frame >= g.frames || pattern < 0
-        || pattern >= g.patternX * g.patternY * g.patternZ
-        || layer < 0 || layer >= g.layers || x < 0 || x >= g.width
-        || y < 0 || y >= g.height)
+    if (frame < 0 || frame >= g.frames || pattern < 0 || pattern >= g.patternX * g.patternY * g.patternZ
+        || layer < 0 || layer >= g.layers || x < 0 || x >= g.width || y < 0 || y >= g.height)
         return -1;
-    return (((frame * g.patternZ * g.patternY * g.patternX + pattern)
-             * g.layers + layer) * g.height + y) * g.width + x;
+    return (((frame * g.patternZ * g.patternY * g.patternX + pattern) * g.layers + layer) * g.height + y)
+        * g.width
+        + x;
 }
 
 QSize groupSheetSize(const SheetGeometry &g, int tileSize)
 {
     const qint64 width = qint64(g.patternZ) * g.patternX * g.layers * g.width * tileSize;
     const qint64 height = qint64(g.frames) * g.patternY * g.height * tileSize;
-    if (width > INT_MAX || height > INT_MAX)
-        return {};
+    if (width > INT_MAX || height > INT_MAX) return {};
     return QSize(int(width), int(height));
 }
 
 void syncDefaultGroup(ClientItem &item)
 {
-    if (item.frame_groups.empty())
-        return;
+    if (item.frame_groups.empty()) return;
     const auto &group = item.frame_groups.front();
     item.width = group.width;
     item.height = group.height;
@@ -84,8 +78,7 @@ void removeMagenta(QImage &image)
     for (int y = 0; y < image.height(); ++y) {
         auto *pixels = reinterpret_cast<QRgb *>(image.scanLine(y));
         for (int x = 0; x < image.width(); ++x) {
-            if ((pixels[x] & 0x00ffffffu) == 0x00ff00ffu)
-                pixels[x] = 0;
+            if ((pixels[x] & 0x00ffffffu) == 0x00ff00ffu) pixels[x] = 0;
         }
     }
 }
@@ -104,23 +97,19 @@ bool EditorBackend::textureEditPending() const
 
 void EditorBackend::stageTextureEdit(const ClientItem &before)
 {
-    if (!textureEditPending())
-        m_textureEdits.insert(textureEditKey(), before);
+    if (!textureEditPending()) m_textureEdits.insert(textureEditKey(), before);
     m_redo.clear();
     refresh();
 }
 
 bool EditorBackend::saveTextureEdit()
 {
-    if (!textureEditPending())
-        return false;
+    if (!textureEditPending()) return false;
     const auto *current = m_project.dat()->objectAt(m_category, m_selected);
-    if (!current)
-        return false;
+    if (!current) return false;
     m_undo.push_back({m_category, m_selected, m_textureEdits.take(textureEditKey()), *current});
     m_textureImportedSprites.remove(textureEditKey());
-    if (m_undo.size() > 100)
-        m_undo.erase(m_undo.begin());
+    if (m_undo.size() > 100) m_undo.erase(m_undo.begin());
     refresh();
     message(QStringLiteral("Saved texture changes for object %1.").arg(current->id));
     return true;
@@ -128,8 +117,7 @@ bool EditorBackend::saveTextureEdit()
 
 bool EditorBackend::resetTextureEdit()
 {
-    if (!textureEditPending())
-        return false;
+    if (!textureEditPending()) return false;
     const ClientItem before = m_textureEdits.take(textureEditKey());
     const QSet<quint32> imported = m_textureImportedSprites.take(textureEditKey());
     m_project.dat()->restoreObject(m_category, m_selected, before);
@@ -141,44 +129,35 @@ bool EditorBackend::resetTextureEdit()
 
 void EditorBackend::commitTextureEdits()
 {
-    if (m_textureEdits.isEmpty())
-        return;
+    if (m_textureEdits.isEmpty()) return;
     for (auto it = m_textureEdits.cbegin(); it != m_textureEdits.cend(); ++it) {
         const int category = int(it.key() >> 32);
         const int row = int(quint32(it.key()));
         const auto *current = m_project.dat()->objectAt(category, row);
-        if (current && current->id == it.value().id)
-            m_undo.push_back({category, row, it.value(), *current});
+        if (current && current->id == it.value().id) m_undo.push_back({category, row, it.value(), *current});
     }
-    if (m_undo.size() > 100)
-        m_undo.erase(m_undo.begin(), m_undo.end() - 100);
+    if (m_undo.size() > 100) m_undo.erase(m_undo.begin(), m_undo.end() - 100);
     m_textureEdits.clear();
     m_textureImportedSprites.clear();
     refresh();
 }
 
-bool EditorBackend::assignSpriteToCell(int groupIndex, int frame, int pattern,
-                                       int layer, int tileX, int tileY, int spriteId)
+bool EditorBackend::assignSpriteToCell(
+    int groupIndex, int frame, int pattern, int layer, int tileX, int tileY, int spriteId)
 {
-    if (!loaded() || m_selected < 0 || spriteId < 0 || spriteId > spriteCount())
-        return false;
+    if (!loaded() || m_selected < 0 || spriteId < 0 || spriteId > spriteCount()) return false;
     const auto *current = m_project.dat()->objectAt(m_category, m_selected);
-    if (!current)
-        return false;
+    if (!current) return false;
     const ClientItem before = *current;
     ClientItem edited = before;
     SheetGeometry geometry;
-    if (!geometryFor(edited, m_category, groupIndex, geometry))
-        return false;
+    if (!geometryFor(edited, m_category, groupIndex, geometry)) return false;
     const int index = spriteIndex(geometry, frame, pattern, layer, tileX, tileY);
-    if (index < 0 || index >= int(geometry.spriteIds->size()))
-        return false;
-    if ((*geometry.spriteIds)[size_t(index)] == uint32_t(spriteId))
-        return true;
+    if (index < 0 || index >= int(geometry.spriteIds->size())) return false;
+    if ((*geometry.spriteIds)[size_t(index)] == uint32_t(spriteId)) return true;
 
     (*geometry.spriteIds)[size_t(index)] = uint32_t(spriteId);
-    if (m_category == 1 && groupIndex == 0)
-        syncDefaultGroup(edited);
+    if (m_category == 1 && groupIndex == 0) syncDefaultGroup(edited);
     edited.modified = true;
     m_project.dat()->restoreObject(m_category, m_selected, edited);
     stageTextureEdit(before);
@@ -186,16 +165,15 @@ bool EditorBackend::assignSpriteToCell(int groupIndex, int frame, int pattern,
     return true;
 }
 
-bool EditorBackend::importObjectImage(const QString &fileUrl, int groupIndex, int frame,
-                                      int pattern, int layer, int tileX, int tileY)
+bool EditorBackend::importObjectImage(
+    const QString &fileUrl, int groupIndex, int frame, int pattern, int layer, int tileX, int tileY)
 {
     if (!loaded() || m_selected < 0) {
         message(QStringLiteral("Select an object before dropping an image."));
         return false;
     }
     const auto *current = m_project.dat()->objectAt(m_category, m_selected);
-    if (!current)
-        return false;
+    if (!current) return false;
 
     QImageReader reader(path(fileUrl));
     reader.setAutoTransform(true);
@@ -207,8 +185,8 @@ bool EditorBackend::importObjectImage(const QString &fileUrl, int groupIndex, in
     }
     QImage image = reader.read();
     if (image.isNull() || qint64(image.width()) * image.height() > maxPixels) {
-        message(QStringLiteral("Cannot read the dropped image or it is too large: %1")
-                    .arg(reader.errorString()));
+        message(
+            QStringLiteral("Cannot read the dropped image or it is too large: %1").arg(reader.errorString()));
         return false;
     }
     const int tileSize = m_project.spriteSize();
@@ -221,22 +199,19 @@ bool EditorBackend::importObjectImage(const QString &fileUrl, int groupIndex, in
     const ClientItem before = *current;
     ClientItem edited = before;
     SheetGeometry active;
-    if (!geometryFor(edited, m_category, groupIndex, active))
-        return false;
+    if (!geometryFor(edited, m_category, groupIndex, active)) return false;
 
     // A single tile targets the cell under the pointer, including its pattern and frame.
     if (image.size() == QSize(tileSize, tileSize)) {
         const int index = spriteIndex(active, frame, pattern, layer, tileX, tileY);
-        if (index < 0 || index >= int(active.spriteIds->size()))
-            return false;
+        if (index < 0 || index >= int(active.spriteIds->size())) return false;
         const int id = m_project.sprites()->addSprite(image);
         if (id < 1) {
             message(m_project.sprites()->errorString());
             return false;
         }
         (*active.spriteIds)[size_t(index)] = uint32_t(id);
-        if (m_category == 1 && groupIndex == 0)
-            syncDefaultGroup(edited);
+        if (m_category == 1 && groupIndex == 0) syncDefaultGroup(edited);
         edited.modified = true;
         m_project.dat()->restoreObject(m_category, m_selected, edited);
         stageTextureEdit(before);
@@ -272,9 +247,8 @@ bool EditorBackend::importObjectImage(const QString &fileUrl, int groupIndex, in
     }
 
     bool detectedSize = false;
-    if (image.size() != activeSize && !combined
-        && active.layers == 1 && active.patternX == 1 && active.patternY == 1
-        && active.patternZ == 1 && active.frames == 1) {
+    if (image.size() != activeSize && !combined && active.layers == 1 && active.patternX == 1
+        && active.patternY == 1 && active.patternZ == 1 && active.frames == 1) {
         const int width = image.width() / tileSize;
         const int height = image.height() / tileSize;
         if (width >= 1 && width <= 32 && height >= 1 && height <= 32) {
@@ -292,12 +266,13 @@ bool EditorBackend::importObjectImage(const QString &fileUrl, int groupIndex, in
     }
     if (!combined && image.size() != groupSheetSize(active, tileSize)) {
         message(QStringLiteral("Image is %1×%2; expected %3×%4 for this group%5.")
-                    .arg(image.width()).arg(image.height())
-                    .arg(activeSize.width()).arg(activeSize.height())
-                    .arg(combinedWidth > 0
-                             ? QStringLiteral(" or %1×%2 for all groups")
-                                   .arg(combinedWidth).arg(combinedHeight)
-                             : QString()));
+                .arg(image.width())
+                .arg(image.height())
+                .arg(activeSize.width())
+                .arg(activeSize.height())
+                .arg(combinedWidth > 0
+                        ? QStringLiteral(" or %1×%2 for all groups").arg(combinedWidth).arg(combinedHeight)
+                        : QString()));
         return false;
     }
 
@@ -327,8 +302,10 @@ bool EditorBackend::importObjectImage(const QString &fileUrl, int groupIndex, in
                 for (int y = 0; y < part.patternY; ++y)
                     for (int x = 0; x < part.patternX; ++x)
                         for (int l = 0; l < part.layers; ++l) {
-                            const int texture = ((((f * part.patternZ + z) * part.patternY + y)
-                                                    * part.patternX + x) * part.layers + l);
+                            const int texture
+                                = ((((f * part.patternZ + z) * part.patternY + y) * part.patternX + x)
+                                        * part.layers
+                                    + l);
                             const int baseX = (texture % columns) * cellWidth;
                             const int baseY = groupY + (texture / columns) * cellHeight;
                             for (int h = 0; h < part.height; ++h)
@@ -338,8 +315,7 @@ bool EditorBackend::importObjectImage(const QString &fileUrl, int groupIndex, in
                                     tiles.append(image.copy(px, py, tileSize, tileSize));
                                 }
                         }
-        if (combined)
-            groupY += part.frames * part.patternY * maxHeight * tileSize;
+        if (combined) groupY += part.frames * part.patternY * maxHeight * tileSize;
     }
 
     const int firstId = m_project.sprites()->addSprites(tiles);
@@ -352,101 +328,112 @@ bool EditorBackend::importObjectImage(const QString &fileUrl, int groupIndex, in
         SheetGeometry part;
         geometryFor(edited, m_category, g, part);
         part.spriteIds->resize(size_t(sheetSpriteCount(part)));
-        for (auto &id : *part.spriteIds)
-            id = uint32_t(firstId + offset++);
+        for (auto &id : *part.spriteIds) id = uint32_t(firstId + offset++);
     }
-    if (m_category == 1 && firstGroup == 0)
-        syncDefaultGroup(edited);
+    if (m_category == 1 && firstGroup == 0) syncDefaultGroup(edited);
     edited.modified = true;
     m_project.dat()->restoreObject(m_category, m_selected, edited);
     stageTextureEdit(before);
     auto &imported = m_textureImportedSprites[textureEditKey()];
-    for (int id = firstId; id < firstId + tiles.size(); ++id)
-        imported.insert(quint32(id));
+    for (int id = firstId; id < firstId + tiles.size(); ++id) imported.insert(quint32(id));
     message(QStringLiteral("Imported %1 sprites into object %2%3.")
-                .arg(tiles.size()).arg(edited.id)
-                .arg(detectedSize ? QStringLiteral(" (dimensions detected from image)") : QString()));
+            .arg(tiles.size())
+            .arg(edited.id)
+            .arg(detectedSize ? QStringLiteral(" (dimensions detected from image)") : QString()));
     return true;
 }
 
-bool EditorBackend::beginPixelEdit(int group,int frame,int pattern,int layer,int x,int y)
+bool EditorBackend::beginPixelEdit(int group, int frame, int pattern, int layer, int x, int y)
 {
-    if (!loaded() || m_selected<0) return false;
-    const ClientItem *item=m_project.dat()->objectAt(m_category,m_selected);
+    if (!loaded() || m_selected < 0) return false;
+    const ClientItem *item = m_project.dat()->objectAt(m_category, m_selected);
     if (!item) return false;
-    ClientItem geometry=*item;
+    ClientItem geometry = *item;
     SheetGeometry shape;
-    if (!geometryFor(geometry,m_category,group,shape)) return false;
-    const int slot=spriteIndex(shape,frame,pattern,qMax(0,layer),x,y);
-    if (slot<0 || slot>=int(shape.spriteIds->size())) return false;
-    const int spriteId=int((*shape.spriteIds)[size_t(slot)]);
-    if (spriteId<0 || spriteId>spriteCount()) return false;
+    if (!geometryFor(geometry, m_category, group, shape)) return false;
+    const int slot = spriteIndex(shape, frame, pattern, qMax(0, layer), x, y);
+    if (slot < 0 || slot >= int(shape.spriteIds->size())) return false;
+    const int spriteId = int((*shape.spriteIds)[size_t(slot)]);
+    if (spriteId < 0 || spriteId > spriteCount()) return false;
     QImage source;
-    if (spriteId>0) source=m_project.sprites()->spriteImage(spriteId);
+    if (spriteId > 0) source = m_project.sprites()->spriteImage(spriteId);
     if (source.isNull()) {
-        source=QImage(m_project.spriteSize(),m_project.spriteSize(),QImage::Format_RGBA8888);
+        source = QImage(m_project.spriteSize(), m_project.spriteSize(), QImage::Format_RGBA8888);
         source.fill(Qt::transparent);
     }
-    m_pixelEditImage=source.convertToFormat(QImage::Format_RGBA8888);
-    m_pixelEditOriginal=m_pixelEditImage;
-    m_pixelEditSpriteId=spriteId;
-    m_pixelEditSlot=slot;
-    m_pixelEditCategory=m_category;
-    m_pixelEditRow=m_selected;
-    m_pixelEditGroup=group;
-    ++m_pixelEditRevision; emit pixelEditChanged();
+    m_pixelEditImage = source.convertToFormat(QImage::Format_RGBA8888);
+    m_pixelEditOriginal = m_pixelEditImage;
+    m_pixelEditSpriteId = spriteId;
+    m_pixelEditSlot = slot;
+    m_pixelEditCategory = m_category;
+    m_pixelEditRow = m_selected;
+    m_pixelEditGroup = group;
+    ++m_pixelEditRevision;
+    emit pixelEditChanged();
     return true;
 }
 
-bool EditorBackend::paintPixel(int x,int y,const QColor &color)
+bool EditorBackend::paintPixel(int x, int y, const QColor &color)
 {
-    if (m_pixelEditImage.isNull() || x<0 || y<0 || x>=m_pixelEditImage.width() || y>=m_pixelEditImage.height() || !color.isValid()) return false;
-    m_pixelEditImage.setPixelColor(x,y,color);
-    ++m_pixelEditRevision;emit pixelEditChanged();
+    if (m_pixelEditImage.isNull() || x < 0 || y < 0 || x >= m_pixelEditImage.width()
+        || y >= m_pixelEditImage.height() || !color.isValid())
+        return false;
+    m_pixelEditImage.setPixelColor(x, y, color);
+    ++m_pixelEditRevision;
+    emit pixelEditChanged();
     return true;
 }
 
 void EditorBackend::resetPixelEdit()
 {
     if (m_pixelEditOriginal.isNull()) return;
-    m_pixelEditImage=m_pixelEditOriginal;
-    ++m_pixelEditRevision;emit pixelEditChanged();
+    m_pixelEditImage = m_pixelEditOriginal;
+    ++m_pixelEditRevision;
+    emit pixelEditChanged();
 }
 
 void EditorBackend::cancelPixelEdit()
 {
-    m_pixelEditImage=QImage();m_pixelEditOriginal=QImage();m_pixelEditSpriteId=0;m_pixelEditSlot=-1;
-    m_pixelEditCategory=-1;m_pixelEditRow=-1;
-    ++m_pixelEditRevision;emit pixelEditChanged();
+    m_pixelEditImage = QImage();
+    m_pixelEditOriginal = QImage();
+    m_pixelEditSpriteId = 0;
+    m_pixelEditSlot = -1;
+    m_pixelEditCategory = -1;
+    m_pixelEditRow = -1;
+    ++m_pixelEditRevision;
+    emit pixelEditChanged();
 }
 
 bool EditorBackend::savePixelEdit()
 {
-    if (m_pixelEditImage.isNull() || !loaded() || m_pixelEditSlot<0) return false;
-    const ClientItem *current=m_project.dat()->objectAt(m_pixelEditCategory,m_pixelEditRow);
+    if (m_pixelEditImage.isNull() || !loaded() || m_pixelEditSlot < 0) return false;
+    const ClientItem *current = m_project.dat()->objectAt(m_pixelEditCategory, m_pixelEditRow);
     if (!current) return false;
-    if (m_pixelEditSpriteId>0) {
-        if (!m_project.sprites()->replaceSprite(m_pixelEditSpriteId,m_pixelEditImage)) return false;
+    if (m_pixelEditSpriteId > 0) {
+        if (!m_project.sprites()->replaceSprite(m_pixelEditSpriteId, m_pixelEditImage)) return false;
     } else {
-        const int spriteId=m_project.sprites()->addSprite(m_pixelEditImage);
-        if (spriteId<1) return false;
-        const ClientItem before=*current;
-        ClientItem edited=before;
+        const int spriteId = m_project.sprites()->addSprite(m_pixelEditImage);
+        if (spriteId < 1) return false;
+        const ClientItem before = *current;
+        ClientItem edited = before;
         SheetGeometry shape;
-        if (!geometryFor(edited,m_pixelEditCategory,m_pixelEditGroup,shape) || m_pixelEditSlot>=int(shape.spriteIds->size())) return false;
-        (*shape.spriteIds)[size_t(m_pixelEditSlot)]=uint32_t(spriteId);
-        if (m_pixelEditCategory==1 && m_pixelEditGroup==0) syncDefaultGroup(edited);
-        edited.modified=true;
-        m_project.dat()->restoreObject(m_pixelEditCategory,m_pixelEditRow,edited);
-        if (m_category==m_pixelEditCategory && m_selected==m_pixelEditRow) {
+        if (!geometryFor(edited, m_pixelEditCategory, m_pixelEditGroup, shape)
+            || m_pixelEditSlot >= int(shape.spriteIds->size()))
+            return false;
+        (*shape.spriteIds)[size_t(m_pixelEditSlot)] = uint32_t(spriteId);
+        if (m_pixelEditCategory == 1 && m_pixelEditGroup == 0) syncDefaultGroup(edited);
+        edited.modified = true;
+        m_project.dat()->restoreObject(m_pixelEditCategory, m_pixelEditRow, edited);
+        if (m_category == m_pixelEditCategory && m_selected == m_pixelEditRow) {
             stageTextureEdit(before);
             m_textureImportedSprites[textureEditKey()].insert(quint32(spriteId));
         }
     }
-    const int savedId=m_pixelEditSpriteId;
+    const int savedId = m_pixelEditSpriteId;
     cancelPixelEdit();
-    ++m_revision;emit changed();
-    message(QString("Edited pixels for sprite %1").arg(savedId>0?savedId:spriteCount()));
+    ++m_revision;
+    emit changed();
+    message(QString("Edited pixels for sprite %1").arg(savedId > 0 ? savedId : spriteCount()));
     return true;
 }
 

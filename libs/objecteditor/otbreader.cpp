@@ -25,9 +25,7 @@ enum class OtbAttribute : uint8_t {
     TradeAs = 0x2D
 };
 
-enum class RootAttribute : uint8_t {
-    Version = 0x01
-};
+enum class RootAttribute : uint8_t { Version = 0x01 };
 
 enum ItemFlag : uint32_t {
     Unpassable = 1u << 0,
@@ -60,8 +58,7 @@ uint16_t readPayloadU16(const QByteArray &payload, int offset = 0)
     }
 
     const auto *raw = reinterpret_cast<const uchar *>(payload.constData());
-    return static_cast<uint16_t>(raw[offset])
-         | (static_cast<uint16_t>(raw[offset + 1]) << 8);
+    return static_cast<uint16_t>(raw[offset]) | (static_cast<uint16_t>(raw[offset + 1]) << 8);
 }
 
 uint32_t readPayloadU32(const QByteArray &payload, int offset = 0)
@@ -71,10 +68,8 @@ uint32_t readPayloadU32(const QByteArray &payload, int offset = 0)
     }
 
     const auto *raw = reinterpret_cast<const uchar *>(payload.constData());
-    return static_cast<uint32_t>(raw[offset])
-         | (static_cast<uint32_t>(raw[offset + 1]) << 8)
-         | (static_cast<uint32_t>(raw[offset + 2]) << 16)
-         | (static_cast<uint32_t>(raw[offset + 3]) << 24);
+    return static_cast<uint32_t>(raw[offset]) | (static_cast<uint32_t>(raw[offset + 1]) << 8)
+        | (static_cast<uint32_t>(raw[offset + 2]) << 16) | (static_cast<uint32_t>(raw[offset + 3]) << 24);
 }
 
 QString readPayloadString(const QByteArray &payload)
@@ -116,16 +111,14 @@ void appendU16(QByteArray &out, uint16_t value)
 
 void appendU32(QByteArray &out, uint32_t value)
 {
-    for (int i = 0; i < 4; ++i)
-        out.append(static_cast<char>((value >> (i * 8)) & 0xff));
+    for (int i = 0; i < 4; ++i) out.append(static_cast<char>((value >> (i * 8)) & 0xff));
 }
 
 void appendEscaped(QByteArray &out, const QByteArray &data)
 {
     for (const char ch : data) {
         const uint8_t byte = static_cast<uint8_t>(ch);
-        if (byte == 0xfd || byte == 0xfe || byte == 0xff)
-            out.append(static_cast<char>(0xfd));
+        if (byte == 0xfd || byte == 0xfe || byte == 0xff) out.append(static_cast<char>(0xfd));
         out.append(ch);
     }
 }
@@ -157,8 +150,7 @@ void replaceAttribute(OtbItem &item, uint8_t type, const QByteArray &payload, bo
             return;
         }
     }
-    if (!removeEmpty || !payload.isEmpty())
-        item.raw_attributes.append(qMakePair(type, payload));
+    if (!removeEmpty || !payload.isEmpty()) item.raw_attributes.append(qMakePair(type, payload));
 }
 
 void addRow(QVariantList &rows, const QString &name, const QVariant &value)
@@ -188,8 +180,7 @@ QString groupName(uint8_t group)
     case OtbItemGroup::Deprecated: return QStringLiteral("Deprecated");
     case OtbItemGroup::Podium: return QStringLiteral("Podium");
     case OtbItemGroup::None:
-    default:
-        return QStringLiteral("None");
+    default: return QStringLiteral("None");
     }
 }
 
@@ -222,18 +213,14 @@ QStringList collectOtbFlags(const OtbItem &item)
 
 }
 
-OtbReader::OtbReader(QObject *parent)
-    : QAbstractListModel(parent)
-{
-}
+OtbReader::OtbReader(QObject *parent) : QAbstractListModel(parent) { }
 
 OtbReader::~OtbReader() = default;
 
 uint8_t OtbReader::mapGroup(uint8_t group)
 {
-    return group <= static_cast<uint8_t>(OtbItemGroup::Podium)
-               ? group
-               : static_cast<uint8_t>(OtbItemGroup::None);
+    return group <= static_cast<uint8_t>(OtbItemGroup::Podium) ? group
+                                                               : static_cast<uint8_t>(OtbItemGroup::None);
 }
 
 void OtbReader::setDatReader(DatReader *datReader)
@@ -270,8 +257,7 @@ void OtbReader::setItemsXml(ItemsXmlReader *itemsXml)
 
         connect(m_itemsXml, &ItemsXmlReader::loadedChanged, this, [this] {
             if (m_items.empty()) return;
-            emit dataChanged(index(0), index(static_cast<int>(m_items.size()) - 1),
-                             { NameRole });
+            emit dataChanged(index(0), index(static_cast<int>(m_items.size()) - 1), {NameRole});
         });
     }
 }
@@ -386,21 +372,11 @@ bool OtbReader::loadFile(const QString &path)
             item.raw_attributes.append(qMakePair(attrType, payload));
 
             switch (static_cast<OtbAttribute>(attrType)) {
-            case OtbAttribute::ServerId:
-                item.server_id = readPayloadU16(payload);
-                break;
-            case OtbAttribute::ClientId:
-                item.client_id = readPayloadU16(payload);
-                break;
-            case OtbAttribute::Name:
-                item.name = readPayloadString(payload);
-                break;
-            case OtbAttribute::Description:
-                item.description = readPayloadString(payload);
-                break;
-            case OtbAttribute::Speed:
-                item.speed = readPayloadU16(payload);
-                break;
+            case OtbAttribute::ServerId: item.server_id = readPayloadU16(payload); break;
+            case OtbAttribute::ClientId: item.client_id = readPayloadU16(payload); break;
+            case OtbAttribute::Name: item.name = readPayloadString(payload); break;
+            case OtbAttribute::Description: item.description = readPayloadString(payload); break;
+            case OtbAttribute::Speed: item.speed = readPayloadU16(payload); break;
             case OtbAttribute::Light:
                 item.light_level = static_cast<uint8_t>(readPayloadU16(payload, 0));
                 item.light_color = static_cast<uint8_t>(readPayloadU16(payload, 2));
@@ -408,21 +384,12 @@ bool OtbReader::loadFile(const QString &path)
             case OtbAttribute::StackOrder:
                 item.stack_order = payload.isEmpty() ? 0 : static_cast<int8_t>(payload.at(0));
                 break;
-            case OtbAttribute::MaxReadWriteChars:
-                item.max_read_write_length = readPayloadU16(payload);
-                break;
-            case OtbAttribute::MaxReadChars:
-                item.max_read_length = readPayloadU16(payload);
-                break;
-            case OtbAttribute::MinimapColor:
-                item.minimap_color = readPayloadU16(payload);
-                break;
-            case OtbAttribute::TradeAs:
-                item.ware_id = readPayloadU16(payload);
-                break;
+            case OtbAttribute::MaxReadWriteChars: item.max_read_write_length = readPayloadU16(payload); break;
+            case OtbAttribute::MaxReadChars: item.max_read_length = readPayloadU16(payload); break;
+            case OtbAttribute::MinimapColor: item.minimap_color = readPayloadU16(payload); break;
+            case OtbAttribute::TradeAs: item.ware_id = readPayloadU16(payload); break;
             case OtbAttribute::SpriteHash:
-            default:
-                break;
+            default: break;
             }
         }
 
@@ -507,7 +474,7 @@ bool OtbReader::isTeleportItem(int serverId) const
         return true;
     }
 
-    static const int kKnownTeleportIds[] = { 1387 };
+    static const int kKnownTeleportIds[] = {1387};
     for (int id : kKnownTeleportIds) {
         if (serverId == id) return true;
     }
@@ -519,14 +486,12 @@ QString OtbReader::nameForServerId(int serverId) const
     auto it = m_serverIdToRow.find(static_cast<uint16_t>(serverId));
     if (it != m_serverIdToRow.end()) {
         const QString &otbName = m_items[static_cast<size_t>(it.value())].name;
-        if (!otbName.isEmpty())
-            return otbName;
+        if (!otbName.isEmpty()) return otbName;
     }
 
     if (m_itemsXml) {
         const QString xmlName = m_itemsXml->nameForServerId(serverId);
-        if (!xmlName.isEmpty())
-            return xmlName;
+        if (!xmlName.isEmpty()) return xmlName;
     }
     return QString();
 }
@@ -547,18 +512,16 @@ QVariantMap OtbReader::detailsAt(int row) const
     const ClientItem *clientItem = m_datReader ? m_datReader->itemByClientId(item.client_id) : nullptr;
 
     const QString name = nameForServerId(item.server_id);
-    const QString title = name.isEmpty()
-                              ? QStringLiteral("Item %1").arg(item.server_id)
-                              : name;
+    const QString title = name.isEmpty() ? QStringLiteral("Item %1").arg(item.server_id) : name;
     const QStringList flags = collectOtbFlags(item);
 
     QVariantMap details;
     details.insert(QStringLiteral("title"), title);
     details.insert(QStringLiteral("category"), QStringLiteral("Item"));
     details.insert(QStringLiteral("name"), name);
-    details.insert(QStringLiteral("nameSource"), item.name.isEmpty()
-                       ? (name.isEmpty() ? QString() : QStringLiteral("items.xml"))
-                       : QStringLiteral("items.otb"));
+    details.insert(QStringLiteral("nameSource"),
+        item.name.isEmpty() ? (name.isEmpty() ? QString() : QStringLiteral("items.xml"))
+                            : QStringLiteral("items.otb"));
     details.insert(QStringLiteral("description"), item.description);
     details.insert(QStringLiteral("itemId"), item.server_id);
     details.insert(QStringLiteral("serverId"), item.server_id);
@@ -594,7 +557,8 @@ QVariantMap OtbReader::detailsAt(int row) const
     details.insert(QStringLiteral("animation"), item.animation);
     details.insert(QStringLiteral("fullGround"), item.full_ground);
     details.insert(QStringLiteral("forceUse"), item.force_use);
-    details.insert(QStringLiteral("spriteIds"), clientItem ? toVariantList(clientItem->sprite_ids) : QVariantList());
+    details.insert(
+        QStringLiteral("spriteIds"), clientItem ? toVariantList(clientItem->sprite_ids) : QVariantList());
     details.insert(QStringLiteral("itemWidth"), clientItem ? clientItem->width : 1);
     details.insert(QStringLiteral("itemHeight"), clientItem ? clientItem->height : 1);
     details.insert(QStringLiteral("layers"), clientItem ? clientItem->layers : 1);
@@ -602,32 +566,40 @@ QVariantMap OtbReader::detailsAt(int row) const
     details.insert(QStringLiteral("patternY"), clientItem ? clientItem->pattern_y : 1);
     details.insert(QStringLiteral("patternZ"), clientItem ? clientItem->pattern_z : 1);
     details.insert(QStringLiteral("frames"), clientItem ? clientItem->frames : 1);
-    details.insert(QStringLiteral("spriteCount"), clientItem ? static_cast<int>(clientItem->sprite_ids.size()) : 0);
-    details.insert(QStringLiteral("previewSpriteId"), clientItem ? static_cast<quint32>(clientItem->previewSpriteId()) : 0);
+    details.insert(
+        QStringLiteral("spriteCount"), clientItem ? static_cast<int>(clientItem->sprite_ids.size()) : 0);
+    details.insert(QStringLiteral("previewSpriteId"),
+        clientItem ? static_cast<quint32>(clientItem->previewSpriteId()) : 0);
     details.insert(QStringLiteral("renderable"), clientItem != nullptr && !clientItem->sprite_ids.empty());
     details.insert(QStringLiteral("flags"), flags);
-    details.insert(QStringLiteral("flagsText"), flags.isEmpty() ? QStringLiteral("-") : flags.join(QStringLiteral(", ")));
+    details.insert(QStringLiteral("flagsText"),
+        flags.isEmpty() ? QStringLiteral("-") : flags.join(QStringLiteral(", ")));
 
     QVariantList rows;
     addRow(rows, QStringLiteral("Name"), name.isEmpty() ? QStringLiteral("-") : name);
     addRow(rows, QStringLiteral("Server ID"), item.server_id);
     addRow(rows, QStringLiteral("Client ID"), item.client_id);
     addRow(rows, QStringLiteral("Group"), groupName(item.group));
-    addRow(rows, QStringLiteral("Size"), clientItem ? QStringLiteral("%1x%2").arg(clientItem->width).arg(clientItem->height) : QStringLiteral("-"));
+    addRow(rows, QStringLiteral("Size"),
+        clientItem ? QStringLiteral("%1x%2").arg(clientItem->width).arg(clientItem->height)
+                   : QStringLiteral("-"));
     addRow(rows, QStringLiteral("Layers"), clientItem ? clientItem->layers : 0);
     addRow(rows, QStringLiteral("Pattern X"), clientItem ? clientItem->pattern_x : 0);
     addRow(rows, QStringLiteral("Pattern Y"), clientItem ? clientItem->pattern_y : 0);
     addRow(rows, QStringLiteral("Pattern Z"), clientItem ? clientItem->pattern_z : 0);
     addRow(rows, QStringLiteral("Frames"), clientItem ? clientItem->frames : 0);
     addRow(rows, QStringLiteral("Sprites"), clientItem ? static_cast<int>(clientItem->sprite_ids.size()) : 0);
-    addRow(rows, QStringLiteral("First sprite"), clientItem ? static_cast<quint32>(clientItem->previewSpriteId()) : 0);
+    addRow(rows, QStringLiteral("First sprite"),
+        clientItem ? static_cast<quint32>(clientItem->previewSpriteId()) : 0);
     if (item.speed != 0) addRow(rows, QStringLiteral("Speed"), item.speed);
     if (item.max_read_length != 0) addRow(rows, QStringLiteral("Read length"), item.max_read_length);
-    if (item.max_read_write_length != 0) addRow(rows, QStringLiteral("Read / write length"), item.max_read_write_length);
+    if (item.max_read_write_length != 0)
+        addRow(rows, QStringLiteral("Read / write length"), item.max_read_write_length);
     if (item.minimap_color != 0) addRow(rows, QStringLiteral("Minimap color"), item.minimap_color);
     if (item.ware_id != 0) addRow(rows, QStringLiteral("Ware ID"), item.ware_id);
     if (item.light_level != 0 || item.light_color != 0) {
-        addRow(rows, QStringLiteral("Light"), QStringLiteral("%1 / %2").arg(item.light_level).arg(item.light_color));
+        addRow(rows, QStringLiteral("Light"),
+            QStringLiteral("%1 / %2").arg(item.light_level).arg(item.light_color));
     }
     addRow(rows, QStringLiteral("Stack order"), item.stack_order);
     addRow(rows, QStringLiteral("Flags"), details.value(QStringLiteral("flagsText")));
@@ -642,19 +614,21 @@ QVariantMap OtbReader::detailsAt(int row) const
 
 bool OtbReader::setValue(int row, const QString &key, const QVariant &value)
 {
-    if (row < 0 || row >= static_cast<int>(m_items.size()))
-        return false;
-    if (QStringList{"speed","maxReadWriteLength","maxReadLength","minimapColor","wareId"}.contains(key)) {
-        bool valid=false;const uint valueNumber=value.toUInt(&valid);
-        if (!valid || valueNumber>65535) return false;
+    if (row < 0 || row >= static_cast<int>(m_items.size())) return false;
+    if (QStringList{"speed", "maxReadWriteLength", "maxReadLength", "minimapColor", "wareId"}.contains(key)) {
+        bool valid = false;
+        const uint valueNumber = value.toUInt(&valid);
+        if (!valid || valueNumber > 65535) return false;
     }
-    if (key=="lightLevel" || key=="lightColor" || key=="groupId") {
-        bool valid=false;const uint valueNumber=value.toUInt(&valid);
-        if (!valid || valueNumber>(key=="groupId"?15u:255u)) return false;
+    if (key == "lightLevel" || key == "lightColor" || key == "groupId") {
+        bool valid = false;
+        const uint valueNumber = value.toUInt(&valid);
+        if (!valid || valueNumber > (key == "groupId" ? 15u : 255u)) return false;
     }
-    if (key=="stackOrder") {
-        bool valid=false;const int valueNumber=value.toInt(&valid);
-        if (!valid || valueNumber<-128 || valueNumber>127) return false;
+    if (key == "stackOrder") {
+        bool valid = false;
+        const int valueNumber = value.toInt(&valid);
+        if (!valid || valueNumber < -128 || valueNumber > 127) return false;
     }
     if (key == "serverId" || key == "clientId") {
         bool valid = false;
@@ -664,36 +638,45 @@ bool OtbReader::setValue(int row, const QString &key, const QVariant &value)
         if (existing >= 0 && existing != row) return false;
     }
     OtbItem &item = m_items[static_cast<size_t>(row)];
-    auto flag = [&item](uint32_t bit, bool on) {
-        item.flags = on ? (item.flags | bit) : (item.flags & ~bit);
-    };
+    auto flag
+        = [&item](uint32_t bit, bool on) { item.flags = on ? (item.flags | bit) : (item.flags & ~bit); };
     if (key == "name") {
         item.name = value.toString();
-        if (m_itemsXml)
-            m_itemsXml->setNameForServerId(item.server_id, item.name);
-    }
-    else if (key == "description") item.description = value.toString();
+        if (m_itemsXml) m_itemsXml->setNameForServerId(item.server_id, item.name);
+    } else if (key == "description")
+        item.description = value.toString();
     else if (key == "serverId") {
         m_serverIdToRow.remove(item.server_id);
         item.server_id = static_cast<uint16_t>(value.toUInt());
         m_serverIdToRow.insert(item.server_id, row);
-    }
-    else if (key == "clientId") {
+    } else if (key == "clientId") {
         m_clientIdToRow.remove(item.client_id);
         item.client_id = static_cast<uint16_t>(value.toUInt());
-        if (item.client_id > 0)
-            m_clientIdToRow.insert(item.client_id, row);
+        if (item.client_id > 0) m_clientIdToRow.insert(item.client_id, row);
+    } else if (key == "groupId")
+        item.group = static_cast<uint8_t>(value.toUInt());
+    else if (key == "speed")
+        item.speed = static_cast<uint16_t>(value.toUInt());
+    else if (key == "maxReadWriteLength")
+        item.max_read_write_length = static_cast<uint16_t>(value.toUInt());
+    else if (key == "maxReadLength")
+        item.max_read_length = static_cast<uint16_t>(value.toUInt());
+    else if (key == "minimapColor")
+        item.minimap_color = static_cast<uint16_t>(value.toUInt());
+    else if (key == "wareId")
+        item.ware_id = static_cast<uint16_t>(value.toUInt());
+    else if (key == "lightLevel")
+        item.light_level = static_cast<uint8_t>(value.toUInt());
+    else if (key == "lightColor")
+        item.light_color = static_cast<uint8_t>(value.toUInt());
+    else if (key == "stackOrder")
+        item.stack_order = static_cast<int8_t>(value.toInt());
+#define EDIT_BOOL(KEY, MEMBER, BIT)                                                                          \
+    else if (key == KEY)                                                                                     \
+    {                                                                                                        \
+        item.MEMBER = value.toBool();                                                                        \
+        flag(BIT, item.MEMBER);                                                                              \
     }
-    else if (key == "groupId") item.group = static_cast<uint8_t>(value.toUInt());
-    else if (key == "speed") item.speed = static_cast<uint16_t>(value.toUInt());
-    else if (key == "maxReadWriteLength") item.max_read_write_length = static_cast<uint16_t>(value.toUInt());
-    else if (key == "maxReadLength") item.max_read_length = static_cast<uint16_t>(value.toUInt());
-    else if (key == "minimapColor") item.minimap_color = static_cast<uint16_t>(value.toUInt());
-    else if (key == "wareId") item.ware_id = static_cast<uint16_t>(value.toUInt());
-    else if (key == "lightLevel") item.light_level = static_cast<uint8_t>(value.toUInt());
-    else if (key == "lightColor") item.light_color = static_cast<uint8_t>(value.toUInt());
-    else if (key == "stackOrder") item.stack_order = static_cast<int8_t>(value.toInt());
-#define EDIT_BOOL(KEY, MEMBER, BIT) else if (key == KEY) { item.MEMBER = value.toBool(); flag(BIT, item.MEMBER); }
     EDIT_BOOL("unpassable", is_unpassable, Unpassable)
     EDIT_BOOL("blockMissiles", blocks_missiles, BlockMissiles)
     EDIT_BOOL("blockPathfinder", blocks_pathfinder, BlockPathfinder)
@@ -779,7 +762,8 @@ bool OtbReader::writeFile(const QString &target)
         replaceAttribute(item, 0x10, u16Payload(item.server_id));
         replaceAttribute(item, 0x11, u16Payload(item.client_id));
         replaceAttribute(item, 0x12, item.name.isEmpty() ? QByteArray() : stringPayload(item.name), true);
-        replaceAttribute(item, 0x13, item.description.isEmpty() ? QByteArray() : stringPayload(item.description), true);
+        replaceAttribute(
+            item, 0x13, item.description.isEmpty() ? QByteArray() : stringPayload(item.description), true);
         replaceAttribute(item, 0x14, u16Payload(item.speed));
         replaceAttribute(item, 0x21, u16Payload(item.minimap_color));
         replaceAttribute(item, 0x22, u16Payload(item.max_read_write_length));
@@ -890,9 +874,7 @@ bool OtbReader::reloadItem(int row)
     item.is_moveable = !client->is_unmoveable;
     item.is_stackable = client->is_stackable;
     item.always_on_top = client->is_ground_border || client->is_on_bottom || client->is_on_top;
-    item.stack_order = client->is_on_top ? 3
-                     : client->is_on_bottom ? 2
-                     : client->is_ground_border ? 1 : 0;
+    item.stack_order = client->is_on_top ? 3 : client->is_on_bottom ? 2 : client->is_ground_border ? 1 : 0;
     item.is_readable = client->is_writable;
     item.is_rotatable = client->is_rotatable;
     item.is_hangable = client->is_hangable;
@@ -908,17 +890,25 @@ bool OtbReader::reloadItem(int row)
     item.max_read_write_length = client->max_text_length;
     uint32_t flags = item.flags;
     auto set = [&flags](uint32_t bit, bool on) { flags = on ? flags | bit : flags & ~bit; };
-    set(Unpassable, item.is_unpassable); set(BlockMissiles, item.blocks_missiles);
-    set(BlockPathfinder, item.blocks_pathfinder); set(Useable, item.is_useable);
-    set(Pickupable, item.is_pickupable); set(Moveable, item.is_moveable);
-    set(Stackable, item.is_stackable); set(Readable, item.is_readable);
+    set(Unpassable, item.is_unpassable);
+    set(BlockMissiles, item.blocks_missiles);
+    set(BlockPathfinder, item.blocks_pathfinder);
+    set(Useable, item.is_useable);
+    set(Pickupable, item.is_pickupable);
+    set(Moveable, item.is_moveable);
+    set(Stackable, item.is_stackable);
+    set(Readable, item.is_readable);
     set(AlwaysOnTop, item.always_on_top);
-    set(Rotatable, item.is_rotatable); set(Hangable, item.is_hangable);
-    set(HookEast, item.hook_east); set(HookSouth, item.hook_south);
+    set(Rotatable, item.is_rotatable);
+    set(Hangable, item.is_hangable);
+    set(HookEast, item.hook_east);
+    set(HookSouth, item.hook_south);
     set(HasElevation, item.has_elevation);
     set(AllowDistRead, item.allow_dist_read);
-    set(ClientDuration, item.client_duration); set(ClientCharges, item.client_charges);
-    set(LookThrough, item.ignore_look); set(Animation, item.animation);
+    set(ClientDuration, item.client_duration);
+    set(ClientCharges, item.client_charges);
+    set(LookThrough, item.ignore_look);
+    set(Animation, item.animation);
     set(FullTile, item.full_ground);
     set(ForceUse, item.force_use);
     item.flags = flags;
@@ -1008,7 +998,9 @@ void OtbReader::setOtbVersion(quint32 major, quint32 minor, quint32 build)
         auto write32 = [this](int pos, uint32_t value) {
             for (int i = 0; i < 4; ++i) m_rootData[pos + i] = char((value >> (i * 8)) & 0xff);
         };
-        write32(8, major); write32(12, minor); write32(16, build);
+        write32(8, major);
+        write32(12, minor);
+        write32(16, build);
     }
     m_dirty = true;
     emit dirtyChanged();
@@ -1021,16 +1013,15 @@ bool OtbReader::isMismatched(int row) const
     const OtbItem &item = m_items[static_cast<size_t>(row)];
     const ClientItem *client = m_datReader->itemByClientId(item.client_id);
     if (!client) return true;
-    return item.is_unpassable != client->is_unpassable
-        || item.blocks_missiles != client->blocks_missiles
-        || item.blocks_pathfinder != client->blocks_pathfinder
-        || item.is_pickupable != client->is_pickupable
-        || item.is_moveable == client->is_unmoveable
-        || item.is_stackable != client->is_stackable
+    return item.is_unpassable != client->is_unpassable || item.blocks_missiles != client->blocks_missiles
+        || item.blocks_pathfinder != client->blocks_pathfinder || item.is_pickupable != client->is_pickupable
+        || item.is_moveable == client->is_unmoveable || item.is_stackable != client->is_stackable
         || item.always_on_top != (client->is_ground_border || client->is_on_bottom || client->is_on_top)
-        || item.stack_order != (client->is_on_top ? 3
-                              : client->is_on_bottom ? 2
-                              : client->is_ground_border ? 1 : 0);
+        || item.stack_order
+        != (client->is_on_top              ? 3
+                : client->is_on_bottom     ? 2
+                : client->is_ground_border ? 1
+                                           : 0);
 }
 
 int OtbReader::rowCount(const QModelIndex &parent) const
@@ -1052,35 +1043,20 @@ QVariant OtbReader::data(const QModelIndex &index, int role) const
 
     switch (role) {
     case ItemIdRole:
-    case ServerIdRole:
-        return item.server_id;
-    case ClientIdRole:
-        return item.client_id;
-    case NameRole:
-
-        return nameForServerId(item.server_id);
-    case GroupRole:
-        return item.group;
-    case SpriteIdsRole:
-        return clientItem ? toVariantList(clientItem->sprite_ids) : QVariantList();
-    case ItemWidthRole:
-        return clientItem ? clientItem->width : 1;
-    case ItemHeightRole:
-        return clientItem ? clientItem->height : 1;
-    case LayersRole:
-        return clientItem ? clientItem->layers : 1;
-    case IsRenderableRole:
-        return clientItem != nullptr && !clientItem->sprite_ids.empty();
-    case IsGroundRole:
-        return item.group == static_cast<uint8_t>(OtbItemGroup::Ground);
-    case IsStackableRole:
-        return item.is_stackable;
-    case IsContainerRole:
-        return item.group == static_cast<uint8_t>(OtbItemGroup::Container);
-    case IsUnpassableRole:
-        return item.is_unpassable;
-    default:
-        return QVariant();
+    case ServerIdRole: return item.server_id;
+    case ClientIdRole: return item.client_id;
+    case NameRole: return nameForServerId(item.server_id);
+    case GroupRole: return item.group;
+    case SpriteIdsRole: return clientItem ? toVariantList(clientItem->sprite_ids) : QVariantList();
+    case ItemWidthRole: return clientItem ? clientItem->width : 1;
+    case ItemHeightRole: return clientItem ? clientItem->height : 1;
+    case LayersRole: return clientItem ? clientItem->layers : 1;
+    case IsRenderableRole: return clientItem != nullptr && !clientItem->sprite_ids.empty();
+    case IsGroundRole: return item.group == static_cast<uint8_t>(OtbItemGroup::Ground);
+    case IsStackableRole: return item.is_stackable;
+    case IsContainerRole: return item.group == static_cast<uint8_t>(OtbItemGroup::Container);
+    case IsUnpassableRole: return item.is_unpassable;
+    default: return QVariant();
     }
 }
 
@@ -1112,7 +1088,8 @@ void OtbReader::refreshDatRoles()
 
     const QModelIndex first = index(0, 0);
     const QModelIndex last = index(static_cast<int>(m_items.size()) - 1, 0);
-    emit dataChanged(first, last, {SpriteIdsRole, ItemWidthRole, ItemHeightRole, LayersRole, IsRenderableRole});
+    emit dataChanged(
+        first, last, {SpriteIdsRole, ItemWidthRole, ItemHeightRole, LayersRole, IsRenderableRole});
 }
 
 } // namespace ObjectEditor

@@ -62,7 +62,10 @@ Panel {
                     Loader {
                         anchors.fill: parent
                         active: Colors.isTibia()
-                        sourceComponent: TibiaSkin.TibiaSlot { selected: owner.selectedSprite === spriteDelegate.index; hovered: spriteDrag.containsMouse }
+                        sourceComponent: TibiaSkin.TibiaSlot {
+                            selected: owner.selectedSprite === spriteDelegate.index
+                            hovered: spriteDrag.containsMouse
+                        }
                     }
                     Image {
                         id: spriteImage
@@ -80,10 +83,15 @@ Panel {
                         Drag.active: spriteDrag.drag.active && spriteId > 0
                         Drag.dragType: Drag.Automatic
                         Drag.supportedActions: Qt.CopyAction
-                        Drag.mimeData: { "application/x-oteditor-sprite-id": String(spriteId) }
+                        Drag.mimeData: {
+                            "application/x-oteditor-sprite-id": String(spriteId)
+                        }
                         Drag.imageSource: source
                         Drag.hotSpot: Qt.point(width / 2, height / 2)
-                        Drag.onDragFinished: { x = 4; y = 3 }
+                        Drag.onDragFinished: {
+                            x = 4;
+                            y = 3;
+                        }
                     }
                     Label {
                         text: index
@@ -101,8 +109,14 @@ Panel {
                         acceptedButtons: Qt.LeftButton | Qt.RightButton
                         preventStealing: true
                         drag.target: spriteImage
-                        onReleased: { spriteImage.x = 4; spriteImage.y = 3 }
-                        onCanceled: { spriteImage.x = 4; spriteImage.y = 3 }
+                        onReleased: {
+                            spriteImage.x = 4;
+                            spriteImage.y = 3;
+                        }
+                        onCanceled: {
+                            spriteImage.x = 4;
+                            spriteImage.y = 3;
+                        }
                         onClicked: function (event) {
                             owner.selectedSprite = index;
                             if (event.button === Qt.RightButton) {
@@ -119,7 +133,11 @@ Panel {
                 }
             }
             DmeScrollBar {
-                anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
+                anchors {
+                    right: parent.right
+                    top: parent.top
+                    bottom: parent.bottom
+                }
                 flickable: sprites
             }
             Column {

@@ -46,16 +46,20 @@ QObject *Backend::objectEditor() const
 QString Backend::openObjectEditor()
 {
     const QVariantMap client = m_clientLoader->activeClient();
-    if (client.isEmpty())
-        return tr("Load a client profile before editing objects.");
+    if (client.isEmpty()) return tr("Load a client profile before editing objects.");
     if (client.value("appearance").toBool())
         return tr("Tibia 13+ appearances cannot be edited yet; choose a DAT/SPR client.");
     const QVariantMap paths = client.value("paths").toMap();
     const QString datPath = paths.value("dat").toString();
     const QString otbPath = paths.value("otb").toString();
     const QString serverFolder = otbPath.isEmpty() ? QString() : QFileInfo(otbPath).absolutePath();
-    if (!m_objectEditor->openFolder(QFileInfo(datPath).absolutePath(), client.value("version").toInt(),
-                                    client.value("alpha").toBool(), serverFolder))
+    const QString clientFolder = QFileInfo(datPath).absolutePath();
+    if (m_objectEditor->loaded() && QDir(m_objectEditor->folder()) == QDir(clientFolder)) return {};
+    if (m_objectEditor->loaded() && m_objectEditor->dirty())
+        return tr("Compile the object changes of %1 before editing the newly loaded client.")
+            .arg(QDir::toNativeSeparators(m_objectEditor->folder()));
+    if (!m_objectEditor->openFolder(
+            clientFolder, client.value("version").toInt(), client.value("alpha").toBool(), serverFolder))
         return m_objectEditor->status();
     return {};
 }

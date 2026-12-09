@@ -6,10 +6,7 @@
 
 namespace ObjectEditor {
 
-OtfiReader::OtfiReader(QObject *parent)
-    : QObject(parent)
-{
-}
+OtfiReader::OtfiReader(QObject *parent) : QObject(parent) { }
 
 bool OtfiReader::loadFromFolder(const QString &folder)
 {
@@ -59,20 +56,27 @@ bool OtfiReader::loadFromFolder(const QString &folder)
         const QString value = trimmed.mid(colon + 1).trimmed();
         const bool boolVal = value.compare(QLatin1String("true"), Qt::CaseInsensitive) == 0;
 
-        if (key == QLatin1String("extended")) m_extended = boolVal;
-        else if (key == QLatin1String("transparency")) m_transparency = boolVal;
-        else if (key == QLatin1String("frame-durations")) m_frameDurations = boolVal;
-        else if (key == QLatin1String("frame-groups")) m_frameGroups = boolVal;
-        else if (key == QLatin1String("metadata-file")) m_metadataFile = value;
-        else if (key == QLatin1String("sprites-file")) m_spritesFile = value;
-        else if (key == QLatin1String("attribute-server")) m_attributeServer = value;
-        else if (key == QLatin1String("metadata-controller")) m_metadataController = value;
+        if (key == QLatin1String("extended"))
+            m_extended = boolVal;
+        else if (key == QLatin1String("transparency"))
+            m_transparency = boolVal;
+        else if (key == QLatin1String("frame-durations"))
+            m_frameDurations = boolVal;
+        else if (key == QLatin1String("frame-groups"))
+            m_frameGroups = boolVal;
+        else if (key == QLatin1String("metadata-file"))
+            m_metadataFile = value;
+        else if (key == QLatin1String("sprites-file"))
+            m_spritesFile = value;
+        else if (key == QLatin1String("attribute-server"))
+            m_attributeServer = value;
+        else if (key == QLatin1String("metadata-controller"))
+            m_metadataController = value;
         else if (key == QLatin1String("sprite-size")) {
             bool valid = false;
             const int size = value.toInt(&valid);
             if (valid && size > 0) m_spriteSize = size;
         }
-
     }
 
     if (m_metadataFile.isEmpty()) m_metadataFile = QStringLiteral("Tibia.dat");

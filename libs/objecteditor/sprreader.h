@@ -25,12 +25,10 @@ struct SpriteData {
     bool is_empty = true;
     QImage image;
 
-    bool decode(const uchar *encodedData, qsizetype encodedSize,
-                int spriteSize, bool useAlpha = false);
+    bool decode(const uchar *encodedData, qsizetype encodedSize, int spriteSize, bool useAlpha = false);
 };
 
-class SprReader : public QAbstractListModel
-{
+class SprReader : public QAbstractListModel {
     Q_OBJECT
     QML_ANONYMOUS
     Q_PROPERTY(int spriteCount READ spriteCount NOTIFY spriteCountChanged)
@@ -40,11 +38,7 @@ class SprReader : public QAbstractListModel
     Q_PROPERTY(QString filePath READ filePath NOTIFY loadedChanged)
 
 public:
-    enum SpriteRoles {
-        SpriteIdRole = Qt::UserRole + 1,
-        SpriteImageRole,
-        SpriteImageSourceRole
-    };
+    enum SpriteRoles { SpriteIdRole = Qt::UserRole + 1, SpriteImageRole, SpriteImageSourceRole };
 
     explicit SprReader(QObject *parent = nullptr);
     ~SprReader() override;
@@ -54,20 +48,30 @@ public:
     QHash<int, QByteArray> roleNames() const override;
 
     int spriteCount() const { return static_cast<int>(m_spriteCount); }
-    bool isLoaded() const { return m_loaded; }
-    QString errorString() const { return m_errorString; }
-    bool isDirty() const { return m_dirty; }
-    QString filePath() const { return m_filePath; }
-    quint32 signature() const { return m_signature; }
-    bool extended() const { return m_extended; }
-    bool usesAlpha() const { return m_useAlpha; }
-    int spriteSize() const { return m_spriteSize; }
-    void setSpriteSize(int size) { if (size == 32 || size == 64 || size == 128 || size == 256) m_spriteSize = size; }
 
-    Q_INVOKABLE bool loadFile(const QString &path,
-                               quint32 expectedSignature = 0,
-                               bool extended = false,
-                               bool useAlpha = false);
+    bool isLoaded() const { return m_loaded; }
+
+    QString errorString() const { return m_errorString; }
+
+    bool isDirty() const { return m_dirty; }
+
+    QString filePath() const { return m_filePath; }
+
+    quint32 signature() const { return m_signature; }
+
+    bool extended() const { return m_extended; }
+
+    bool usesAlpha() const { return m_useAlpha; }
+
+    int spriteSize() const { return m_spriteSize; }
+
+    void setSpriteSize(int size)
+    {
+        if (size == 32 || size == 64 || size == 128 || size == 256) m_spriteSize = size;
+    }
+
+    Q_INVOKABLE bool loadFile(
+        const QString &path, quint32 expectedSignature = 0, bool extended = false, bool useAlpha = false);
     bool saveFile(const QString &path = QString(), const std::function<void(int)> &progress = {});
     int clearSprites(const QSet<quint32> &ids);
     bool compactSprites(const QList<quint32> &sourceIds);
@@ -90,10 +94,8 @@ public:
 
     Q_INVOKABLE QString spriteImageSource(int spriteId);
 
-    Q_INVOKABLE QString itemImageSource(const QVariantList &spriteIds,
-                                        int itemWidth,
-                                        int itemHeight,
-                                        int layers);
+    Q_INVOKABLE QString itemImageSource(
+        const QVariantList &spriteIds, int itemWidth, int itemHeight, int layers);
 
     QImage imageForProviderId(const QString &id);
 

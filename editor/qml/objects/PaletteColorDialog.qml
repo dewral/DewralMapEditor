@@ -14,7 +14,10 @@ DmeDialog {
     width: 410
     contentItem: ColumnLayout {
         spacing: 10
-        Label { text: "Choose a client palette color (0–215):"; color: Colors.c("muted") }
+        Label {
+            text: "Choose a client palette color (0–215):"
+            color: Colors.c("muted")
+        }
         GridView {
             Layout.alignment: Qt.AlignHCenter
             Layout.preferredWidth: 360
@@ -42,15 +45,30 @@ DmeDialog {
             Layout.fillWidth: true
             spacing: 8
             Rectangle {
-                width: 24
-                height: 20
+                implicitWidth: 24
+                implicitHeight: 20
                 color: picker.owner.paletteColor(picker.selectedIndex)
                 border.color: Colors.c("border")
             }
-            Label { text: "Color index: " + picker.selectedIndex; color: Colors.c("text") }
-            Item { Layout.fillWidth: true }
-            DmeButton { text: "OK"; variant: "primary"; onClicked: { picker.owner.edit(picker.field, picker.selectedIndex); picker.close(); } }
-            DmeButton { text: "Cancel"; onClicked: picker.close() }
+            Label {
+                text: "Color index: " + picker.selectedIndex
+                color: Colors.c("text")
+            }
+            Item {
+                Layout.fillWidth: true
+            }
+            DmeButton {
+                text: "OK"
+                variant: "primary"
+                onClicked: {
+                    picker.owner.edit(picker.field, picker.selectedIndex);
+                    picker.close();
+                }
+            }
+            DmeButton {
+                text: "Cancel"
+                onClicked: picker.close()
+            }
         }
     }
 }

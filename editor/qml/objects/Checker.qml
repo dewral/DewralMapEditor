@@ -26,6 +26,14 @@ Rectangle {
                         ctx.fillRect(x, y, 12, 12);
         }
     }
-    Rectangle { anchors.fill: parent; color: "transparent"; border.color: Colors.c("cellBorder"); visible: !Colors.isTibia() }
-    TibiaSkin.TibiaSkin { anchors.fill: parent; frameOnly: true }
+    Rectangle {
+        anchors.fill: parent
+        color: "transparent"
+        border.color: Colors.c("cellBorder")
+        visible: !Colors.isTibia()
+    }
+    TibiaSkin.TibiaSkin {
+        anchors.fill: parent
+        frameOnly: true
+    }
 }

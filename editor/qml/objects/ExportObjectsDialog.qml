@@ -28,13 +28,19 @@ DmeDialog {
     }
     contentItem: ColumnLayout {
         spacing: 8
-        Label { text: "Name"; color: Colors.c("muted") }
+        Label {
+            text: "Name"
+            color: Colors.c("muted")
+        }
         DmeTextField {
             id: exportName
             objectName: "exportNameField"
             Layout.fillWidth: true
         }
-        Label { text: "Output folder"; color: Colors.c("muted") }
+        Label {
+            text: "Output folder"
+            color: Colors.c("muted")
+        }
         RowLayout {
             Layout.fillWidth: true
             spacing: 6
@@ -43,14 +49,19 @@ DmeDialog {
                 objectName: "exportFolderField"
                 Layout.fillWidth: true
             }
-            DmeButton { text: "Browse…"; onClicked: objectExportFolderDialog.open() }
+            DmeButton {
+                text: "Browse…"
+                onClicked: objectExportFolderDialog.open()
+            }
         }
-        Label { text: "Format"; color: Colors.c("muted") }
+        Label {
+            text: "Format"
+            color: Colors.c("muted")
+        }
         RowLayout {
             spacing: 4
             Repeater {
-                model: [["PNG", "png", "exportPngFormat"], ["BMP", "bmp", "exportBmpFormat"],
-                        ["JPG", "jpg", "exportJpgFormat"], ["OBD", "obd", "exportObdFormat"]]
+                model: [["PNG", "png", "exportPngFormat"], ["BMP", "bmp", "exportBmpFormat"], ["JPG", "jpg", "exportJpgFormat"], ["OBD", "obd", "exportObdFormat"]]
                 DmeButton {
                     required property var modelData
                     objectName: modelData[2]
@@ -80,21 +91,25 @@ DmeDialog {
             Layout.fillWidth: true
             Layout.topMargin: 8
             spacing: 8
-            Item { Layout.fillWidth: true }
+            Item {
+                Layout.fillWidth: true
+            }
             DmeButton {
                 objectName: "confirmObjectExport"
                 text: "Export"
                 variant: "primary"
                 onClicked: {
-                    const count = objectExportDialog.backend.exportObjects(exportFolder.text, exportName.text,
-                        objectExportDialog.format, objectExportDialog.transparent);
+                    const count = objectExportDialog.backend.exportObjects(exportFolder.text, exportName.text, objectExportDialog.format, objectExportDialog.transparent);
                     if (count > 0)
                         objectExportDialog.close();
                     else
                         objectExportDialog.exportError = objectExportDialog.backend.status;
                 }
             }
-            DmeButton { text: "Cancel"; onClicked: objectExportDialog.close() }
+            DmeButton {
+                text: "Cancel"
+                onClicked: objectExportDialog.close()
+            }
         }
     }
     FolderDialog {

@@ -29,6 +29,61 @@
 #include "objecteditor/editorbackend.h"
 
 namespace {
+/** Options of the --profile-object-* run that screenshots, and optionally edits and compiles, objects. */
+struct ObjectEditorProfile {
+    QString screenshot;
+    int category = 0;
+    QString select;
+    QString tab;
+    QString compileFlag;
+    QString replacementSprite;
+    bool createObject = false;
+};
+
+/**
+ * Opens object mode, applies the requested selection and edits, compiles when a flag to toggle is given,
+ * then logs the reload result and the RAW palette size and saves a window screenshot.
+ */
+void profileObjectEditor(
+    QObject *scene, Backend *backend, QGuiApplication *app, const ObjectEditorProfile &options)
+{
+    QMetaObject::invokeMethod(scene, "setObjectMode", Q_ARG(QVariant, true));
+    auto *editor = static_cast<ObjectEditor::EditorBackend *>(backend->objectEditor());
+    auto *inspector = scene->findChild<QObject *>(QStringLiteral("objectInspector"));
+    auto *workspace = scene->findChild<QObject *>(QStringLiteral("objectWorkspace"));
+    if (options.category > 0) editor->setCategory(options.category);
+    if (!options.select.isEmpty()) editor->jump(options.select.toInt());
+    if (!options.tab.isEmpty() && inspector) inspector->setProperty("tabIndex", options.tab.toInt());
+    if (options.createObject) {
+        editor->create(true);
+        qInfo().noquote() << "profile object new:" << editor->status();
+    }
+    if (!options.replacementSprite.isEmpty())
+        editor->replaceSprite(1, QUrl::fromLocalFile(options.replacementSprite).toString());
+    const bool compile = !options.compileFlag.isEmpty() && inspector && workspace;
+    if (compile) {
+        const bool current = inspector->property("draft").toMap().value(options.compileFlag).toBool();
+        QMetaObject::invokeMethod(
+            inspector, "edit", Q_ARG(QVariant, options.compileFlag), Q_ARG(QVariant, !current));
+        QVariant compiled;
+        QMetaObject::invokeMethod(workspace, "compileClient", Q_RETURN_ARG(QVariant, compiled));
+        qInfo().noquote() << "profile object compile:" << compiled.toBool() << editor->status();
+    }
+    const int settleMs = compile ? 8000 : 2000;
+    QTimer::singleShot(settleMs, app, [app, backend, scene, workspace, screenshot = options.screenshot] {
+        if (workspace)
+            qInfo().noquote() << "profile object reload:" << workspace->property("reloadStatus").toString();
+        const QVariantList raw
+            = backend->tilesetStore()->itemsFor(QStringLiteral("raw"), QStringLiteral("Others"));
+        qInfo().noquote() << "profile object raw others:" << raw.size()
+                          << (raw.isEmpty() ? QVariant() : raw.last())
+                          << "otb items:" << backend->otbReader()->rowCount();
+        auto *window = qobject_cast<QQuickWindow *>(scene);
+        const bool saved = window && window->grabWindow().save(screenshot);
+        app->exit(saved ? 0 : 9);
+    });
+}
+
 void profilePalette(QObject *root, Backend *backend, QGuiApplication *app, bool exitAfter)
 {
     struct ScrollMeasurement {
@@ -177,8 +232,8 @@ int main(int argc, char *argv[])
     engine.addImageProvider(QStringLiteral("paletteitem"),
                             new PaletteImageProvider(backend.sprReader()));
     engine.addImageProvider(QStringLiteral("itempreview"),
-                            new ObjectEditor::EditorImageProvider(
-                                static_cast<ObjectEditor::EditorBackend *>(backend.objectEditor())));
+        new ObjectEditor::EditorImageProvider(
+            static_cast<ObjectEditor::EditorBackend *>(backend.objectEditor())));
 
     const QUrl url(QStringLiteral("qrc:/qml/Main.qml"));
     {
@@ -211,92 +266,50 @@ int main(int argc, char *argv[])
                 if (auto *view = root->findChild<MapView *>())
                     QObject::connect(view, &MapView::initialViewReady, &app,
                         [&app, &backend, root, path, folder, version, remaining, args] {
-                        if (--*remaining > 0) {
-                            QTimer::singleShot(0, root, [root, path, folder, version] {
-                                LoadProfile::record(QStringLiteral("repeat_map_begin"));
-                                QMetaObject::invokeMethod(root, "profileReload", Q_ARG(QVariant, path),
-                                    Q_ARG(QVariant, folder), Q_ARG(QVariant, version));
-                            });
-                        } else if (args.contains(QStringLiteral("--profile-scroll"))) {
-                            QTimer::singleShot(0, root, [&app, &backend, root, args] {
-                                profilePalette(root, &backend, &app, args.contains(QStringLiteral("--profile-exit")));
-                            });
-                        } else if (args.contains(QStringLiteral("--profile-exit"))) {
-                            QTimer::singleShot(0, &app, [&app] {
-                                LoadProfile::record(QStringLiteral("profile_complete"));
-                                app.exit(0);
-                            });
-                        }
-                    });
-                if (args.contains(QStringLiteral("--profile-exit"))) QTimer::singleShot(60000, &app, [&app] {
-                    LoadProfile::record(QStringLiteral("readiness_timeout"));
-                    app.exit(2);
-                });
-            }
-            const QString objectShot = option(QStringLiteral("--profile-object-editor"));
-            if (!objectShot.isEmpty()) {
-                const int category = option(QStringLiteral("--profile-object-category")).toInt();
-                const QString select = option(QStringLiteral("--profile-object-select"));
-                const QString tab = option(QStringLiteral("--profile-object-tab"));
-                const QString compileFlag = option(QStringLiteral("--profile-object-compile"));
-                const QString compileSprite = option(QStringLiteral("--profile-object-sprite"));
-                const bool createObject = app.arguments().contains(QStringLiteral("--profile-object-new"));
-                if (auto *view = root->findChild<MapView *>())
-                    QObject::connect(view, &MapView::initialViewReady, &app,
-                        [&app, &backend, view, objectShot, category, select, tab, compileFlag, compileSprite, createObject] {
-                        QObject *scene = view->window();
-                        QMetaObject::invokeMethod(scene, "setObjectMode", Q_ARG(QVariant, true));
-                        auto *editor = static_cast<ObjectEditor::EditorBackend *>(backend.objectEditor());
-                        if (category > 0) editor->setCategory(category);
-                        if (!select.isEmpty()) editor->jump(select.toInt());
-                        if (!tab.isEmpty())
-                            if (auto *inspector = scene->findChild<QObject *>(QStringLiteral("objectInspector")))
-                                inspector->setProperty("tabIndex", tab.toInt());
-                        if (createObject) {
-                            editor->create(true);
-                            qInfo().noquote() << "profile object new:" << editor->status();
-                        }
-                        if (!compileSprite.isEmpty())
-                            editor->replaceSprite(1, QUrl::fromLocalFile(compileSprite).toString());
-                        QObject *workspace = scene->findChild<QObject *>(QStringLiteral("objectWorkspace"));
-                        if (!compileFlag.isEmpty() && workspace)
-                            if (auto *inspector = scene->findChild<QObject *>(QStringLiteral("objectInspector"))) {
-                                const bool current = inspector->property("draft").toMap().value(compileFlag).toBool();
-                                QMetaObject::invokeMethod(inspector, "edit", Q_ARG(QVariant, compileFlag), Q_ARG(QVariant, !current));
-                                QVariant compiled;
-                                QMetaObject::invokeMethod(workspace, "compileClient", Q_RETURN_ARG(QVariant, compiled));
-                                qInfo().noquote() << "profile object compile:" << compiled.toBool() << editor->status();
-                            }
-                        QTimer::singleShot(compileFlag.isEmpty() ? 2000 : 8000, &app, [&app, &backend, scene, objectShot, workspace, createObject] {
-                            if (workspace) qInfo().noquote() << "profile object reload:" << workspace->property("reloadStatus").toString();
-                            const QVariantList raw = backend.tilesetStore()->itemsFor(QStringLiteral("raw"), QStringLiteral("Others"));
-                            qInfo().noquote() << "profile object raw others:" << raw.size() << (raw.isEmpty() ? QVariant() : raw.last()) << "otb items:" << backend.otbReader()->rowCount();
-                            if (createObject) {
-                                QMetaObject::invokeMethod(scene, "setObjectMode", Q_ARG(QVariant, false));
-                                if (auto *kind = scene->findChild<QObject *>(QStringLiteral("paletteKindCombo")))
-                                    QMetaObject::invokeMethod(kind, "activated", Q_ARG(int, 7));
-                            }
-                            QTimer::singleShot(createObject ? 1500 : 0, &app, [&app, scene, objectShot, createObject] {
-                                if (createObject) {
-                                    if (auto *tileset = scene->findChild<QObject *>(QStringLiteral("paletteTilesetCombo")))
-                                        QMetaObject::invokeMethod(tileset, "activated", Q_ARG(int, tileset->property("count").toInt() - 1));
-                                }
-                                QTimer::singleShot(createObject ? 1500 : 0, &app, [&app, scene, objectShot, createObject] {
-                                    if (createObject)
-                                        if (auto *grid = scene->findChild<QObject *>(QStringLiteral("paletteGrid")))
-                                            QMetaObject::invokeMethod(grid, "positionViewAtEnd");
-                                    QTimer::singleShot(createObject ? 1500 : 0, &app, [&app, scene, objectShot] {
-                                        auto *window = qobject_cast<QQuickWindow *>(scene);
-                                        app.exit(window && window->grabWindow().save(objectShot) ? 0 : 9);
-                                    });
+                            if (--*remaining > 0) {
+                                QTimer::singleShot(0, root, [root, path, folder, version] {
+                                    LoadProfile::record(QStringLiteral("repeat_map_begin"));
+                                    QMetaObject::invokeMethod(root, "profileReload", Q_ARG(QVariant, path),
+                                        Q_ARG(QVariant, folder), Q_ARG(QVariant, version));
                                 });
-                            });
+                            } else if (args.contains(QStringLiteral("--profile-scroll"))) {
+                                QTimer::singleShot(0, root, [&app, &backend, root, args] {
+                                    profilePalette(root, &backend, &app,
+                                        args.contains(QStringLiteral("--profile-exit")));
+                                });
+                            } else if (args.contains(QStringLiteral("--profile-exit"))) {
+                                QTimer::singleShot(0, &app, [&app] {
+                                    LoadProfile::record(QStringLiteral("profile_complete"));
+                                    app.exit(0);
+                                });
+                            }
                         });
-                    }, Qt::SingleShotConnection);
+                if (args.contains(QStringLiteral("--profile-exit")))
+                    QTimer::singleShot(60000, &app, [&app] {
+                        LoadProfile::record(QStringLiteral("readiness_timeout"));
+                        app.exit(2);
+                    });
+            }
+            ObjectEditorProfile objectProfile;
+            objectProfile.screenshot = option(QStringLiteral("--profile-object-editor"));
+            if (!objectProfile.screenshot.isEmpty()) {
+                objectProfile.category = option(QStringLiteral("--profile-object-category")).toInt();
+                objectProfile.select = option(QStringLiteral("--profile-object-select"));
+                objectProfile.tab = option(QStringLiteral("--profile-object-tab"));
+                objectProfile.compileFlag = option(QStringLiteral("--profile-object-compile"));
+                objectProfile.replacementSprite = option(QStringLiteral("--profile-object-sprite"));
+                objectProfile.createObject = args.contains(QStringLiteral("--profile-object-new"));
+                if (auto *view = root->findChild<MapView *>())
+                    QObject::connect(
+                        view, &MapView::initialViewReady, &app,
+                        [&app, &backend, view, objectProfile] {
+                            profileObjectEditor(view->window(), &backend, &app, objectProfile);
+                        },
+                        Qt::SingleShotConnection);
             }
             QTimer::singleShot(0, root, [root, path, folder, version] {
-                QMetaObject::invokeMethod(root, "profileOpen", Q_ARG(QVariant, path),
-                    Q_ARG(QVariant, folder), Q_ARG(QVariant, version));
+                QMetaObject::invokeMethod(root, "profileOpen", Q_ARG(QVariant, path), Q_ARG(QVariant, folder),
+                    Q_ARG(QVariant, version));
             });
         }
     }

@@ -347,6 +347,7 @@ Item {
                             "copy",
                             "paste"
                         ].map(op => findChild(toolbar, "topbarCommand_" + op));
+                        icons.push(findChild(toolbar, "topbarModeSwitch"));
                         icons.push(findChild(toolbar, "fluentIngamePreviewButton"));
                         icons.push(findChild(toolbar, "fluentAnimationButton"));
                         for (let i = 1; i < icons.length; ++i) {

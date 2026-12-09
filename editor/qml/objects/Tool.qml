@@ -5,8 +5,9 @@ import QtQuick.Controls
 
 /**
  * Compact button of the object workspace, drawn like DmeButton: theme colors
- * in Fluent and the client's grey button slices in Tibia-UI. `accent` marks
- * the primary action, `checked` a selected tab or toggle.
+ * in Fluent and the client's grey button slices in Tibia-UI. `accent` colors
+ * the primary action in Fluent. `checked` marks a selected tab or toggle; in
+ * Tibia-UI it stays pressed in with bold text, like the Map/Objects switch.
  */
 Button {
     id: root
@@ -19,7 +20,7 @@ Button {
     padding: 5
     font.family: Colors.family()
     font.pixelSize: Colors.size(12)
-    font.bold: Colors.bold()
+    font.bold: Colors.bold() || root.checked
     background: Item {
         opacity: root.enabled ? 1 : 0.5
         Rectangle {
@@ -44,20 +45,8 @@ Button {
         TibiaSkin.TibiaSkin {
             anchors.fill: parent
             kind: "button"
-            pressed: root.down
+            pressed: root.down || root.checked
             hovered: root.hovered
-            selected: root.checked
-        }
-        Rectangle {
-            visible: root.tibiaUi && (root.checked || root.accent)
-            anchors {
-                left: parent.left
-                right: parent.right
-                bottom: parent.bottom
-                margins: 2
-            }
-            height: 2
-            color: Colors.c("accent")
         }
     }
     contentItem: Text {

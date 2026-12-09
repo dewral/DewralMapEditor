@@ -117,7 +117,10 @@ Item {
         }
     }
 
-    function removeRecent(path) { recentMaps=recentMaps.filter(p=>p!==path);settings.recentMapsJson=JSON.stringify(recentMaps); }
+    function removeRecent(path) {
+        recentMaps = recentMaps.filter(p => p !== path);
+        settings.recentMapsJson = JSON.stringify(recentMaps);
+    }
     function addRecent(path) {
         var list = recentMaps.slice();
         var index = list.indexOf(path);
@@ -138,18 +141,29 @@ Item {
     function createNewMap(key, width, height) {
         if (saving) return false;
         const generation = ++newMapGeneration;
-        profiles.prepareClientVersion(key, function(success, error) {
+        profiles.prepareClientVersion(key, function (success, error) {
             if (generation !== newMapGeneration) return;
             if (!success) {
                 showToast(error || "Repair the client profile.");
-                startupWindow.loadingMap=false;
-                startupWindow.chooseClientProfile(profiles.profileVer(key),error || "Choose a configured client profile.",function(replacement){
-                    if(replacement)controller.createNewMap(replacement,width,height);
-                });
+                startupWindow.loadingMap = false;
+                startupWindow.chooseClientProfile(
+                    profiles.profileVer(key),
+                    error || "Choose a configured client profile.",
+                    function (replacement) {
+                        if (replacement) controller.createNewMap(replacement, width, height);
+                    }
+                );
                 return;
             }
             if (Backend.otbmReader.loaded || Backend.otbmReader.filePath !== "") Backend.docMgr.newDocument();
-            Backend.otbmReader.newMap(width, height, profiles.profileVer(key), Backend.otbReader.majorVersion, Backend.otbReader.minorVersion, profiles.profile(key).canary ? 1 : 0);
+            Backend.otbmReader.newMap(
+                width,
+                height,
+                profiles.profileVer(key),
+                Backend.otbReader.majorVersion,
+                Backend.otbReader.minorVersion,
+                profiles.profile(key).canary ? 1 : 0
+            );
             Backend.docMgr.setCurrentProfileKey(String(key));
             profiles.bindCurrentDocument(String(key));
             mapView.centerOnTile(Math.floor(width / 2), Math.floor(height / 2), 7);
@@ -160,51 +174,82 @@ Item {
 
     function loadEverything(mapPath, preferredProfileKey) {
         if (saving) return false;
-        if (mapPath === "")
-            return false;
-        if (activeLoadPath === mapPath)
-            return true;
+        if (mapPath === "") return false;
+        if (activeLoadPath === mapPath) return true;
 
         var existing = Backend.docMgr.indexOfPath(mapPath);
         if (existing >= 0) {
-            if (existing !== Backend.docMgr.currentIndex)
-                Backend.docMgr.currentIndex = existing;
-            if (Backend.docMgr.current.loaded)
-                return completeLoadedMap(mapPath, preferredProfileKey);
+            if (existing !== Backend.docMgr.currentIndex) Backend.docMgr.currentIndex = existing;
+            if (Backend.docMgr.current.loaded) return completeLoadedMap(mapPath, preferredProfileKey);
         }
 
         const header = Backend.otbmReader.inspectFileHeader(mapPath);
-        if (!header.success) { showToast(header.error || "Could not inspect map header."); return false; }
+        if (!header.success) {
+            showToast(header.error || "Could not inspect map header.");
+            return false;
+        }
         if (profiles.needsProfileChoice(header.clientVersion, mapPath, preferredProfileKey)) {
-            startupWindow.chooseClientProfile(header.clientVersion,"Choose a client profile for this map.",function(key){
-                if(key){profiles.rememberMapProfile(mapPath,key);controller.loadEverything(mapPath,key);}
-            });
+            startupWindow.chooseClientProfile(
+                header.clientVersion,
+                "Choose a client profile for this map.",
+                function (key) {
+                    if (key) {
+                        profiles.rememberMapProfile(mapPath, key);
+                        controller.loadEverything(mapPath, key);
+                    }
+                }
+            );
             return true;
         }
         activeLoadPath = mapPath;
-        activePreferredProfileKey = preferredProfileKey === undefined || preferredProfileKey === null ? "" : String(preferredProfileKey);
-        profiles.prepareClientForMap(header.clientVersion, mapPath, preferredProfileKey, function(success, error) {
-            if (activeLoadPath !== mapPath) return;
-            if (!success) {
-                activeLoadPath = ""; activePreferredProfileKey = "";
-                showToast(error || "Client loading failed.");
-                startupWindow.chooseClientProfile(header.clientVersion,error || "Repair or choose a client profile.",function(key){
-                    if(key){profiles.rememberMapProfile(mapPath,key);controller.loadEverything(mapPath,key);}
-                });
-                return;
+        activePreferredProfileKey =
+            preferredProfileKey === undefined || preferredProfileKey === null
+                ? ""
+                : String(preferredProfileKey);
+        profiles.prepareClientForMap(
+            header.clientVersion,
+            mapPath,
+            preferredProfileKey,
+            function (success, error) {
+                if (activeLoadPath !== mapPath) return;
+                if (!success) {
+                    activeLoadPath = "";
+                    activePreferredProfileKey = "";
+                    showToast(error || "Client loading failed.");
+                    startupWindow.chooseClientProfile(
+                        header.clientVersion,
+                        error || "Repair or choose a client profile.",
+                        function (key) {
+                            if (key) {
+                                profiles.rememberMapProfile(mapPath, key);
+                                controller.loadEverything(mapPath, key);
+                            }
+                        }
+                    );
+                    return;
+                }
+                if (
+                    !!header.canary !==
+                    !!(profiles.activeConfiguration && profiles.activeConfiguration.canary)
+                ) {
+                    activeLoadPath = "";
+                    activePreferredProfileKey = "";
+                    startupWindow.loadingMap = false;
+                    showToast(
+                        "The map format and the profile Canary option do not match. Choose a compatible profile."
+                    );
+                    return;
+                }
+                if (Backend.otbmReader.loaded && Backend.otbmReader.filePath !== mapPath)
+                    Backend.docMgr.newDocument();
+                if (!mapView.loadMap(mapPath)) {
+                    activeLoadPath = "";
+                    activePreferredProfileKey = "";
+                    startupWindow.loadingMap = false;
+                    showToast("Could not begin loading map.");
+                }
             }
-            if (!!header.canary !== !!(profiles.activeConfiguration && profiles.activeConfiguration.canary)) {
-                activeLoadPath="";activePreferredProfileKey="";startupWindow.loadingMap=false;
-                showToast("The map format and the profile Canary option do not match. Choose a compatible profile.");
-                return;
-            }
-            if (Backend.otbmReader.loaded && Backend.otbmReader.filePath !== mapPath) Backend.docMgr.newDocument();
-            if (!mapView.loadMap(mapPath)) {
-                activeLoadPath = ""; activePreferredProfileKey = "";
-                startupWindow.loadingMap = false;
-                showToast("Could not begin loading map.");
-            }
-        });
+        );
         return true;
     }
 
@@ -299,27 +344,36 @@ Item {
         savingFileName = Backend.fileTools.fileName(path);
         saving = true;
         let finished = false;
-        const finish = function(success, error) {
+        const finish = function (success, error) {
             if (finished) return;
             finished = true;
-            pendingSaveAction = null; pendingSaveAbort = null; saveFrameToken = 0; saving = false;
+            pendingSaveAction = null;
+            pendingSaveAbort = null;
+            saveFrameToken = 0;
+            saving = false;
             completed(success, error || "");
         };
         pendingSaveAbort = finish;
-        profiles.prepareClientLoaded(reader, undefined, function(success, error) {
+        profiles.prepareClientLoaded(reader, undefined, function (success, error) {
             if (!success || Backend.otbmReader !== reader) {
                 finish(false, error || "The active document changed before saving.");
                 return;
             }
             const version = profiles.loadedClientVersion;
-            const major = Backend.otbReader.majorVersion, minor = Backend.otbReader.minorVersion;
-            pendingSaveAction = function() {
-                if (Backend.otbmReader !== reader) { finish(false, "The active document changed before saving."); return; }
+            const major = Backend.otbReader.majorVersion,
+                minor = Backend.otbReader.minorVersion;
+            pendingSaveAction = function () {
+                if (Backend.otbmReader !== reader) {
+                    finish(false, "The active document changed before saving.");
+                    return;
+                }
                 try {
                     reader.applyClientVersions(version, major, minor);
                     const saved = reader.saveFile(path);
-                    finish(saved, saved ? "" : (reader.errorString || "Could not save map."));
-                } catch (error) { finish(false, String(error)); }
+                    finish(saved, saved ? "" : reader.errorString || "Could not save map.");
+                } catch (error) {
+                    finish(false, String(error));
+                }
             };
             saveFrameToken = appWindow.requestPresentedFrame();
             if (!saveFrameToken) finish(false, "Restore the editor window before saving.");
@@ -335,16 +389,20 @@ Item {
             return;
         }
         const action = pendingSaveAction;
-        pendingSaveAction = null; saveFrameToken = 0;
+        pendingSaveAction = null;
+        saveFrameToken = 0;
         action();
     }
 
     function saveMap() {
         if (saving) return false;
         const reader = Backend.otbmReader;
-        if (reader.filePath === "") { saveDialog.open(); return true; }
+        if (reader.filePath === "") {
+            saveDialog.open();
+            return true;
+        }
         const path = reader.filePath;
-        return queueSave(reader, path, function(success, error) {
+        return queueSave(reader, path, function (success, error) {
             if (success) {
                 profiles.rememberMapProfile(path, profiles.loadedClientKey);
                 showToast("Saved: " + Backend.fileTools.fileName(path));
@@ -389,10 +447,11 @@ Item {
 
     function doCloseTab(index) {
         if (saving) return;
-        if (Backend.docMgr.closeDocument(index))
-            started = false;
+        if (Backend.docMgr.closeDocument(index)) started = false;
         else
-            profiles.prepareClientLoaded(Backend.docMgr.current, undefined, function(success, error) { if (!success) controller.showToast(error); });
+            profiles.prepareClientLoaded(Backend.docMgr.current, undefined, function (success, error) {
+                if (!success) controller.showToast(error);
+            });
     }
 
     function dirtyTabIndices() {
@@ -408,11 +467,16 @@ Item {
         var tabs = Backend.docMgr.tabs;
         var names = [];
         var shown = Math.min(indices.length, 8);
-        for (var i = 0; i < shown; ++i)
-            names.push("- " + tabs[indices[i]].title);
-        if (indices.length > shown)
-            names.push("- ... and " + (indices.length - shown) + " more");
-        return "Unsaved changes exist in " + indices.length + (indices.length === 1 ? " map:" : " maps:") + "\n\n" + names.join("\n") + "\n\nWhat would you like to do?";
+        for (var i = 0; i < shown; ++i) names.push("- " + tabs[indices[i]].title);
+        if (indices.length > shown) names.push("- ... and " + (indices.length - shown) + " more");
+        return (
+            "Unsaved changes exist in " +
+            indices.length +
+            (indices.length === 1 ? " map:" : " maps:") +
+            "\n\n" +
+            names.join("\n") +
+            "\n\nWhat would you like to do?"
+        );
     }
 
     function requestAppClose() {
@@ -465,14 +529,20 @@ Item {
 
         Backend.docMgr.currentIndex = index;
         var reader = Backend.docMgr.current;
-        if (!reader) { abortSaveAllAndClose("Not all maps were saved"); return; }
+        if (!reader) {
+            abortSaveAllAndClose("Not all maps were saved");
+            return;
+        }
         if (reader.filePath === "") {
             appCloseSaveAsPending = true;
             saveDialog.open();
             return;
         }
-        queueSave(reader, reader.filePath, function(success, error) {
-            if (!success) { abortSaveAllAndClose(error || "Not all maps were saved"); return; }
+        queueSave(reader, reader.filePath, function (success, error) {
+            if (!success) {
+                abortSaveAllAndClose(error || "Not all maps were saved");
+                return;
+            }
             profiles.rememberMapProfile(reader.filePath, profiles.loadedClientKey);
             Qt.callLater(saveNextAndClose);
         });
@@ -482,7 +552,13 @@ Item {
         target: Backend.docMgr
         function onCurrentChanged() {
             if (Backend.docMgr.current && Backend.docMgr.current.loaded)
-                controller.profiles.prepareClientLoaded(Backend.docMgr.current, undefined, function(success, error) { if (!success) controller.showToast(error); });
+                controller.profiles.prepareClientLoaded(
+                    Backend.docMgr.current,
+                    undefined,
+                    function (success, error) {
+                        if (!success) controller.showToast(error);
+                    }
+                );
         }
         function onAutosaveFailed(title, error) {
             controller.showToast("Autosave failed"

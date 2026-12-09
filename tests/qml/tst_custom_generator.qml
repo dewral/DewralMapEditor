@@ -30,14 +30,41 @@ Item {
             return values;
         }
         function groundBrushEdit(name) {
-            if (name==="Cave floor") return {zorder:2,items:[{id:100,chance:100},{id:102,chance:40}],borders:[
-                {align:"outer",to:"*",tiles:slots(200)}, {align:"inner",to:"Stone floor",tiles:slots(220)}]};
-            if (name==="Stone floor") return {zorder:1,items:[{id:103,chance:100}],borders:[{align:"outer",to:"*",tiles:slots(300)}]};
-            if (name==="Outer-only floor") return {zorder:1,items:[{id:103,chance:100}],borders:[
-                {align:"outer",to:"",tiles:slots(300)},
-                {align:"inner",to:"*",tiles:Array.from({length:13},()=>[])},
-                {align:"inner",to:"",tiles:Array.from({length:13},()=>[])}]};
-            return {items:[{id:100,chance:100},{id:104,chance:100}],borders:[]};
+            if (name === "Cave floor")
+                return {
+                    zorder: 2,
+                    items: [
+                        { id: 100, chance: 100 },
+                        { id: 102, chance: 40 }
+                    ],
+                    borders: [
+                        { align: "outer", to: "*", tiles: slots(200) },
+                        { align: "inner", to: "Stone floor", tiles: slots(220) }
+                    ]
+                };
+            if (name === "Stone floor")
+                return {
+                    zorder: 1,
+                    items: [{ id: 103, chance: 100 }],
+                    borders: [{ align: "outer", to: "*", tiles: slots(300) }]
+                };
+            if (name === "Outer-only floor")
+                return {
+                    zorder: 1,
+                    items: [{ id: 103, chance: 100 }],
+                    borders: [
+                        { align: "outer", to: "", tiles: slots(300) },
+                        { align: "inner", to: "*", tiles: Array.from({ length: 13 }, () => []) },
+                        { align: "inner", to: "", tiles: Array.from({ length: 13 }, () => []) }
+                    ]
+                };
+            return {
+                items: [
+                    { id: 100, chance: 100 },
+                    { id: 104, chance: 100 }
+                ],
+                borders: []
+            };
         }
         function advancedBrushEdit(kind,name) {
             return {items:{"0":[[400,100]],"3":[[403,100]],"6":[[406,80],[416,20]],"9":[[409,100]]}};
@@ -49,13 +76,25 @@ Item {
         property bool luaPreviewActive: false
         property int applied: 0
         function clearLuaPreview() { luaPreviewActive=false; }
-        function setLuaPreview(patch,x,y,z) { luaPreviewActive=true; return {success:true}; }
-        function applyLuaPreview() { applied++; luaPreviewActive=false; return {success:true}; }
+        function setLuaPreview(patch, x, y, z) {
+            luaPreviewActive = true;
+            return { success: true };
+        }
+        function applyLuaPreview() {
+            applied++;
+            luaPreviewActive = false;
+            return { success: true };
+        }
         function centerOnTile(x,y) {}
         function luaGeneratorItemInfo(profile) {
-            const result={};
-            for (const role of Object.keys(profile.materials || {})) for (const entry of profile.materials[role])
-                result[String(entry.id)]={valid:entry.id>=100 && entry.id<=416,ground:entry.id===100 || (entry.id>=102 && entry.id<=104),blocked:entry.id===104};
+            const result = {};
+            for (const role of Object.keys(profile.materials || {}))
+                for (const entry of profile.materials[role])
+                    result[String(entry.id)] = {
+                        valid: entry.id >= 100 && entry.id <= 416,
+                        ground: entry.id === 100 || (entry.id >= 102 && entry.id <= 104),
+                        blocked: entry.id === 104
+                    };
             return result;
         }
     }
@@ -74,62 +113,84 @@ Item {
         name: "CustomGeneratorPanel"
         when: windowShown
         function initTestCase() {
-            root.Window.window.width=1200; root.Window.window.height=820; Backend.otbReader=assets;
-            root.previousBrushes=Backend.brushStore; Backend.brushStore=brushes;
-            root.previousSprites=Backend.sprReader; Backend.sprReader=sprites;
+            root.Window.window.width = 1200;
+            root.Window.window.height = 820;
+            Backend.otbReader = assets;
+            root.previousBrushes = Backend.brushStore;
+            Backend.brushStore = brushes;
+            root.previousSprites = Backend.sprReader;
+            Backend.sprReader = sprites;
         }
-        function cleanupTestCase() { Backend.brushStore=root.previousBrushes; Backend.sprReader=root.previousSprites; }
+        function cleanupTestCase() {
+            Backend.brushStore = root.previousBrushes;
+            Backend.sprReader = root.previousSprites;
+        }
         function init() {
-            Backend.uiTheme.style="fluent-dark"; Backend.luaScripts.busy=false;
-            mapStub.applied=0; dialog.awaitingResult=false;
-            dialog.adopt(dialog.freshProfile()); dialog.open();
-            tryCompare(dialog,"opened",true);
+            Backend.uiTheme.style = "fluent-dark";
+            Backend.luaScripts.busy = false;
+            mapStub.applied = 0;
+            dialog.awaitingResult = false;
+            dialog.adopt(dialog.freshProfile());
+            dialog.open();
+            tryCompare(dialog, "opened", true);
         }
-        function cleanup() { dialog.close(); Backend.luaScripts.busy=false; }
+        function cleanup() {
+            dialog.close();
+            Backend.luaScripts.busy = false;
+        }
         function addRequiredMaterials() {
-            dialog.addItem("background",100); dialog.addItem("floor",100);
+            dialog.addItem("background", 100);
+            dialog.addItem("floor", 100);
         }
         function test_materialsAndInvalidation() {
-            dialog.addItem("background",100); dialog.addItem("floor",100);
-            compare(dialog.profile.materials.floor.length,1);
-            dialog.addItem("floor",101); verify(dialog.error);
-            compare(dialog.profile.materials.floor.length,1);
-            mapStub.luaPreviewActive=true;
-            dialog.edit("seed",42); verify(!mapStub.luaPreviewActive);
-            dialog.editMaterials("floor",[{id:100,weight:7}]);
-            compare(dialog.profile.materials.floor[0].weight,7);
+            dialog.addItem("background", 100);
+            dialog.addItem("floor", 100);
+            compare(dialog.profile.materials.floor.length, 1);
+            dialog.addItem("floor", 101);
+            verify(dialog.error);
+            compare(dialog.profile.materials.floor.length, 1);
+            mapStub.luaPreviewActive = true;
+            dialog.edit("seed", 42);
+            verify(!mapStub.luaPreviewActive);
+            dialog.editMaterials("floor", [{ id: 100, weight: 7 }]);
+            compare(dialog.profile.materials.floor[0].weight, 7);
         }
         function test_generatePreviewApply() {
-            verify(!findChild(dialog,"applyCustomMap").enabled);
+            verify(!findChild(dialog, "applyCustomMap").enabled);
             addRequiredMaterials();
-            mouseClick(findChild(dialog,"generateCustomMap"));
-            verify(Backend.luaScripts.busy); compare(Backend.luaScripts.lastMode,"profile");
-            Backend.luaScripts.busy=false;
-            Backend.luaScripts.finished({success:true,tileCount:10,itemCount:12});
-            tryCompare(mapStub,"luaPreviewActive",true);
-            mouseClick(findChild(dialog,"applyCustomMap"));
-            compare(mapStub.applied,1); verify(!mapStub.luaPreviewActive);
+            mouseClick(findChild(dialog, "generateCustomMap"));
+            verify(Backend.luaScripts.busy);
+            compare(Backend.luaScripts.lastMode, "profile");
+            Backend.luaScripts.busy = false;
+            Backend.luaScripts.finished({ success: true, tileCount: 10, itemCount: 12 });
+            tryCompare(mapStub, "luaPreviewActive", true);
+            mouseClick(findChild(dialog, "applyCustomMap"));
+            compare(mapStub.applied, 1);
+            verify(!mapStub.luaPreviewActive);
         }
         function test_cancelAndClientChange() {
             addRequiredMaterials();
-            mouseClick(findChild(dialog,"generateCustomMap"));
-            dialog.clientKey="other";
-            verify(!Backend.luaScripts.busy); verify(!mapStub.luaPreviewActive);
-            Backend.luaScripts.finished({success:true,tileCount:10,itemCount:12});
-            verify(!mapStub.luaPreviewActive); dialog.clientKey="midhem";
+            mouseClick(findChild(dialog, "generateCustomMap"));
+            dialog.clientKey = "other";
+            verify(!Backend.luaScripts.busy);
+            verify(!mapStub.luaPreviewActive);
+            Backend.luaScripts.finished({ success: true, tileCount: 10, itemCount: 12 });
+            verify(!mapStub.luaPreviewActive);
+            dialog.clientKey = "midhem";
         }
         function test_dragMaterial() {
             wait(50);
-            const cell=findChild(dialog.contentItem,"customGeneratorItem_100");
-            const slot=findChild(dialog.contentItem,"materialSlot_background");
-            verify(cell!==null); verify(slot!==null);
-            const point=slot.mapToItem(cell,slot.width/2,slot.height/2);
-            mousePress(cell,20,20);
-            mouseMove(cell,40,30,20);
-            mouseMove(cell,point.x,point.y,20);
-            mouseRelease(cell,point.x,point.y);
-            tryVerify(()=>!!dialog.profile.materials.background);
-            compare(dialog.profile.materials.background[0].id,100);
+            const cell = findChild(dialog.contentItem, "customGeneratorItem_100");
+            const slot = findChild(dialog.contentItem, "materialSlot_background");
+            verify(cell !== null);
+            verify(slot !== null);
+            const point = slot.mapToItem(cell, slot.width / 2, slot.height / 2);
+            mousePress(cell, 20, 20);
+            mouseMove(cell, 40, 30, 20);
+            mouseMove(cell, point.x, point.y, 20);
+            mouseRelease(cell, point.x, point.y);
+            tryVerify(() => !!dialog.profile.materials.background);
+            compare(dialog.profile.materials.background[0].id, 100);
         }
         function test_documentSwitchDiscardsResult() {
             addRequiredMaterials();
@@ -140,64 +201,90 @@ Item {
             verify(!mapStub.luaPreviewActive);
         }
         function test_loadingProfileRestoresEditedControls() {
-            const width=findChild(dialog.contentItem,"customGenerator_width");
-            width.value=80; width.valueModified(); compare(dialog.profile.width,80);
-            const kind=findChild(dialog.contentItem,"customGeneratorKind");
-            kind.currentIndex=1; kind.activated(1); compare(dialog.profile.kind,"cave");
-            const name=findChild(dialog.contentItem,"customGeneratorName");
-            name.text="Edited profile"; compare(dialog.profile.name,"Edited profile");
+            const width = findChild(dialog.contentItem, "customGenerator_width");
+            width.value = 80;
+            width.valueModified();
+            compare(dialog.profile.width, 80);
+            const kind = findChild(dialog.contentItem, "customGeneratorKind");
+            kind.currentIndex = 1;
+            kind.activated(1);
+            compare(dialog.profile.kind, "cave");
+            const name = findChild(dialog.contentItem, "customGeneratorName");
+            name.text = "Edited profile";
+            compare(dialog.profile.name, "Edited profile");
             dialog.adopt(dialog.freshProfile());
-            tryCompare(name,"text","Midhem — jaskinia");
-            tryCompare(width,"value",70); tryCompare(kind,"currentIndex",0);
+            tryCompare(name, "text", "Midhem — jaskinia");
+            tryCompare(width, "value", 70);
+            tryCompare(kind, "currentIndex", 0);
         }
         function test_destinationControlsShareOneRow() {
-            const x=findChild(dialog.contentItem,"customGenerator_x");
-            const y=findChild(dialog.contentItem,"customGenerator_y");
-            const z=findChild(dialog.contentItem,"customGenerator_z");
-            compare(x.mapToItem(dialog.contentItem,0,0).y,y.mapToItem(dialog.contentItem,0,0).y);
-            compare(y.mapToItem(dialog.contentItem,0,0).y,z.mapToItem(dialog.contentItem,0,0).y);
-            verify(x.mapToItem(dialog.contentItem,0,0).x<y.mapToItem(dialog.contentItem,0,0).x);
-            verify(y.mapToItem(dialog.contentItem,0,0).x<z.mapToItem(dialog.contentItem,0,0).x);
-            verify(z.width<x.width); compare(x.to,65535); compare(y.to,65535); compare(z.to,15);
-            x.value=65000; x.valueModified(); z.value=15; z.valueModified();
-            compare(dialog.profile.x,65000); compare(dialog.profile.z,15);
+            const x = findChild(dialog.contentItem, "customGenerator_x");
+            const y = findChild(dialog.contentItem, "customGenerator_y");
+            const z = findChild(dialog.contentItem, "customGenerator_z");
+            compare(x.mapToItem(dialog.contentItem, 0, 0).y, y.mapToItem(dialog.contentItem, 0, 0).y);
+            compare(y.mapToItem(dialog.contentItem, 0, 0).y, z.mapToItem(dialog.contentItem, 0, 0).y);
+            verify(x.mapToItem(dialog.contentItem, 0, 0).x < y.mapToItem(dialog.contentItem, 0, 0).x);
+            verify(y.mapToItem(dialog.contentItem, 0, 0).x < z.mapToItem(dialog.contentItem, 0, 0).x);
+            verify(z.width < x.width);
+            compare(x.to, 65535);
+            compare(y.to, 65535);
+            compare(z.to, 15);
+            x.value = 65000;
+            x.valueModified();
+            z.value = 15;
+            z.valueModified();
+            compare(dialog.profile.x, 65000);
+            compare(dialog.profile.z, 15);
         }
         function test_advancedSettingsEditRestoreAndReset() {
             wait(50);
-            mouseClick(findChild(dialog.contentItem,"customGeneratorAdvancedButton"));
-            const advanced=findChild(dialog,"customGeneratorAdvancedDialog");
-            tryCompare(advanced,"opened",true);
-            verify(advanced.y+advanced.height<=root.Window.window.height);
-            const width=findChild(advanced,"customGenerator_roomWidth");
-            const spacing=findChild(advanced,"customGenerator_roomSpacing");
-            compare(width.value,7); compare(spacing.value,8);
-            mapStub.luaPreviewActive=true;
-            width.value=15; width.valueModified();
-            compare(dialog.profile.roomWidth,15); verify(!mapStub.luaPreviewActive);
-            spacing.value=20; spacing.valueModified();
-            compare(dialog.profile.roomSpacing,20);
-            findChild(advanced,"customGeneratorConnectionMode").handleActivation(1);
-            compare(dialog.profile.connectionMode,"nearest");
-            verify(!findChild(advanced,"customGeneratorCavePaths").enabled);
-            verify(!findChild(advanced,"customGenerator_secondaryDensity").enabled);
-            dialog.addItem("secondary",100);
-            verify(findChild(advanced,"customGenerator_secondaryDensity").enabled);
-            dialog.edit("kind","cave");
-            verify(findChild(advanced,"customGeneratorCavePaths").enabled);
-            findChild(advanced,"customGeneratorCavePaths").handleActivation(1);
-            compare(dialog.profile.cavePaths,"direct");
-            const profile=dialog.freshProfile(); delete profile.roomWidth; delete profile.roomSpacing;
+            mouseClick(findChild(dialog.contentItem, "customGeneratorAdvancedButton"));
+            const advanced = findChild(dialog, "customGeneratorAdvancedDialog");
+            tryCompare(advanced, "opened", true);
+            verify(advanced.y + advanced.height <= root.Window.window.height);
+            const width = findChild(advanced, "customGenerator_roomWidth");
+            const spacing = findChild(advanced, "customGenerator_roomSpacing");
+            compare(width.value, 7);
+            compare(spacing.value, 8);
+            mapStub.luaPreviewActive = true;
+            width.value = 15;
+            width.valueModified();
+            compare(dialog.profile.roomWidth, 15);
+            verify(!mapStub.luaPreviewActive);
+            spacing.value = 20;
+            spacing.valueModified();
+            compare(dialog.profile.roomSpacing, 20);
+            findChild(advanced, "customGeneratorConnectionMode").handleActivation(1);
+            compare(dialog.profile.connectionMode, "nearest");
+            verify(!findChild(advanced, "customGeneratorCavePaths").enabled);
+            verify(!findChild(advanced, "customGenerator_secondaryDensity").enabled);
+            dialog.addItem("secondary", 100);
+            verify(findChild(advanced, "customGenerator_secondaryDensity").enabled);
+            dialog.edit("kind", "cave");
+            verify(findChild(advanced, "customGeneratorCavePaths").enabled);
+            findChild(advanced, "customGeneratorCavePaths").handleActivation(1);
+            compare(dialog.profile.cavePaths, "direct");
+            const profile = dialog.freshProfile();
+            delete profile.roomWidth;
+            delete profile.roomSpacing;
             dialog.adopt(profile);
-            compare(width.value,7); compare(spacing.value,8);
-            width.value=11; width.valueModified();
-            mouseClick(findChild(advanced,"resetCustomGeneratorAdvanced"));
-            compare(width.value,7); compare(dialog.profile.roomWidth,7);
-            compare(dialog.profile.width,70); compare(dialog.profile.connectionMode,"chain");
-            Backend.luaScripts.busy=true; verify(!width.enabled);
-            verify(!findChild(advanced,"resetCustomGeneratorAdvanced").enabled);
-            Backend.luaScripts.busy=false;
-            wait(50); grabImage(root).save("build/custom-generator-advanced-ui.png");
-            dialog.close(); tryCompare(advanced,"opened",false);
+            compare(width.value, 7);
+            compare(spacing.value, 8);
+            width.value = 11;
+            width.valueModified();
+            mouseClick(findChild(advanced, "resetCustomGeneratorAdvanced"));
+            compare(width.value, 7);
+            compare(dialog.profile.roomWidth, 7);
+            compare(dialog.profile.width, 70);
+            compare(dialog.profile.connectionMode, "chain");
+            Backend.luaScripts.busy = true;
+            verify(!width.enabled);
+            verify(!findChild(advanced, "resetCustomGeneratorAdvanced").enabled);
+            Backend.luaScripts.busy = false;
+            wait(50);
+            grabImage(root).save("build/custom-generator-advanced-ui.png");
+            dialog.close();
+            tryCompare(advanced, "opened", false);
         }
         function test_loadMultipleGroundBrushesAndEditTheirBorders() {
             dialog.activeRole="floor";
@@ -229,21 +316,26 @@ Item {
             compare(category.currentIndex,0);
         }
         function test_invalidGroundBrushIsAtomic() {
-            dialog.addItem("floor",100);
-            const before=JSON.stringify(dialog.profile);
-            dialog.loadGroundBrush("floor","Invalid floor");
-            verify(dialog.error); compare(JSON.stringify(dialog.profile),before);
+            dialog.addItem("floor", 100);
+            const before = JSON.stringify(dialog.profile);
+            dialog.loadGroundBrush("floor", "Invalid floor");
+            verify(dialog.error);
+            compare(JSON.stringify(dialog.profile), before);
         }
         function test_outerOnlyBrushKeepsItsTargetAndDoesNotCreateInnerBorders() {
-            dialog.loadGroundBrush("floor","Outer-only floor");
-            compare(dialog.profile.groundBorders.length,1);
-            const set=dialog.profile.groundBorders[0];
-            compare(set.align,"outer"); compare(set.to,"");
-            compare(set.name,"Outer-only floor · outer → no neighboring ground");
-            compare(set.materials.border3,[{id:301,weight:100},{id:313,weight:25}]);
-            dialog.loadGroundBrush("floor","Outer-only floor");
-            compare(dialog.profile.groundBorders.length,1);
-            compare(dialog.profile.materials.floor.length,1);
+            dialog.loadGroundBrush("floor", "Outer-only floor");
+            compare(dialog.profile.groundBorders.length, 1);
+            const set = dialog.profile.groundBorders[0];
+            compare(set.align, "outer");
+            compare(set.to, "");
+            compare(set.name, "Outer-only floor · outer → no neighboring ground");
+            compare(set.materials.border3, [
+                { id: 301, weight: 100 },
+                { id: 313, weight: 25 }
+            ]);
+            dialog.loadGroundBrush("floor", "Outer-only floor");
+            compare(dialog.profile.groundBorders.length, 1);
+            compare(dialog.profile.materials.floor.length, 1);
         }
         function test_borderLabelsDistinguishTheTargetFromEmptyContents() {
             dialog.loadGroundBrush("background","Cave floor");
@@ -257,16 +349,36 @@ Item {
             verify(findChild(dialog,"customGeneratorBorderHint").text.indexOf("Border target: no neighboring ground")>=0);
         }
         function test_existingProfileGetsClearLabelsWithoutChangingItsRules() {
-            const profile=dialog.freshProfile();
-            profile.materials.floor=[{id:103,weight:100}];
-            profile.groundBorders=[{name:"Stone floor · outer → empty",brush:"Stone floor",groundIds:[103],align:"outer",to:"",toGroundIds:[],zorder:1,materials:{border3:[{id:301,weight:100}]}},
-                {name:"My custom rule",brush:"Stone floor",groundIds:[103],align:"inner",to:"*",toGroundIds:[],zorder:1,materials:{}}];
-            const before=JSON.stringify(profile);
+            const profile = dialog.freshProfile();
+            profile.materials.floor = [{ id: 103, weight: 100 }];
+            profile.groundBorders = [
+                {
+                    name: "Stone floor · outer → empty",
+                    brush: "Stone floor",
+                    groundIds: [103],
+                    align: "outer",
+                    to: "",
+                    toGroundIds: [],
+                    zorder: 1,
+                    materials: { border3: [{ id: 301, weight: 100 }] }
+                },
+                {
+                    name: "My custom rule",
+                    brush: "Stone floor",
+                    groundIds: [103],
+                    align: "inner",
+                    to: "*",
+                    toGroundIds: [],
+                    zorder: 1,
+                    materials: {}
+                }
+            ];
+            const before = JSON.stringify(profile);
             dialog.adopt(profile);
-            const category=findChild(dialog,"customGeneratorCategory");
-            compare(category.model[4],"Borders · Stone floor · outer → no neighboring ground");
-            compare(category.model[5],"Borders · My custom rule");
-            compare(JSON.stringify(dialog.profile),before);
+            const category = findChild(dialog, "customGeneratorCategory");
+            compare(category.model[4], "Borders · Stone floor · outer → no neighboring ground");
+            compare(category.model[5], "Borders · My custom rule");
+            compare(JSON.stringify(dialog.profile), before);
         }
         function test_wallBrushLoadsEveryWeightedVariant() {
             const picker=findChild(dialog,"customGeneratorBrushPicker");
@@ -281,48 +393,50 @@ Item {
             compare(dialog.profile.materials.wall4[0].id,403);
         }
         function test_groundTargetFollowsTheActiveSlot() {
-            const target=findChild(dialog,"customGeneratorGroundTarget");
-            target.currentIndex=2; target.activated(2);
-            compare(dialog.activeRole,"secondary");
-            dialog.activeRole="floor";
-            compare(target.currentIndex,1);
-            dialog.loadGroundBrush(dialog.activeRole,"Cave floor");
-            compare(dialog.profile.materials.floor.length,2);
+            const target = findChild(dialog, "customGeneratorGroundTarget");
+            target.currentIndex = 2;
+            target.activated(2);
+            compare(dialog.activeRole, "secondary");
+            dialog.activeRole = "floor";
+            compare(target.currentIndex, 1);
+            dialog.loadGroundBrush(dialog.activeRole, "Cave floor");
+            compare(dialog.profile.materials.floor.length, 2);
             verify(!dialog.profile.materials.secondary);
         }
         function test_choosingGroundBrushAddsToEachRequiredSlot() {
-            const picker=findChild(dialog,"customGeneratorBrushPicker");
-            const target=findChild(dialog,"customGeneratorGroundTarget");
-            compare(picker.currentIndex,0);
+            const picker = findChild(dialog, "customGeneratorBrushPicker");
+            const target = findChild(dialog, "customGeneratorGroundTarget");
+            compare(picker.currentIndex, 0);
             verify(!dialog.profile.materials.background);
-            mouseClick(picker,10,picker.height/2);
-            tryCompare(picker,"open",true);
-            const view=findChild(picker,"comboBoxTypeAhead").view;
-            tryVerify(()=>view.itemAtIndex(1)!==null);
-            mouseClick(view.itemAtIndex(1),20,10);
-            tryCompare(picker,"open",false);
-            compare(dialog.profile.materials.background.length,2);
-            compare(dialog.slotSummary("background"),"Cave floor · 2 items");
-            const slot=findChild(dialog.contentItem,"materialSlot_background");
-            compare(slot.entries.length,2);
-            const sprite=findChild(slot,"materialSprite_background_100");
-            verify(sprite!==null);
-            verify(String(sprite.source).length>0);
-            tryCompare(sprite,"status",Image.Ready);
+            mouseClick(picker, 10, picker.height / 2);
+            tryCompare(picker, "open", true);
+            const view = findChild(picker, "comboBoxTypeAhead").view;
+            tryVerify(() => view.itemAtIndex(1) !== null);
+            mouseClick(view.itemAtIndex(1), 20, 10);
+            tryCompare(picker, "open", false);
+            compare(dialog.profile.materials.background.length, 2);
+            compare(dialog.slotSummary("background"), "Cave floor · 2 items");
+            const slot = findChild(dialog.contentItem, "materialSlot_background");
+            compare(slot.entries.length, 2);
+            const sprite = findChild(slot, "materialSprite_background_100");
+            verify(sprite !== null);
+            verify(String(sprite.source).length > 0);
+            tryCompare(sprite, "status", Image.Ready);
             target.handleActivation(1);
-            compare(dialog.activeRole,"floor"); compare(picker.currentIndex,0);
+            compare(dialog.activeRole, "floor");
+            compare(picker.currentIndex, 0);
             verify(!dialog.profile.materials.floor);
             picker.handleActivation(1);
-            compare(dialog.profile.materials.floor.length,2);
-            compare(dialog.profile.materials.background.length,2);
+            compare(dialog.profile.materials.floor.length, 2);
+            compare(dialog.profile.materials.background.length, 2);
             picker.handleActivation(2);
-            compare(dialog.profile.materials.floor.length,3);
-            compare(dialog.slotSummary("floor"),"Cave floor, Stone floor · 3 items");
+            compare(dialog.profile.materials.floor.length, 3);
+            compare(dialog.slotSummary("floor"), "Cave floor, Stone floor · 3 items");
             picker.handleActivation(2);
-            compare(dialog.profile.materials.floor.length,3);
+            compare(dialog.profile.materials.floor.length, 3);
             wait(50);
             grabImage(root).save("build/custom-generator-brush-feedback-ui.png");
-            mouseClick(findChild(dialog,"generateCustomMap"));
+            mouseClick(findChild(dialog, "generateCustomMap"));
             verify(Backend.luaScripts.busy);
         }
         function test_keyboardSelectionAddsOnlyTheFinalBrush() {
@@ -342,21 +456,24 @@ Item {
             compare(dialog.profile.groundBorders.length,1);
         }
         function test_missingMaterialsHighlightsTheEmptySlot() {
-            const generate=findChild(dialog,"generateCustomMap");
+            const generate = findChild(dialog, "generateCustomMap");
             mouseClick(generate);
-            verify(dialog.error); verify(!Backend.luaScripts.busy);
-            verify(dialog.status.indexOf("Background and Rooms and corridors")>=0);
-            findChild(dialog,"customGeneratorBrushPicker").handleActivation(1);
-            findChild(dialog,"customGeneratorCategory").handleActivation(1);
+            verify(dialog.error);
+            verify(!Backend.luaScripts.busy);
+            verify(dialog.status.indexOf("Background and Rooms and corridors") >= 0);
+            findChild(dialog, "customGeneratorBrushPicker").handleActivation(1);
+            findChild(dialog, "customGeneratorCategory").handleActivation(1);
             mouseClick(generate);
-            verify(dialog.error); verify(!Backend.luaScripts.busy);
-            verify(dialog.status.indexOf("Rooms and corridors")>=0);
-            compare(dialog.activeRole,"floor");
-            compare(findChild(dialog,"customGeneratorCategory").currentIndex,0);
-            compare(findChild(dialog,"customGeneratorGroundTarget").currentIndex,1);
-            findChild(dialog,"customGeneratorBrushPicker").handleActivation(1);
+            verify(dialog.error);
+            verify(!Backend.luaScripts.busy);
+            verify(dialog.status.indexOf("Rooms and corridors") >= 0);
+            compare(dialog.activeRole, "floor");
+            compare(findChild(dialog, "customGeneratorCategory").currentIndex, 0);
+            compare(findChild(dialog, "customGeneratorGroundTarget").currentIndex, 1);
+            findChild(dialog, "customGeneratorBrushPicker").handleActivation(1);
             mouseClick(generate);
-            verify(!dialog.error); verify(Backend.luaScripts.busy);
+            verify(!dialog.error);
+            verify(Backend.luaScripts.busy);
         }
         function test_placeholderAndProfileLoadDoNotAddBrushes() {
             const picker=findChild(dialog,"customGeneratorBrushPicker");
@@ -386,19 +503,22 @@ Item {
             tryCompare(button.ToolTip,"visible",true,1500);
         }
         function test_layout() {
-            dialog.addItem("background",100); dialog.addItem("floor",100);
+            dialog.addItem("background", 100);
+            dialog.addItem("floor", 100);
             wait(100);
-            const slot=findChild(dialog.contentItem,"materialSlot_floor");
-            verify(slot.width>200); verify(slot.height>60);
-            const panel=findChild(dialog,"customGeneratorItemsPanel");
-            const grid=findChild(dialog,"customGeneratorItemsGrid");
-            compare(grid.width,4*grid.cellWidth);
-            compare(panel.width,grid.width+20);
+            const slot = findChild(dialog.contentItem, "materialSlot_floor");
+            verify(slot.width > 200);
+            verify(slot.height > 60);
+            const panel = findChild(dialog, "customGeneratorItemsPanel");
+            const grid = findChild(dialog, "customGeneratorItemsGrid");
+            compare(grid.width, 4 * grid.cellWidth);
+            compare(panel.width, grid.width + 20);
             grabImage(root).save("build/custom-generator-ui.png");
         }
         function test_closeClearsPreview() {
-            mapStub.luaPreviewActive=true; dialog.close();
-            tryCompare(mapStub,"luaPreviewActive",false);
+            mapStub.luaPreviewActive = true;
+            dialog.close();
+            tryCompare(mapStub, "luaPreviewActive", false);
         }
     }
 }

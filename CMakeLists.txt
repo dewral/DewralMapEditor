@@ -10,7 +10,7 @@ project(DewralMapEditor VERSION 1.1.59 LANGUAGES C CXX)
 set(DME_RELEASE_REPOSITORY "dewral/DewralMapEditor" CACHE STRING
     "GitHub repository hosting the stable update packages")
 
-set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
@@ -921,7 +921,7 @@ if(WIN32)
         editor/updater/main.cpp
         editor/updater/resources.qrc
         editor/windows/DME.rc)
-    target_compile_features(DMEUpdater PRIVATE cxx_std_17)
+    target_compile_features(DMEUpdater PRIVATE cxx_std_20)
     target_link_libraries(DMEUpdater PRIVATE Qt6::Widgets)
     # The updater must use the same compiler and Qt runtime as the editor.
     add_dependencies(DewralMapEditor DMEUpdater)

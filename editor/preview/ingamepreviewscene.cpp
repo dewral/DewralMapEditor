@@ -269,7 +269,7 @@ IngamePreviewFrame IngamePreviewScene::build(MapView *source, const IngamePrevie
         return height;
     };
     // Keep light samples on world tile centers. Only the texture sampling origin
-    // moves with the camera; fixed lights no longer change interpolation phase.
+    // moves with the camera, so static lights keep a stable interpolation phase.
     frame.lightOrigin = QPointF(std::floor(left) - left - 1, std::floor(top) - top - 1);
     const int lightW = (s.size.width() + 31) / 32 + 3, lightH = (s.size.height() + 31) / 32 + 3;
     frame.light = QImage(lightW, lightH, QImage::Format_RGB32);

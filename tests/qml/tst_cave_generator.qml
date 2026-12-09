@@ -21,7 +21,8 @@ Item {
         name: "CaveGenerator"
         when: windowShown
         function test_noWalls() {
-            dialog.open(); tryCompare(dialog, "opened", true);
+            dialog.open();
+            tryCompare(dialog, "opened", true);
             const layout = findChild(dialog, "generatorLayout");
             verify(layout !== null);
             verify(dialog.height > 300, "Dialog must use window height, not its zero-sized owner");

@@ -21,19 +21,21 @@ bool editableBrushKind(const QString &kind)
 {
     return kind == "walls" || kind == "carpets" || kind == "doodads";
 }
+
 bool jsonInteger(const QJsonValue &v, int low, int high)
 {
     const double n = v.toDouble(-1e20);
     return std::isfinite(n) && n >= low && n <= high && std::floor(n) == n;
 }
+
 bool validWeightedItems(const QJsonValue &value, bool &active)
 {
     if (!value.isArray()) return false;
     qint64 total = 0;
     for (const auto &entry : value.toArray()) {
         const auto pair = entry.toArray();
-        if (pair.size() != 2 || !jsonInteger(pair[0], 1, 65535)
-            || !jsonInteger(pair[1], 0, 1000000)) return false;
+        if (pair.size() != 2 || !jsonInteger(pair[0], 1, 65535) || !jsonInteger(pair[1], 0, 1000000))
+            return false;
         total += pair[1].toInt();
     }
     active |= total > 0;
@@ -55,8 +57,8 @@ QVariantMap BrushStore::advancedBrushEdit(const QString &kind, const QString &na
     return m_rawRoot.value(kind).toObject().value(name).toObject().toVariantMap();
 }
 
-QVariantMap BrushStore::saveAdvancedBrush(const QString &kind, const QString &name,
-                                         const QString &originalName, const QVariantMap &draft)
+QVariantMap BrushStore::saveAdvancedBrush(
+    const QString &kind, const QString &name, const QString &originalName, const QVariantMap &draft)
 {
     auto fail = [](const QString &error) { return QVariantMap{{"success", false}, {"error", error}}; };
     if (!editableBrushKind(kind) || name.trimmed().isEmpty()) return fail("Enter a brush name.");
@@ -73,14 +75,16 @@ QVariantMap BrushStore::saveAdvancedBrush(const QString &kind, const QString &na
     bool active = false;
     if (kind != "doodads") {
         if (!object.value("items").isObject()) return fail("Missing slot data.");
-        const QStringList carpetSlots{"n","e","s","w","cnw","cne","cse","csw","dnw","dne","dse","dsw","center"};
+        const QStringList carpetSlots{
+            "n", "e", "s", "w", "cnw", "cne", "cse", "csw", "dnw", "dne", "dse", "dsw", "center"};
         const auto alignItems = object.value("items").toObject();
         for (auto it = alignItems.begin(); it != alignItems.end(); ++it) {
             bool ok = false;
             const int index = it.key().toInt(&ok);
             if (kind == "walls" ? (!ok || index < 0 || index > 16) : !carpetSlots.contains(it.key()))
                 return fail("Unknown alignment: " + it.key());
-            if (!validWeightedItems(it.value(), active)) return fail("Invalid ID or weight in slot " + it.key());
+            if (!validWeightedItems(it.value(), active))
+                return fail("Invalid ID or weight in slot " + it.key());
         }
     } else {
         if (!object.value("alternates").isArray()) return fail("Missing doodad alternates.");
@@ -89,11 +93,13 @@ QVariantMap BrushStore::saveAdvancedBrush(const QString &kind, const QString &na
             const auto alt = altValue.toObject();
             if (alt.contains("singles") && !validWeightedItems(alt.value("singles"), active))
                 return fail("Invalid single-item ID or weight.");
-            if (alt.contains("composites") && !alt.value("composites").isArray()) return fail("Invalid composites.");
+            if (alt.contains("composites") && !alt.value("composites").isArray())
+                return fail("Invalid composites.");
             qint64 total = 0;
             for (const auto &value : alt.value("composites").toArray()) {
                 const auto composite = value.toObject();
-                if (!jsonInteger(composite.value("chance"), 0, 1000000)) return fail("Invalid composite weight.");
+                if (!jsonInteger(composite.value("chance"), 0, 1000000))
+                    return fail("Invalid composite weight.");
                 total += composite.value("chance").toInt();
                 const auto tiles = composite.value("tiles").toArray();
                 if (tiles.isEmpty() || tiles.size() > 4096) return fail("A composite needs 1–4096 tiles.");
@@ -102,13 +108,18 @@ QVariantMap BrushStore::saveAdvancedBrush(const QString &kind, const QString &na
                     const auto tile = tileValue.toObject();
                     if (!jsonInteger(tile.value("dx"), -65535, 65535)
                         || !jsonInteger(tile.value("dy"), -65535, 65535)
-                        || !jsonInteger(tile.value("dz"), -15, 15)) return fail("Invalid tile offset.");
-                    const QString pos = QString("%1,%2,%3").arg(tile.value("dx").toInt()).arg(tile.value("dy").toInt()).arg(tile.value("dz").toInt());
+                        || !jsonInteger(tile.value("dz"), -15, 15))
+                        return fail("Invalid tile offset.");
+                    const QString pos = QString("%1,%2,%3")
+                                            .arg(tile.value("dx").toInt())
+                                            .arg(tile.value("dy").toInt())
+                                            .arg(tile.value("dz").toInt());
                     if (positions.contains(pos)) return fail("Duplicate tile position in composite.");
                     positions.insert(pos);
                     const auto ids = tile.value("items").toArray();
                     if (ids.isEmpty()) return fail("Each composite tile needs an item.");
-                    for (const auto &id : ids) if (!jsonInteger(id, 1, 65535)) return fail("Invalid composite item ID.");
+                    for (const auto &id : ids)
+                        if (!jsonInteger(id, 1, 65535)) return fail("Invalid composite item ID.");
                 }
                 active |= composite.value("chance").toInt() > 0;
             }
@@ -146,7 +157,7 @@ QVariantMap BrushStore::learnBrushSelection(const QString &kind, const QVariantL
 {
     if (!editableBrushKind(kind) || tiles.isEmpty() || tiles.size() > 4096)
         return {{"error", "Invalid or empty selection."}};
-    QMap<int,int> counts;
+    QMap<int, int> counts;
     for (const auto &tile : tiles)
         for (const auto &id : tile.toMap().value("items").toList())
             if (id.toInt() > 0 && id.toInt() <= 65535) ++counts[id.toInt()];
@@ -159,7 +170,7 @@ QVariantMap BrushStore::learnBrushSelection(const QString &kind, const QVariantL
         return {{"draft", draft}, {"unassigned", QVariantList{}}, {"itemCount", counts.size()}};
     }
     // Learn only unambiguous alignments from loaded definitions, never guess from appearance.
-    QHash<int,QSet<QString>> alignments;
+    QHash<int, QSet<QString>> alignments;
     const auto collection = m_rawRoot.value(kind).toObject();
     for (auto brush = collection.begin(); brush != collection.end(); ++brush) {
         const auto alignItems = brush.value().toObject().value("items").toObject();
@@ -189,9 +200,19 @@ QVariantMap BrushStore::learnBrushSelection(const QString &kind, const QVariantL
 using TerrainBorderAlignment::kBorderTypes;
 
 enum {
-    BT_NONE = 0, BT_N = 1, BT_E = 2, BT_S = 3, BT_W = 4,
-    BT_CNW = 5, BT_CNE = 6, BT_CSW = 7, BT_CSE = 8,
-    BT_DNW = 9, BT_DNE = 10, BT_DSE = 11, BT_DSW = 12,
+    BT_NONE = 0,
+    BT_N = 1,
+    BT_E = 2,
+    BT_S = 3,
+    BT_W = 4,
+    BT_CNW = 5,
+    BT_CNE = 6,
+    BT_CSW = 7,
+    BT_CSE = 8,
+    BT_DNW = 9,
+    BT_DNE = 10,
+    BT_DSE = 11,
+    BT_DSW = 12,
 };
 
 int BrushStore::rotatedSelectionBorderItem(int serverId, int quarterTurns) const
@@ -222,7 +243,7 @@ int BrushStore::rotatedSelectionWallItem(int serverId, int quarterTurns) const
 {
     const int turns = ((quarterTurns % 4) + 4) % 4;
     if (turns == 0 || !m_wallByServerId.contains(serverId)) return serverId;
-    static constexpr int half[16] = {0,9,6,3,0,9,6,3,0,9,6,3,0,9,6,3};
+    static constexpr int half[16] = {0, 9, 6, 3, 0, 9, 6, 3, 0, 9, 6, 3, 0, 9, 6, 3};
     int result = 0;
     for (const WallDef &wall : m_walls) {
         for (int slot = 0; slot < 16; ++slot) {
@@ -231,8 +252,8 @@ int BrushStore::rotatedSelectionWallItem(int serverId, int quarterTurns) const
                 if (variants[i].first != serverId) continue;
                 int mask = slot;
                 for (int turn = 0; turn < turns; ++turn)
-                    mask = ((mask & 1) ? 4 : 0) | ((mask & 4) ? 8 : 0)
-                        | ((mask & 8) ? 2 : 0) | ((mask & 2) ? 1 : 0);
+                    mask = ((mask & 1) ? 4 : 0) | ((mask & 4) ? 8 : 0) | ((mask & 8) ? 2 : 0)
+                        | ((mask & 2) ? 1 : 0);
                 const auto &targets = wall.align[wall.align[mask].items.isEmpty() ? half[mask] : mask].items;
                 if (targets.isEmpty()) return serverId;
                 const int candidate = targets[std::min(i, targets.size() - 1)].first;
@@ -244,10 +265,7 @@ int BrushStore::rotatedSelectionWallItem(int serverId, int quarterTurns) const
     return result > 0 ? result : serverId;
 }
 
-BrushStore::BrushStore(QObject *parent)
-    : QObject(parent)
-{
-}
+BrushStore::BrushStore(QObject *parent) : QObject(parent) { }
 
 void BrushStore::clear()
 {
@@ -310,14 +328,23 @@ bool BrushStore::loadForDir(const QString &dirName)
     m_rawRoot = QJsonObject();
 
     m_path = QDir::isAbsolutePath(dirName)
-                 ? QDir(dirName).filePath(QStringLiteral("brushes.json"))
-                 : QDir(dmeDataDir()).filePath(QStringLiteral("%1/brushes.json").arg(dirName));
-    if (!QFile::exists(m_path)) { emit brushesChanged(); return false; }
+        ? QDir(dirName).filePath(QStringLiteral("brushes.json"))
+        : QDir(dmeDataDir()).filePath(QStringLiteral("%1/brushes.json").arg(dirName));
+    if (!QFile::exists(m_path)) {
+        emit brushesChanged();
+        return false;
+    }
 
     QFile f(m_path);
-    if (!f.open(QIODevice::ReadOnly)) { emit brushesChanged(); return false; }
+    if (!f.open(QIODevice::ReadOnly)) {
+        emit brushesChanged();
+        return false;
+    }
     const QJsonDocument doc = QJsonDocument::fromJson(f.readAll());
-    if (!doc.isObject()) { emit brushesChanged(); return false; }
+    if (!doc.isObject()) {
+        emit brushesChanged();
+        return false;
+    }
     m_rawRoot = doc.object();
 
     parseRoot(m_rawRoot);
@@ -338,27 +365,23 @@ void BrushStore::parseRoot(const QJsonObject &root)
             if (slot.isDouble()) {
                 const int id = slot.toInt();
                 if (id > 0) {
-                    node.items.append({ id, 100 });
+                    node.items.append({id, 100});
                     node.totalChance = 100;
                 }
             } else if (slot.isObject()) {
-                const QJsonArray variants = slot.toObject()
-                                                .value(QStringLiteral("variants"))
-                                                .toArray();
+                const QJsonArray variants = slot.toObject().value(QStringLiteral("variants")).toArray();
                 for (const QJsonValue &variantValue : variants) {
                     const QJsonArray pair = variantValue.toArray();
                     if (pair.isEmpty()) continue;
                     const int id = pair.at(0).toInt();
-                    const int chance = pair.size() > 1
-                                           ? std::max(1, pair.at(1).toInt()) : 100;
+                    const int chance = pair.size() > 1 ? std::max(1, pair.at(1).toInt()) : 100;
                     if (id <= 0) continue;
-                    node.items.append({ id, chance });
+                    node.items.append({id, chance});
                     node.totalChance += chance;
                 }
             }
             if (i > 0) {
-                for (const auto &variant : node.items)
-                    m_borderItemIds.insert(variant.first);
+                for (const auto &variant : node.items) m_borderItemIds.insert(variant.first);
             }
         }
         m_borders.insert(it.key(), border);
@@ -418,15 +441,26 @@ void BrushStore::parseRoot(const QJsonObject &root)
                 }
             }
             const bool zilch = bb.to.isEmpty();
-            if (bb.outer) { if (zilch) def.hasZilchOuter = true; else def.hasOuter = true; }
-            else          { if (zilch) def.hasZilchInner = true; else def.hasInner = true; }
+            if (bb.outer) {
+                if (zilch)
+                    def.hasZilchOuter = true;
+                else
+                    def.hasOuter = true;
+            } else {
+                if (zilch)
+                    def.hasZilchInner = true;
+                else
+                    def.hasInner = true;
+            }
         }
 
         const QJsonArray friends = g.value(QStringLiteral("friends")).toArray();
         for (const QJsonValue &v : friends) {
             const QString fn = v.toString();
-            if (fn == QStringLiteral("*")) def.friendsAll = true;
-            else def.friends.insert(fn);
+            if (fn == QStringLiteral("*"))
+                def.friendsAll = true;
+            else
+                def.friends.insert(fn);
         }
 
         m_grounds.insert(it.key(), def);
@@ -452,7 +486,7 @@ void BrushStore::parseRoot(const QJsonObject &root)
                 const int chance = pair.at(1).toInt();
                 if (id <= 0) continue;
                 node.total += chance;
-                node.items.append({ id, node.total });
+                node.items.append({id, node.total});
                 m_wallByServerId.insert(id, it.key());
                 m_wallAlignByServerId.insert(id, align);
             }
@@ -486,10 +520,10 @@ void BrushStore::parseRoot(const QJsonObject &root)
         const bool prefab = d.value(QStringLiteral("prefab")).toBool();
         if (prefab) {
             m_prefabs.insert(it.key());
-            const QString palette = d.value(QStringLiteral("prefab_palette"))
-                                        .toString(QStringLiteral("My Prefabs"));
-            m_prefabPalettes.insert(it.key(), palette.trimmed().isEmpty()
-                                                  ? QStringLiteral("My Prefabs") : palette.trimmed());
+            const QString palette
+                = d.value(QStringLiteral("prefab_palette")).toString(QStringLiteral("My Prefabs"));
+            m_prefabPalettes.insert(
+                it.key(), palette.trimmed().isEmpty() ? QStringLiteral("My Prefabs") : palette.trimmed());
         } else if (def.lookid > 0) {
             m_doodadByServerId.insert(def.lookid, it.key());
         }
@@ -505,7 +539,7 @@ void BrushStore::parseRoot(const QJsonObject &root)
                 const int id = pair.at(0).toInt();
                 const int chance = pair.at(1).toInt();
                 if (id <= 0 || chance <= 0) continue;
-                alt.singles.append({ id, chance });
+                alt.singles.append({id, chance});
                 alt.singleTotal += chance;
             }
 
@@ -547,13 +581,11 @@ void BrushStore::parseRoot(const QJsonObject &root)
         }
     }
 
-    auto parseConnected = [](const QJsonObject &source,
-                             QHash<QString, ConnectedDef> &definitions,
-                             QHash<int, QString> &byServerId) {
+    auto parseConnected = [](const QJsonObject &source, QHash<QString, ConnectedDef> &definitions,
+                              QHash<int, QString> &byServerId) {
         for (auto it = source.begin(); it != source.end(); ++it) {
             ConnectedDef def;
-            const QJsonObject items =
-                it.value().toObject().value(QStringLiteral("items")).toObject();
+            const QJsonObject items = it.value().toObject().value(QStringLiteral("items")).toObject();
             for (auto ai = items.begin(); ai != items.end(); ++ai) {
                 ConnectedDef::Node node;
                 for (const QJsonValue &value : ai.value().toArray()) {
@@ -571,11 +603,9 @@ void BrushStore::parseRoot(const QJsonObject &root)
             if (!def.align.isEmpty()) definitions.insert(it.key(), def);
         }
     };
-    parseConnected(root.value(QStringLiteral("carpets")).toObject(),
-                   m_carpets, m_carpetByServerId);
+    parseConnected(root.value(QStringLiteral("carpets")).toObject(), m_carpets, m_carpetByServerId);
 
-    parseConnected(root.value(QStringLiteral("tables")).toObject(),
-                   m_tables, m_tableByServerId);
+    parseConnected(root.value(QStringLiteral("tables")).toObject(), m_tables, m_tableByServerId);
 }
 
 bool BrushStore::groundBrushHasOptional(const QString &name) const
@@ -617,8 +647,8 @@ int BrushStore::doorBrushItem(int wallServerId, int exampleDoorId) const
     int fallback = 0;
     for (auto it = m_doors.cbegin(); it != m_doors.cend(); ++it) {
         const DoorDef &candidate = it.value();
-        if (candidate.brush != wallBrush || candidate.align != wallAlign
-            || candidate.type != example->type || candidate.open != wantOpen) {
+        if (candidate.brush != wallBrush || candidate.align != wallAlign || candidate.type != example->type
+            || candidate.open != wantOpen) {
             continue;
         }
         if (wantOpen || !candidate.locked) return it.key();
@@ -627,9 +657,8 @@ int BrushStore::doorBrushItem(int wallServerId, int exampleDoorId) const
     return fallback;
 }
 
-int BrushStore::pickConnectedItem(const ConnectedDef &def,
-                                  const QString &alignment,
-                                  const QString &fallback) const
+int BrushStore::pickConnectedItem(
+    const ConnectedDef &def, const QString &alignment, const QString &fallback) const
 {
     auto it = def.align.constFind(alignment);
     if (it == def.align.cend() || it->items.isEmpty()) {
@@ -644,40 +673,57 @@ int BrushStore::pickConnectedItem(const ConnectedDef &def,
     return it->items.back().first;
 }
 
-int BrushStore::computeCarpetItem(const QString &name, bool nw, bool n, bool ne,
-                                  bool w, bool e, bool sw, bool s, bool se) const
+int BrushStore::computeCarpetItem(
+    const QString &name, bool nw, bool n, bool ne, bool w, bool e, bool sw, bool s, bool se) const
 {
     auto it = m_carpets.constFind(name);
     if (it == m_carpets.cend()) return 0;
 
     QString alignment = QStringLiteral("center");
-    if (!n && !w && (e || s)) alignment = QStringLiteral("cnw");
-    else if (!n && !e && (w || s)) alignment = QStringLiteral("cne");
-    else if (!s && !e && (w || n)) alignment = QStringLiteral("cse");
-    else if (!s && !w && (e || n)) alignment = QStringLiteral("csw");
-    else if (!n && (w || e)) alignment = QStringLiteral("n");
-    else if (!e && (n || s)) alignment = QStringLiteral("e");
-    else if (!s && (w || e)) alignment = QStringLiteral("s");
-    else if (!w && (n || s)) alignment = QStringLiteral("w");
-    else if (n && w && !nw) alignment = QStringLiteral("dnw");
-    else if (n && e && !ne) alignment = QStringLiteral("dne");
-    else if (s && e && !se) alignment = QStringLiteral("dse");
-    else if (s && w && !sw) alignment = QStringLiteral("dsw");
+    if (!n && !w && (e || s))
+        alignment = QStringLiteral("cnw");
+    else if (!n && !e && (w || s))
+        alignment = QStringLiteral("cne");
+    else if (!s && !e && (w || n))
+        alignment = QStringLiteral("cse");
+    else if (!s && !w && (e || n))
+        alignment = QStringLiteral("csw");
+    else if (!n && (w || e))
+        alignment = QStringLiteral("n");
+    else if (!e && (n || s))
+        alignment = QStringLiteral("e");
+    else if (!s && (w || e))
+        alignment = QStringLiteral("s");
+    else if (!w && (n || s))
+        alignment = QStringLiteral("w");
+    else if (n && w && !nw)
+        alignment = QStringLiteral("dnw");
+    else if (n && e && !ne)
+        alignment = QStringLiteral("dne");
+    else if (s && e && !se)
+        alignment = QStringLiteral("dse");
+    else if (s && w && !sw)
+        alignment = QStringLiteral("dsw");
     return pickConnectedItem(*it, alignment, QStringLiteral("center"));
 }
 
-int BrushStore::computeTableItem(const QString &name, bool n, bool w,
-                                 bool e, bool s) const
+int BrushStore::computeTableItem(const QString &name, bool n, bool w, bool e, bool s) const
 {
     auto it = m_tables.constFind(name);
     if (it == m_tables.cend()) return 0;
     QString alignment = QStringLiteral("alone");
-    if (w && e) alignment = QStringLiteral("horizontal");
-    else if (n && s) alignment = QStringLiteral("vertical");
-    else if (w) alignment = QStringLiteral("east");
-    else if (e) alignment = QStringLiteral("west");
-    else if (n) alignment = QStringLiteral("south");
-    else if (s) alignment = QStringLiteral("north");
+    if (w && e)
+        alignment = QStringLiteral("horizontal");
+    else if (n && s)
+        alignment = QStringLiteral("vertical");
+    else if (w)
+        alignment = QStringLiteral("east");
+    else if (e)
+        alignment = QStringLiteral("west");
+    else if (n)
+        alignment = QStringLiteral("south");
+    else if (s)
+        alignment = QStringLiteral("north");
     return pickConnectedItem(*it, alignment, QStringLiteral("alone"));
 }
 
@@ -704,8 +750,7 @@ bool BrushStore::applyRawAndSave()
 QStringList BrushStore::prefabPaletteNames() const
 {
     QSet<QString> unique;
-    for (auto it = m_prefabPalettes.cbegin(); it != m_prefabPalettes.cend(); ++it)
-        unique.insert(it.value());
+    for (auto it = m_prefabPalettes.cbegin(); it != m_prefabPalettes.cend(); ++it) unique.insert(it.value());
     QStringList result(unique.begin(), unique.end());
     result.sort(Qt::CaseInsensitive);
     return result;
@@ -789,13 +834,11 @@ int BrushStore::prefabLookId(const QString &name) const
     return def ? def->lookid : 0;
 }
 
-QVariantMap BrushStore::saveRandomDoodad(const QString &name, const QString &palette,
-                                        const QVariantList &items, const QString &originalName)
+QVariantMap BrushStore::saveRandomDoodad(
+    const QString &name, const QString &palette, const QVariantList &items, const QString &originalName)
 {
-    if (m_path.isEmpty())
-        return {{"success", false}, {"error", "Load a client before saving a doodad."}};
-    if (palette.trimmed().isEmpty())
-        return {{"success", false}, {"error", "Choose a doodad palette."}};
+    if (m_path.isEmpty()) return {{"success", false}, {"error", "Load a client before saving a doodad."}};
+    if (palette.trimmed().isEmpty()) return {{"success", false}, {"error", "Choose a doodad palette."}};
     if (!originalName.isEmpty() && !m_prefabs.contains(originalName))
         return {{"success", false}, {"error", "The original doodad no longer exists. Reload it first."}};
 
@@ -816,17 +859,15 @@ QVariantMap BrushStore::saveRandomDoodad(const QString &name, const QString &pal
         return {{"success", false}, {"error", "Add at least one item with a positive weight."}};
     const QVariantMap alternate{{"singles", singles}, {"composites", QVariantList{}}};
     return saveAdvancedBrush("doodads", name, originalName,
-                             {{"lookid", lookid}, {"prefab", true},
-                              {"prefab_palette", palette.trimmed()}, {"composer_mode", "random"},
-                              {"alternates", QVariantList{alternate}}});
+        {{"lookid", lookid}, {"prefab", true}, {"prefab_palette", palette.trimmed()},
+            {"composer_mode", "random"}, {"alternates", QVariantList{alternate}}});
 }
 
-bool BrushStore::savePrefab(const QString &nameValue, const QString &paletteValue,
-                            const QVariantList &tiles)
+bool BrushStore::savePrefab(const QString &nameValue, const QString &paletteValue, const QVariantList &tiles)
 {
     const QString name = nameValue.trimmed();
-    const QString palette = paletteValue.trimmed().isEmpty()
-                                ? QStringLiteral("My Prefabs") : paletteValue.trimmed();
+    const QString palette
+        = paletteValue.trimmed().isEmpty() ? QStringLiteral("My Prefabs") : paletteValue.trimmed();
     if (name.isEmpty() || tiles.isEmpty() || m_path.isEmpty()) return false;
     if (m_doodads.contains(name) && !m_prefabs.contains(name)) return false;
 
@@ -878,8 +919,7 @@ void BrushStore::deletePrefab(const QString &name)
     applyRawAndSave();
 }
 
-bool BrushStore::renamePrefabPalette(const QString &oldNameValue,
-                                     const QString &newNameValue)
+bool BrushStore::renamePrefabPalette(const QString &oldNameValue, const QString &newNameValue)
 {
     const QString oldName = oldNameValue.trimmed();
     const QString newName = newNameValue.trimmed();
@@ -954,11 +994,10 @@ QStringList BrushStore::wallBrushNames() const
     return l;
 }
 
-static QString borderKeyFor(const QString &name, const QString &to,
-                            const QString &align)
+static QString borderKeyFor(const QString &name, const QString &to, const QString &align)
 {
-    const QString suffix = to.isEmpty() ? QStringLiteral("empty")
-                          : (to == QStringLiteral("*") ? QStringLiteral("any") : to);
+    const QString suffix
+        = to.isEmpty() ? QStringLiteral("empty") : (to == QStringLiteral("*") ? QStringLiteral("any") : to);
     return QStringLiteral("gb_%1__%2_%3").arg(name, align, suffix);
 }
 
@@ -973,8 +1012,7 @@ QStringList BrushStore::searchAliasesForServerId(int serverId) const
 {
     QStringList aliases = m_borderBrushAliases.value(serverId);
     const auto appendUnique = [&aliases](const QString &name) {
-        if (!name.isEmpty() && !aliases.contains(name, Qt::CaseInsensitive))
-            aliases.append(name);
+        if (!name.isEmpty() && !aliases.contains(name, Qt::CaseInsensitive)) aliases.append(name);
     };
     appendUnique(m_groundByServerId.value(serverId));
     appendUnique(m_wallByServerId.value(serverId));
@@ -992,8 +1030,7 @@ QVariantMap BrushStore::groundBrushEdit(const QString &name) const
     QVariantList itemsOut;
     QVariantList bordersOut;
     QVariantList optionalOut;
-    for (int i = 0; i < 13; ++i)
-        optionalOut.append(QVariant::fromValue(QVariantList()));
+    for (int i = 0; i < 13; ++i) optionalOut.append(QVariant::fromValue(QVariantList()));
 
     const auto editVariants = [](const QJsonValue &slot) {
         QVariantList variantsOut;
@@ -1006,25 +1043,21 @@ QVariantMap BrushStore::groundBrushEdit(const QString &name) const
                 variantsOut.append(variant);
             }
         } else if (slot.isObject()) {
-            const QJsonArray variants = slot.toObject()
-                                            .value(QStringLiteral("variants"))
-                                            .toArray();
+            const QJsonArray variants = slot.toObject().value(QStringLiteral("variants")).toArray();
             for (const QJsonValue &variantValue : variants) {
                 const QJsonArray pair = variantValue.toArray();
                 if (pair.isEmpty() || pair.at(0).toInt() <= 0) continue;
                 QVariantMap variant;
                 variant.insert(QStringLiteral("id"), pair.at(0).toInt());
-                variant.insert(QStringLiteral("chance"), pair.size() > 1
-                                                           ? std::max(1, pair.at(1).toInt())
-                                                           : 100);
+                variant.insert(
+                    QStringLiteral("chance"), pair.size() > 1 ? std::max(1, pair.at(1).toInt()) : 100);
                 variantsOut.append(variant);
             }
         }
         return variantsOut;
     };
 
-    const QJsonObject g = m_rawRoot.value(QStringLiteral("grounds"))
-                              .toObject().value(name).toObject();
+    const QJsonObject g = m_rawRoot.value(QStringLiteral("grounds")).toObject().value(name).toObject();
     if (!g.isEmpty()) {
         out.insert(QStringLiteral("zorder"), g.value(QStringLiteral("zorder")).toInt());
         for (const QJsonValue &v : g.value(QStringLiteral("items")).toArray()) {
@@ -1043,9 +1076,8 @@ QVariantMap BrushStore::groundBrushEdit(const QString &name) const
         if (!optionalKey.isEmpty()) {
             optionalOut.clear();
             for (int i = 0; i < 13; ++i) {
-                const QVariantList variants = i < optionalArray.size()
-                                                  ? editVariants(optionalArray.at(i))
-                                                  : QVariantList();
+                const QVariantList variants
+                    = i < optionalArray.size() ? editVariants(optionalArray.at(i)) : QVariantList();
                 optionalOut.append(QVariant::fromValue(variants));
             }
         }
@@ -1054,9 +1086,9 @@ QVariantMap BrushStore::groundBrushEdit(const QString &name) const
         for (const QJsonValue &bv : g.value(QStringLiteral("borders")).toArray()) {
             const QJsonObject bo = bv.toObject();
             const QString to = bo.value(QStringLiteral("to")).toString();
-            const QString align = bo.value(QStringLiteral("align")).toString()
-                                      == QStringLiteral("inner")
-                                  ? QStringLiteral("inner") : QStringLiteral("outer");
+            const QString align = bo.value(QStringLiteral("align")).toString() == QStringLiteral("inner")
+                ? QStringLiteral("inner")
+                : QStringLiteral("outer");
             const QString dedup = to + QLatin1Char('|') + align;
             if (seen.contains(dedup)) continue;
             seen.insert(dedup);
@@ -1064,9 +1096,7 @@ QVariantMap BrushStore::groundBrushEdit(const QString &name) const
             const QJsonArray arr = bordersMap.value(bkey).toArray();
             QVariantList tiles;
             for (int i = 0; i < 13; ++i) {
-                const QVariantList variants = i < arr.size()
-                                                  ? editVariants(arr.at(i))
-                                                  : QVariantList();
+                const QVariantList variants = i < arr.size() ? editVariants(arr.at(i)) : QVariantList();
                 tiles.append(QVariant::fromValue(variants));
             }
             QVariantMap block;
@@ -1082,11 +1112,8 @@ QVariantMap BrushStore::groundBrushEdit(const QString &name) const
     return out;
 }
 
-bool BrushStore::saveGroundBrush(const QString &name, int zorder,
-                                 const QVariantList &items,
-                                 const QVariantList &borderBlocks,
-                                 const QVariantList &optionalTiles,
-                                 const QString &originalName)
+bool BrushStore::saveGroundBrush(const QString &name, int zorder, const QVariantList &items,
+    const QVariantList &borderBlocks, const QVariantList &optionalTiles, const QString &originalName)
 {
     if (name.trimmed().isEmpty() || items.isEmpty()) return false;
 
@@ -1106,7 +1133,7 @@ bool BrushStore::saveGroundBrush(const QString &name, int zorder,
         const int ch = std::max(1, m.value(QStringLiteral("chance")).toInt());
         if (id <= 0) continue;
         if (lookid == 0) lookid = id;
-        itemsArr.append(QJsonArray{ id, ch });
+        itemsArr.append(QJsonArray{id, ch});
     }
     if (itemsArr.isEmpty()) return false;
 
@@ -1122,9 +1149,7 @@ bool BrushStore::saveGroundBrush(const QString &name, int zorder,
             const QVariantMap variant = variantValue.toMap();
             const int id = variant.value(QStringLiteral("id")).toInt();
             if (id <= 0) continue;
-            stored.append(QJsonArray{
-                id, std::max(1, variant.value(QStringLiteral("chance"), 100).toInt())
-            });
+            stored.append(QJsonArray{id, std::max(1, variant.value(QStringLiteral("chance"), 100).toInt())});
         }
         if (stored.isEmpty()) return 0;
         // Keep the original compact representation whenever a slot has one
@@ -1139,17 +1164,15 @@ bool BrushStore::saveGroundBrush(const QString &name, int zorder,
     for (const QVariant &bv : borderBlocks) {
         const QVariantMap bm = bv.toMap();
         const QString to = bm.value(QStringLiteral("to")).toString();
-        const QString align = bm.value(QStringLiteral("align")).toString()
-                                      == QStringLiteral("inner")
-                                  ? QStringLiteral("inner")
-                                  : QStringLiteral("outer");
+        const QString align = bm.value(QStringLiteral("align")).toString() == QStringLiteral("inner")
+            ? QStringLiteral("inner")
+            : QStringLiteral("outer");
         const QVariantList tiles = bm.value(QStringLiteral("tiles")).toList();
 
         bool any = false;
         QJsonArray arr;
         for (int i = 0; i < 13; ++i) {
-            const QJsonValue stored = i < tiles.size() ? saveVariants(tiles.at(i))
-                                                        : QJsonValue(0);
+            const QJsonValue stored = i < tiles.size() ? saveVariants(tiles.at(i)) : QJsonValue(0);
             arr.append(stored);
             if (i > 0 && !(stored.isDouble() && stored.toInt() == 0)) any = true;
         }
@@ -1167,8 +1190,8 @@ bool BrushStore::saveGroundBrush(const QString &name, int zorder,
     QJsonArray optionalArray;
     bool hasOptional = false;
     for (int i = 0; i < 13; ++i) {
-        const QJsonValue stored = i < optionalTiles.size()
-                                      ? saveVariants(optionalTiles.at(i)) : QJsonValue(0);
+        const QJsonValue stored
+            = i < optionalTiles.size() ? saveVariants(optionalTiles.at(i)) : QJsonValue(0);
         optionalArray.append(stored);
         if (i > 0 && !(stored.isDouble() && stored.toInt() == 0)) hasOptional = true;
     }
@@ -1206,8 +1229,7 @@ bool BrushStore::saveGroundBrush(const QString &name, int zorder,
             QJsonArray friends = ground.value(QStringLiteral("friends")).toArray();
             for (int i = 0; i < friends.size(); ++i)
                 if (friends.at(i).toString() == sourceName) friends[i] = name;
-            if (ground.contains(QStringLiteral("friends")))
-                ground.insert(QStringLiteral("friends"), friends);
+            if (ground.contains(QStringLiteral("friends"))) ground.insert(QStringLiteral("friends"), friends);
             grounds.insert(key, ground);
         }
     }
@@ -1243,8 +1265,7 @@ QVariantList BrushStore::wallBrushEdit(const QString &name) const
 {
     QVariantList out;
     for (int i = 0; i < 17; ++i) out.append(0);
-    const QJsonObject w = m_rawRoot.value(QStringLiteral("walls"))
-                              .toObject().value(name).toObject();
+    const QJsonObject w = m_rawRoot.value(QStringLiteral("walls")).toObject().value(name).toObject();
     const QJsonObject items = w.value(QStringLiteral("items")).toObject();
     for (auto it = items.begin(); it != items.end(); ++it) {
         const int align = it.key().toInt();
@@ -1279,12 +1300,10 @@ QVector<BrushStore::DoodadTile> BrushStore::doodadPreviewTiles(const QString &na
     if (!def) return {};
 
     for (const DoodadDef::Alt &alt : def->alts)
-        if (!alt.composites.isEmpty())
-            return alt.composites.front().tiles;
+        if (!alt.composites.isEmpty()) return alt.composites.front().tiles;
 
     for (const DoodadDef::Alt &alt : def->alts)
-        if (!alt.singles.isEmpty())
-            return { DoodadTile{ 0, 0, 0, { alt.singles.front().first } } };
+        if (!alt.singles.isEmpty()) return {DoodadTile{0, 0, 0, {alt.singles.front().first}}};
     return {};
 }
 
@@ -1293,8 +1312,7 @@ int BrushStore::doodadVariantCount(const QString &name) const
     const DoodadDef *def = doodadDef(name);
     if (!def) return 0;
     int n = 0;
-    for (const DoodadDef::Alt &alt : def->alts)
-        n += alt.singles.size() + alt.composites.size();
+    for (const DoodadDef::Alt &alt : def->alts) n += alt.singles.size() + alt.composites.size();
     return n;
 }
 
@@ -1310,8 +1328,9 @@ QVector<BrushStore::DoodadTile> BrushStore::doodadVariantTiles(const QString &na
     for (const DoodadDef::Alt &alt : def->alts) {
         for (const QPair<int, int> &s : alt.singles) {
             if (i++ == index) {
-                DoodadTile t; t.items.append(s.first);
-                return { t };
+                DoodadTile t;
+                t.items.append(s.first);
+                return {t};
             }
         }
         for (const DoodadDef::Composite &c : alt.composites) {
@@ -1349,8 +1368,7 @@ QVector<BrushStore::DoodadTile> BrushStore::pickDoodad(const QString &name) cons
 
     static thread_local std::mt19937 rng(std::random_device{}());
 
-    const DoodadDef::Alt &alt =
-        def->alts[std::uniform_int_distribution<int>(0, def->alts.size() - 1)(rng)];
+    const DoodadDef::Alt &alt = def->alts[std::uniform_int_distribution<int>(0, def->alts.size() - 1)(rng)];
 
     const int total = alt.singleTotal + alt.compositeTotal;
     if (total <= 0) return {};
@@ -1359,14 +1377,18 @@ QVector<BrushStore::DoodadTile> BrushStore::pickDoodad(const QString &name) cons
     if (r <= alt.singleTotal) {
         for (const auto &s : alt.singles) {
             if (r <= s.second) {
-                DoodadTile t; t.dx = 0; t.dy = 0; t.items.append(s.first);
-                return { t };
+                DoodadTile t;
+                t.dx = 0;
+                t.dy = 0;
+                t.items.append(s.first);
+                return {t};
             }
             r -= s.second;
         }
         if (!alt.singles.isEmpty()) {
-            DoodadTile t; t.items.append(alt.singles.front().first);
-            return { t };
+            DoodadTile t;
+            t.items.append(alt.singles.front().first);
+            return {t};
         }
         return {};
     }
@@ -1415,8 +1437,8 @@ int BrushStore::computeWallItem(const QString &name, bool n, bool w, bool e, boo
 
     const int tiledata = (n ? 1 : 0) | (w ? 2 : 0) | (e ? 4 : 0) | (s ? 8 : 0);
 
-    static const int kFull[16] = { 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 };
-    static const int kHalf[16] = { 0,9,6,3, 0,9,6,3, 0,9,6,3, 0,9,6,3 };
+    static const int kFull[16] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15};
+    static const int kHalf[16] = {0, 9, 6, 3, 0, 9, 6, 3, 0, 9, 6, 3, 0, 9, 6, 3};
 
     for (int pass = 0; pass < 2; ++pass) {
         const int align = (pass == 0) ? kFull[tiledata] : kHalf[tiledata];
@@ -1442,8 +1464,7 @@ int BrushStore::pickGroundItem(const QString &name) const
 
 bool BrushStore::friendOf(const GroundDef &self, const QString &otherName) const
 {
-    if (self.friendsAll || self.friends.contains(otherName))
-        return !self.hateFriends;
+    if (self.friendsAll || self.friends.contains(otherName)) return !self.hateFriends;
     return self.hateFriends;
 }
 
@@ -1501,37 +1522,55 @@ QString BrushStore::getBrushTo(const QString &firstName, const QString &secondNa
     return QString();
 }
 
-QVector<int> BrushStore::computeBorderItems(const QString &center, const QStringList &neighbours8,
-                                            bool tileHasOptional) const
+QVector<int> BrushStore::computeBorderItems(
+    const QString &center, const QStringList &neighbours8, bool tileHasOptional) const
 {
     QVector<int> result;
     if (neighbours8.size() < 8) return result;
 
     const GroundDef *borderBrush = groundDef(center);
 
-    struct NB { bool visited; QString name; const GroundDef *brush; };
+    struct NB {
+        bool visited;
+        QString name;
+        const GroundDef *brush;
+    };
+
     NB nb[8];
     for (int i = 0; i < 8; ++i) {
         const GroundDef *d = groundDef(neighbours8.at(i));
-        nb[i] = { false, d ? neighbours8.at(i) : QString(), d };
+        nb[i] = {false, d ? neighbours8.at(i) : QString(), d};
     }
 
-    struct Cluster { quint32 alignment; int z; const BorderDef *border; };
+    struct Cluster {
+        quint32 alignment;
+        int z;
+        const BorderDef *border;
+    };
+
     QVector<Cluster> borderList;
 
     for (int i = 0; i < 8; ++i) {
-        if (nb[i].visited) { continue; }
+        if (nb[i].visited) {
+            continue;
+        }
         const GroundDef *other = nb[i].brush;
         const QString &otherName = nb[i].name;
 
         if (borderBrush) {
             if (other) {
-                if (otherName == center) { nb[i].visited = true; continue; }
+                if (otherName == center) {
+                    nb[i].visited = true;
+                    continue;
+                }
 
                 if (other->outerBorderFlag() || borderBrush->innerBorderFlag()) {
                     bool onlyMountain = false;
                     if (friendOf(*other, center) || friendOf(*borderBrush, otherName)) {
-                        if (!other->hasOptional()) { nb[i].visited = true; continue; }
+                        if (!other->hasOptional()) {
+                            nb[i].visited = true;
+                            continue;
+                        }
                         onlyMountain = true;
                     }
 
@@ -1545,7 +1584,7 @@ QVector<int> BrushStore::computeBorderItems(const QString &center, const QString
 
                     if (tiledata != 0) {
                         if (other->hasOptional() && tileHasOptional) {
-                            borderList.push_back({ tiledata, 0x7FFFFFFF, borderTiles(other->optional) });
+                            borderList.push_back({tiledata, 0x7FFFFFFF, borderTiles(other->optional)});
                             if (other->useSoloOptional) onlyMountain = true;
                         }
                         if (!onlyMountain) {
@@ -1561,7 +1600,7 @@ QVector<int> BrushStore::computeBorderItems(const QString &center, const QString
                                         break;
                                     }
                                 }
-                                if (!found) borderList.push_back({ tiledata, other->zorder, bt });
+                                if (!found) borderList.push_back({tiledata, other->zorder, bt});
                             }
                         }
                     }
@@ -1576,7 +1615,7 @@ QVector<int> BrushStore::computeBorderItems(const QString &center, const QString
                 }
                 if (tiledata != 0) {
                     const QString key = getBrushTo(center, QString());
-                    if (!key.isEmpty()) borderList.push_back({ tiledata, 5000, borderTiles(key) });
+                    if (!key.isEmpty()) borderList.push_back({tiledata, 5000, borderTiles(key)});
                 }
                 nb[i].visited = true;
                 continue;
@@ -1591,16 +1630,16 @@ QVector<int> BrushStore::computeBorderItems(const QString &center, const QString
             }
             if (tiledata != 0) {
                 const QString key = getBrushTo(QString(), otherName);
-                if (!key.isEmpty()) borderList.push_back({ tiledata, other->zorder, borderTiles(key) });
+                if (!key.isEmpty()) borderList.push_back({tiledata, other->zorder, borderTiles(key)});
                 if (other->hasOptional() && tileHasOptional)
-                    borderList.push_back({ tiledata, 0x7FFFFFFF, borderTiles(other->optional) });
+                    borderList.push_back({tiledata, 0x7FFFFFFF, borderTiles(other->optional)});
             }
         }
         nb[i].visited = true;
     }
 
-    std::sort(borderList.begin(), borderList.end(),
-              [](const Cluster &a, const Cluster &b) { return a.z < b.z; });
+    std::sort(
+        borderList.begin(), borderList.end(), [](const Cluster &a, const Cluster &b) { return a.z < b.z; });
 
     while (!borderList.isEmpty()) {
         const Cluster c = borderList.back();
@@ -1650,32 +1689,43 @@ QVector<int> BrushStore::computeBorderItems(const QString &center, const QString
 QJsonObject BrushStore::generationCatalog() const
 {
     const auto weighted = [](const QVector<QPair<int, int>> &entries, bool cumulative) {
-        QJsonArray result; int previous = 0;
+        QJsonArray result;
+        int previous = 0;
         for (const auto &entry : entries) {
             const int weight = cumulative ? entry.second - previous : entry.second;
             previous = entry.second;
-            if (entry.first > 0 && weight > 0) result.append(QJsonObject{{"id", entry.first}, {"weight", weight}});
+            if (entry.first > 0 && weight > 0)
+                result.append(QJsonObject{{"id", entry.first}, {"weight", weight}});
         }
         return result;
     };
     const auto borderSlots = [&](const QString &key) {
-        QJsonArray result; const auto border = m_borders.value(key);
+        QJsonArray result;
+        const auto border = m_borders.value(key);
         for (const auto &node : border.align) result.append(weighted(node.items, false));
         return result;
     };
     QJsonArray grounds, walls, prefabs, table;
     for (const auto &name : groundBrushNames()) {
-        const auto &g = m_grounds[name]; QJsonArray borders, friends;
-        auto sortedFriends = g.friends.values(); sortedFriends.sort();
+        const auto &g = m_grounds[name];
+        QJsonArray borders, friends;
+        auto sortedFriends = g.friends.values();
+        sortedFriends.sort();
         for (const auto &f : sortedFriends) friends.append(f);
         if (g.friendsAll) friends.append("*");
-        for (const auto &b : g.borders) borders.append(QJsonObject{{"key", b.borderKey}, {"to", b.to}, {"align", b.outer ? "outer" : "inner"}, {"slots", borderSlots(b.borderKey)}});
-        const auto items = weighted(g.items, true); if (items.isEmpty()) continue;
-        grounds.append(QJsonObject{{"name", name}, {"items", items}, {"zorder", g.zorder}, {"borders", borders},
-            {"friends", friends}, {"hate_friends", g.hateFriends}, {"optional", g.optional.isEmpty() ? QJsonArray{} : borderSlots(g.optional)}, {"solo_optional", g.useSoloOptional}});
+        for (const auto &b : g.borders)
+            borders.append(QJsonObject{{"key", b.borderKey}, {"to", b.to},
+                {"align", b.outer ? "outer" : "inner"}, {"slots", borderSlots(b.borderKey)}});
+        const auto items = weighted(g.items, true);
+        if (items.isEmpty()) continue;
+        grounds.append(QJsonObject{{"name", name}, {"items", items}, {"zorder", g.zorder},
+            {"borders", borders}, {"friends", friends}, {"hate_friends", g.hateFriends},
+            {"optional", g.optional.isEmpty() ? QJsonArray{} : borderSlots(g.optional)},
+            {"solo_optional", g.useSoloOptional}});
     }
     for (const auto &name : wallBrushNames()) {
-        QJsonArray nodes; for (const auto &n : m_walls[name].align) nodes.append(weighted(n.items, true));
+        QJsonArray nodes;
+        for (const auto &n : m_walls[name].align) nodes.append(weighted(n.items, true));
         walls.append(QJsonObject{{"name", name}, {"slots", nodes}});
     }
     for (const auto &name : doodadBrushNames()) {
@@ -1683,8 +1733,10 @@ QJsonObject BrushStore::generationCatalog() const
         for (int i = 0; i < doodadVariantCount(name); ++i) {
             QJsonArray tiles;
             for (const auto &t : doodadVariantTiles(name, i)) {
-                QJsonArray items; for (int id : t.items) items.append(id);
-                if (!items.isEmpty()) tiles.append(QJsonObject{{"dx", t.dx}, {"dy", t.dy}, {"dz", t.dz}, {"items", items}});
+                QJsonArray items;
+                for (int id : t.items) items.append(id);
+                if (!items.isEmpty())
+                    tiles.append(QJsonObject{{"dx", t.dx}, {"dy", t.dy}, {"dz", t.dz}, {"items", items}});
             }
             if (!tiles.isEmpty()) variants.append(tiles);
         }

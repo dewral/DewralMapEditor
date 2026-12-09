@@ -71,7 +71,8 @@ Item {
         dispatch();
     }
     function failEditor(message) {
-        pendingOperation = null; preparingEditor = false;
+        pendingOperation = null;
+        preparingEditor = false;
         startupWindow.loadingMap = false;
         operationFailed(message);
     }
@@ -91,8 +92,11 @@ Item {
         }
     }
     function removeRecent(path) {
-        if(editorController)editorController.removeRecent(path);
-        else {startupRecent=startupRecent.filter(p=>p!==path);settings.recentMapsJson=JSON.stringify(startupRecent);}
+        if (editorController) editorController.removeRecent(path);
+        else {
+            startupRecent = startupRecent.filter(p => p !== path);
+            settings.recentMapsJson = JSON.stringify(startupRecent);
+        }
     }
     function loadEverything(path, key) { return request({kind:"open",path:path,key:key}); }
     function createNewMap(key, width, height) { return request({kind:"new",key:key,width:width,height:height}); }

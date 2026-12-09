@@ -36,7 +36,10 @@ function release(heldKeys, key, autoRepeat) {
 }
 
 function vector(heldKeys) {
-    let left = false, right = false, up = false, down = false;
+    let left = false,
+        right = false,
+        up = false,
+        down = false;
     for (const key of Object.keys(heldKeys)) {
         const movement = heldKeys[key];
         left = left || movement.dx < 0;
@@ -48,7 +51,10 @@ function vector(heldKeys) {
     let dy = (down ? 1 : 0) - (up ? 1 : 0);
     // Keep the preview's dedicated diagonal keys and their existing precedence.
     for (const key of [Qt.Key_Home, Qt.Key_PageUp, Qt.Key_End, Qt.Key_PageDown]) {
-        if (heldKeys[key]) { dx = heldKeys[key].dx; dy = heldKeys[key].dy; }
+        if (heldKeys[key]) {
+            dx = heldKeys[key].dx;
+            dy = heldKeys[key].dy;
+        }
     }
-    return {dx: dx, dy: dy};
+    return { dx: dx, dy: dy };
 }

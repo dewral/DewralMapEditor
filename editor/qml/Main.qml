@@ -27,7 +27,8 @@ Item {
         onLoaded: session.attachEditor(item)
         onStatusChanged: {
             if (status === Loader.Error) {
-                editor.active = false; editor.source = "";
+                editor.active = false;
+                editor.source = "";
                 session.failEditor("Could not load the editor interface.");
             }
         }
@@ -42,12 +43,16 @@ Item {
         return editor.status === Loader.Ready;
     }
     // Diagnostic callers explicitly request the editor before attaching probes.
-    function smokeClientProfiles(folder,showManager) {
-        if(showManager){welcome.openClientProfiles();return true;}
-        session.profiles.setVersionFolder("772",folder);
-        preferences.selectedClientKey="772";
-        session.startupRecent=["C:/maps/temple.otbm","C:/maps/underground.otbm"];
-        welcome.width=1000;welcome.height=660;
+    function smokeClientProfiles(folder, showManager) {
+        if (showManager) {
+            welcome.openClientProfiles();
+            return true;
+        }
+        session.profiles.setVersionFolder("772", folder);
+        preferences.selectedClientKey = "772";
+        session.startupRecent = ["C:/maps/temple.otbm", "C:/maps/underground.otbm"];
+        welcome.width = 1000;
+        welcome.height = 660;
         return true;
     }
     function prepareProfileEditor() { return prepareEditor(true); }

@@ -20,7 +20,10 @@ Item {
         property var recentMaps: []
         property string pendingKey: ""
         property string pendingMapPath: ""
-        function loadEverything(path, key) { scene.calls.push(["open",path,key]); return true; }
+        function loadEverything(path, key) {
+            scene.calls.push(["open", path, key]);
+            return true;
+        }
         function createNewMap(key,w,h) { scene.calls.push(["new",key,w,h]); }
         function recoverPreviousSession() { scene.calls.push(["recover"]); }
     }
@@ -36,17 +39,23 @@ Item {
     TestCase {
         name: "ApplicationSession"
         when: windowShown
-        function init() { scene.requests=0; scene.calls=[]; welcome.loadingMap=false; }
+        function init() {
+            scene.requests = 0;
+            scene.calls = [];
+            welcome.loadingMap = false;
+        }
         function test_startupHasNoViewportAndDefersRequests() {
-            const session=createTemporaryObject(sessionFactory,scene);
-            verify(session); compare(session.profiles.mapView,null);
-            compare(session.editorWindow,null);
-            verify(session.loadEverything("map.otbm","860"));
-            compare(scene.requests,1); compare(scene.calls.length,0);
-            verify(!session.loadEverything("other.otbm","860"));
+            const session = createTemporaryObject(sessionFactory, scene);
+            verify(session);
+            compare(session.profiles.mapView, null);
+            compare(session.editorWindow, null);
+            verify(session.loadEverything("map.otbm", "860"));
+            compare(scene.requests, 1);
+            compare(scene.calls.length, 0);
+            verify(!session.loadEverything("other.otbm", "860"));
             session.attachEditor(editorWindow);
-            compare(scene.calls,[ ["open","map.otbm","860"] ]);
-            compare(session.pendingOperation,null);
+            compare(scene.calls, [["open", "map.otbm", "860"]]);
+            compare(session.pendingOperation, null);
         }
         function test_newAndRecoveryAreDispatchedOnce() {
             const session=createTemporaryObject(sessionFactory,scene);
@@ -59,12 +68,13 @@ Item {
             compare(scene.requests,1);
         }
         function test_failureKeepsWelcomeUsable() {
-            const session=createTemporaryObject(sessionFactory,scene);
-            verify(session.loadEverything("map.otbm","860"));
+            const session = createTemporaryObject(sessionFactory, scene);
+            verify(session.loadEverything("map.otbm", "860"));
             session.failEditor("Failed");
-            compare(session.pendingOperation,null); verify(!welcome.loadingMap);
-            verify(session.createNewMap("860",128,128));
-            compare(scene.requests,2);
+            compare(session.pendingOperation, null);
+            verify(!welcome.loadingMap);
+            verify(session.createNewMap("860", 128, 128));
+            compare(scene.requests, 2);
         }
     }
 }

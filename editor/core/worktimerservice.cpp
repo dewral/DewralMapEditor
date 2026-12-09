@@ -27,7 +27,8 @@ constexpr auto kOperations = "operations";
 constexpr auto kTiles = "changedTiles";
 }
 
-WorkTimerService::WorkTimerService(DocumentManager *documents, QObject *parent, const QString &storageDirectory, const Clock &clock)
+WorkTimerService::WorkTimerService(
+    DocumentManager *documents, QObject *parent, const QString &storageDirectory, const Clock &clock)
     : QObject(parent), m_documents(documents), m_storageDirectory(storageDirectory)
 {
     m_clock.start();
@@ -41,7 +42,8 @@ WorkTimerService::WorkTimerService(DocumentManager *documents, QObject *parent, 
     m_pomodoroBreakMinutes = settings.value(QStringLiteral("workTimer/pomodoroBreakMinutes"), 10).toInt();
     m_checkpointEnabled = settings.value(QStringLiteral("workTimer/checkpointEnabled"), false).toBool();
     connect(this, &WorkTimerService::historyChanged, this, [this] {
-        m_taskTotalsDirty = true; m_taskViewDirty = true;
+        m_taskTotalsDirty = true;
+        m_taskViewDirty = true;
         m_historyStatistics.clear();
         m_historyModel.reload();
     });
@@ -57,13 +59,15 @@ WorkTimerService::WorkTimerService(DocumentManager *documents, QObject *parent, 
         applyLoaded(result.root);
         clearError();
         m_ready = true;
-        emit readyChanged(); emit historyChanged(); emit timerChanged(); emit statisticsChanged();
+        emit readyChanged();
+        emit historyChanged();
+        emit timerChanged();
+        emit statisticsChanged();
     });
     m_timer.setInterval(1000);
     connect(&m_timer, &QTimer::timeout, this, &WorkTimerService::tick);
     m_timer.start();
-    if (QCoreApplication::instance())
-        QCoreApplication::instance()->installEventFilter(this);
+    if (QCoreApplication::instance()) QCoreApplication::instance()->installEventFilter(this);
     connect(m_documents, &DocumentManager::currentChanged, this, [this] {
         if (running() && currentMapKey() != m_active.value(QStringLiteral("mapKey")).toString())
             pauseAt(m_elapsedNow(), QStringLiteral("Session paused because the active map changed."));
@@ -73,19 +77,16 @@ WorkTimerService::WorkTimerService(DocumentManager *documents, QObject *parent, 
 
 WorkTimerService::~WorkTimerService()
 {
-    if (QCoreApplication::instance())
-        QCoreApplication::instance()->removeEventFilter(this);
+    if (QCoreApplication::instance()) QCoreApplication::instance()->removeEventFilter(this);
     if (!m_ready) return; // Never overwrite a history which has not been read.
-    if (running())
-        pauseAt(m_elapsedNow());
+    if (running()) pauseAt(m_elapsedNow());
     save();
 }
 
 qint64 WorkTimerService::elapsedSeconds() const
 {
     qint64 value = m_accumulatedMs;
-    if (running())
-        value += qMax<qint64>(0, m_elapsedNow() - m_resumeMs);
+    if (running()) value += qMax<qint64>(0, m_elapsedNow() - m_resumeMs);
     return value / 1000;
 }
 
@@ -95,18 +96,24 @@ QString WorkTimerService::formatDuration(qint64 seconds) const
     const qint64 hours = seconds / 3600;
     const int minutes = static_cast<int>((seconds / 60) % 60);
     const int secs = static_cast<int>(seconds % 60);
-    return QStringLiteral("%1:%2:%3").arg(hours, 2, 10, QLatin1Char('0'))
-        .arg(minutes, 2, 10, QLatin1Char('0')).arg(secs, 2, 10, QLatin1Char('0'));
+    return QStringLiteral("%1:%2:%3")
+        .arg(hours, 2, 10, QLatin1Char('0'))
+        .arg(minutes, 2, 10, QLatin1Char('0'))
+        .arg(secs, 2, 10, QLatin1Char('0'));
 }
 
-QString WorkTimerService::elapsedText() const { return formatDuration(elapsedSeconds()); }
+QString WorkTimerService::elapsedText() const
+{
+    return formatDuration(elapsedSeconds());
+}
 
 qint64 WorkTimerService::taskElapsedSeconds() const
 {
     if (!active()) return 0;
 
     rebuildTaskTotals();
-    return elapsedSeconds() + m_taskTotals.value(taskName()).value(QStringLiteral("durationSeconds")).toInteger();
+    return elapsedSeconds()
+        + m_taskTotals.value(taskName()).value(QStringLiteral("durationSeconds")).toInteger();
 }
 
 QString WorkTimerService::taskElapsedText() const
@@ -117,7 +124,8 @@ QString WorkTimerService::taskElapsedText() const
 qint64 WorkTimerService::operationCount() const
 {
     if (!running() || !m_documents->current()) return m_sessionOperations;
-    return m_sessionOperations + qMax<qint64>(0, m_documents->current()->editOperationCount() - m_baseOperations);
+    return m_sessionOperations
+        + qMax<qint64>(0, m_documents->current()->editOperationCount() - m_baseOperations);
 }
 
 qint64 WorkTimerService::changedTileCount() const
@@ -146,7 +154,7 @@ QVariantList WorkTimerService::taskTimers() const
         QJsonObject timer = timers.value(name);
         timer.insert(QStringLiteral("name"), name);
         timer.insert(QStringLiteral("durationSeconds"),
-                     timer.value(QStringLiteral("durationSeconds")).toInteger() + elapsedSeconds());
+            timer.value(QStringLiteral("durationSeconds")).toInteger() + elapsedSeconds());
         timer.insert(QStringLiteral("lastMap"), mapName());
         timer.insert(QStringLiteral("lastStartedAt"), m_active.value(QStringLiteral("startedAt")));
         timers.insert(name, timer);
@@ -155,13 +163,14 @@ QVariantList WorkTimerService::taskTimers() const
     for (auto it = timers.cbegin(); it != timers.cend(); ++it) {
         QJsonObject timer = it.value();
         timer.insert(QStringLiteral("durationText"),
-                     formatDuration(timer.value(QStringLiteral("durationSeconds")).toInteger()));
+            formatDuration(timer.value(QStringLiteral("durationSeconds")).toInteger()));
         timer.insert(QStringLiteral("active"), active() && it.key() == taskName());
         timer.insert(QStringLiteral("running"), running() && it.key() == taskName());
         timer.insert(QStringLiteral("icon"), taskIconFor(it.key()));
         result.push_back(timer.toVariantMap());
     }
-    m_taskView = result; m_taskViewDirty = false;
+    m_taskView = result;
+    m_taskViewDirty = false;
     return result;
 }
 
@@ -169,8 +178,10 @@ QJsonObject WorkTimerService::sessionView(const QJsonObject &session) const
 {
     QJsonObject value = session;
     value.insert(QStringLiteral("icon"), taskIconFor(session.value(QStringLiteral("task")).toString()));
-    value.insert(QStringLiteral("durationSeconds"), session.value(QLatin1String(kDuration)).toInteger() / 1000);
-    value.insert(QStringLiteral("durationText"), formatDuration(session.value(QLatin1String(kDuration)).toInteger() / 1000));
+    value.insert(
+        QStringLiteral("durationSeconds"), session.value(QLatin1String(kDuration)).toInteger() / 1000);
+    value.insert(QStringLiteral("durationText"),
+        formatDuration(session.value(QLatin1String(kDuration)).toInteger() / 1000));
     return value;
 }
 
@@ -180,64 +191,83 @@ qint64 WorkTimerService::statisticsSeconds(const QString &scope) const
     const QDate weekStart = today.addDays(1 - today.dayOfWeek());
     const QString mapKey = currentMapKey();
     const QDate rangeStartDate = scope == QStringLiteral("week") ? weekStart : today;
-    const qint64 rangeStart = QDateTime(rangeStartDate, QTime(0, 0),
-                                        QTimeZone::systemTimeZone()).toMSecsSinceEpoch();
-    const qint64 rangeEnd = QDateTime(today.addDays(1), QTime(0, 0),
-                                      QTimeZone::systemTimeZone()).toMSecsSinceEpoch();
-    const auto segmentMilliseconds = [&](const QJsonObject &session,
-                                         bool includeRunning) {
+    const qint64 rangeStart
+        = QDateTime(rangeStartDate, QTime(0, 0), QTimeZone::systemTimeZone()).toMSecsSinceEpoch();
+    const qint64 rangeEnd
+        = QDateTime(today.addDays(1), QTime(0, 0), QTimeZone::systemTimeZone()).toMSecsSinceEpoch();
+    const auto segmentMilliseconds = [&](const QJsonObject &session, bool includeRunning) {
         qint64 value = 0;
         const QJsonArray segments = session.value(QStringLiteral("segments")).toArray();
         for (const QJsonValue &entry : segments) {
             const QJsonObject segment = entry.toObject();
-            const qint64 start = QDateTime::fromString(
-                segment.value(QStringLiteral("startedAt")).toString(),
-                Qt::ISODate).toMSecsSinceEpoch();
-            const qint64 end = QDateTime::fromString(
-                segment.value(QStringLiteral("endedAt")).toString(),
-                Qt::ISODate).toMSecsSinceEpoch();
+            const qint64 start
+                = QDateTime::fromString(segment.value(QStringLiteral("startedAt")).toString(), Qt::ISODate)
+                      .toMSecsSinceEpoch();
+            const qint64 end
+                = QDateTime::fromString(segment.value(QStringLiteral("endedAt")).toString(), Qt::ISODate)
+                      .toMSecsSinceEpoch();
             value += qMax<qint64>(0, qMin(end, rangeEnd) - qMax(start, rangeStart));
         }
         if (includeRunning && running())
-            value += qMax<qint64>(0, qMin(m_resumeUtcMs + qMax<qint64>(0, m_elapsedNow() - m_resumeMs), rangeEnd)
-                                      - qMax(m_resumeUtcMs, rangeStart));
+            value += qMax<qint64>(0,
+                qMin(m_resumeUtcMs + qMax<qint64>(0, m_elapsedNow() - m_resumeMs), rangeEnd)
+                    - qMax(m_resumeUtcMs, rangeStart));
         if (segments.isEmpty() && (!includeRunning || !running())) {
-            const QDate date = QDateTime::fromString(
-                session.value(QStringLiteral("startedAt")).toString(),
-                Qt::ISODate).toLocalTime().date();
+            const QDate date
+                = QDateTime::fromString(session.value(QStringLiteral("startedAt")).toString(), Qt::ISODate)
+                      .toLocalTime()
+                      .date();
             if ((scope == QStringLiteral("today") && date == today)
                 || (scope == QStringLiteral("week") && date >= weekStart && date <= today))
-                value = includeRunning ? m_accumulatedMs
-                                       : session.value(QLatin1String(kDuration)).toInteger();
+                value
+                    = includeRunning ? m_accumulatedMs : session.value(QLatin1String(kDuration)).toInteger();
         }
         return value;
     };
-    const QString cacheKey = scope + QLatin1Char('|') + today.toString(Qt::ISODate) + QLatin1Char('|') + mapKey;
+    const QString cacheKey
+        = scope + QLatin1Char('|') + today.toString(Qt::ISODate) + QLatin1Char('|') + mapKey;
     qint64 milliseconds = m_historyStatistics.value(cacheKey);
     if (!m_historyStatistics.contains(cacheKey)) {
-    for (const QJsonObject &session : m_sessions) {
-        if (scope == QStringLiteral("map") && session.value(QStringLiteral("mapKey")).toString() != mapKey) continue;
-        milliseconds += (scope == QStringLiteral("today") || scope == QStringLiteral("week"))
-            ? segmentMilliseconds(session, false)
-            : session.value(QLatin1String(kDuration)).toInteger();
-    }
-    m_historyStatistics.insert(cacheKey, milliseconds);
+        for (const QJsonObject &session : m_sessions) {
+            if (scope == QStringLiteral("map")
+                && session.value(QStringLiteral("mapKey")).toString() != mapKey)
+                continue;
+            milliseconds += (scope == QStringLiteral("today") || scope == QStringLiteral("week"))
+                ? segmentMilliseconds(session, false)
+                : session.value(QLatin1String(kDuration)).toInteger();
+        }
+        m_historyStatistics.insert(cacheKey, milliseconds);
     }
     if (active()) {
         if (scope == QStringLiteral("today") || scope == QStringLiteral("week"))
             milliseconds += segmentMilliseconds(m_active, true);
         else if (scope == QStringLiteral("all")
-                 || (scope == QStringLiteral("map")
-                     && m_active.value(QStringLiteral("mapKey")).toString() == mapKey))
+            || (scope == QStringLiteral("map")
+                && m_active.value(QStringLiteral("mapKey")).toString() == mapKey))
             milliseconds += elapsedSeconds() * 1000;
     }
     return milliseconds / 1000;
 }
 
-QString WorkTimerService::todayText() const { return formatDuration(statisticsSeconds(QStringLiteral("today"))); }
-QString WorkTimerService::weekText() const { return formatDuration(statisticsSeconds(QStringLiteral("week"))); }
-QString WorkTimerService::totalText() const { return formatDuration(statisticsSeconds(QStringLiteral("all"))); }
-QString WorkTimerService::currentMapText() const { return formatDuration(statisticsSeconds(QStringLiteral("map"))); }
+QString WorkTimerService::todayText() const
+{
+    return formatDuration(statisticsSeconds(QStringLiteral("today")));
+}
+
+QString WorkTimerService::weekText() const
+{
+    return formatDuration(statisticsSeconds(QStringLiteral("week")));
+}
+
+QString WorkTimerService::totalText() const
+{
+    return formatDuration(statisticsSeconds(QStringLiteral("all")));
+}
+
+QString WorkTimerService::currentMapText() const
+{
+    return formatDuration(statisticsSeconds(QStringLiteral("map")));
+}
 
 int WorkTimerService::pomodoroBreakRemaining() const
 {
@@ -308,14 +338,20 @@ bool WorkTimerService::startSession(const QString &task)
     if (!map || !map->isLoaded()) return fail(QStringLiteral("Open a map before starting a session."));
     const qint64 now = m_elapsedNow();
     m_active = QJsonObject{{QStringLiteral("id"), QUuid::createUuid().toString(QUuid::WithoutBraces)},
-        {QStringLiteral("task"), task.trimmed().isEmpty() ? QStringLiteral("Mapping session") : task.trimmed()},
+        {QStringLiteral("task"),
+            task.trimmed().isEmpty() ? QStringLiteral("Mapping session") : task.trimmed()},
         {QStringLiteral("mapKey"), currentMapKey()}, {QStringLiteral("mapName"), currentMapNameValue()},
-        {QStringLiteral("mapPath"), map->filePath()}, {QStringLiteral("profile"), m_documents->currentProfileKey()},
-        {QStringLiteral("startedAt"), QDateTime::fromMSecsSinceEpoch(m_utcNow(), QTimeZone::UTC).toString(Qt::ISODateWithMs)},
+        {QStringLiteral("mapPath"), map->filePath()},
+        {QStringLiteral("profile"), m_documents->currentProfileKey()},
+        {QStringLiteral("startedAt"),
+            QDateTime::fromMSecsSinceEpoch(m_utcNow(), QTimeZone::UTC).toString(Qt::ISODateWithMs)},
         {QStringLiteral("note"), QString()}};
-    m_accumulatedMs = 0; m_resumeMs = now; m_lastActivityMs = now;
+    m_accumulatedMs = 0;
+    m_resumeMs = now;
+    m_lastActivityMs = now;
     m_resumeUtcMs = m_utcNow();
-    m_sessionOperations = 0; m_sessionTiles = 0;
+    m_sessionOperations = 0;
+    m_sessionTiles = 0;
     m_state = QStringLiteral("running");
     resetMetricBaseline();
     m_nextBreakReminderMs = m_breakReminderMinutes > 0 ? m_breakReminderMinutes * 60000LL : 0;
@@ -323,7 +359,8 @@ bool WorkTimerService::startSession(const QString &task)
     m_pomodoroBreakActive = false;
     if (m_checkpointEnabled) m_documents->autosaveNow();
     save();
-    emit timerChanged(); emit statisticsChanged();
+    emit timerChanged();
+    emit statisticsChanged();
     return true;
 }
 
@@ -360,21 +397,25 @@ void WorkTimerService::pauseAt(qint64 timestampMs, const QString &reason)
     QJsonArray segments = m_active.value(QStringLiteral("segments")).toArray();
     segments.append(QJsonObject{
         {QStringLiteral("startedAt"),
-         QDateTime::fromMSecsSinceEpoch(m_resumeUtcMs, QTimeZone::UTC)
-             .toString(Qt::ISODateWithMs)},
+            QDateTime::fromMSecsSinceEpoch(m_resumeUtcMs, QTimeZone::UTC).toString(Qt::ISODateWithMs)},
         {QStringLiteral("endedAt"),
-         QDateTime::fromMSecsSinceEpoch(m_resumeUtcMs + qMax<qint64>(0, timestampMs - m_resumeMs), QTimeZone::UTC)
-             .toString(Qt::ISODateWithMs)}});
+            QDateTime::fromMSecsSinceEpoch(
+                m_resumeUtcMs + qMax<qint64>(0, timestampMs - m_resumeMs), QTimeZone::UTC)
+                .toString(Qt::ISODateWithMs)}});
     m_active.insert(QStringLiteral("segments"), segments);
     m_accumulatedMs += qMax<qint64>(0, timestampMs - m_resumeMs);
     captureMetrics();
     m_state = QStringLiteral("paused");
     save();
-    emit timerChanged(); emit statisticsChanged();
+    emit timerChanged();
+    emit statisticsChanged();
     if (!reason.isEmpty()) emit reminderRequested(reason);
 }
 
-void WorkTimerService::pauseSession() { pauseAt(m_elapsedNow()); }
+void WorkTimerService::pauseSession()
+{
+    pauseAt(m_elapsedNow());
+}
 
 bool WorkTimerService::resumeSession()
 {
@@ -389,7 +430,8 @@ bool WorkTimerService::resumeSession()
     m_state = QStringLiteral("running");
     resetMetricBaseline();
     m_pomodoroBreakActive = false;
-    save(); emit timerChanged();
+    save();
+    emit timerChanged();
     return true;
 }
 
@@ -402,18 +444,26 @@ bool WorkTimerService::finishSession(const QString &note)
     m_active.insert(QLatin1String(kDuration), m_accumulatedMs);
     m_active.insert(QLatin1String(kOperations), m_sessionOperations);
     m_active.insert(QLatin1String(kTiles), m_sessionTiles);
-    m_active.insert(QStringLiteral("endedAt"), QDateTime::fromMSecsSinceEpoch(m_utcNow(), QTimeZone::UTC).toString(Qt::ISODateWithMs));
+    m_active.insert(QStringLiteral("endedAt"),
+        QDateTime::fromMSecsSinceEpoch(m_utcNow(), QTimeZone::UTC).toString(Qt::ISODateWithMs));
     m_active.insert(QStringLiteral("note"), note.trimmed());
     m_sessions.push_back(m_active);
     if (m_checkpointEnabled) m_documents->autosaveNow();
-    m_active = {}; m_state = QStringLiteral("stopped"); m_accumulatedMs = 0;
-    m_sessionOperations = 0; m_sessionTiles = 0; m_pomodoroBreakActive = false;
-    save(); emit timerChanged(); emit historyChanged(); emit statisticsChanged();
+    m_active = {};
+    m_state = QStringLiteral("stopped");
+    m_accumulatedMs = 0;
+    m_sessionOperations = 0;
+    m_sessionTiles = 0;
+    m_pomodoroBreakActive = false;
+    save();
+    emit timerChanged();
+    emit historyChanged();
+    emit statisticsChanged();
     return true;
 }
 
-bool WorkTimerService::updateSession(const QString &id, const QString &task,
-                                     const QString &note, qint64 durationSeconds)
+bool WorkTimerService::updateSession(
+    const QString &id, const QString &task, const QString &note, qint64 durationSeconds)
 {
     if (!requireReady()) return false;
     for (QJsonObject &session : m_sessions) {
@@ -421,7 +471,11 @@ bool WorkTimerService::updateSession(const QString &id, const QString &task,
         session.insert(QStringLiteral("task"), task.trimmed());
         session.insert(QStringLiteral("note"), note.trimmed());
         session.insert(QLatin1String(kDuration), qMax<qint64>(0, durationSeconds) * 1000);
-        save(); emit historyChanged(); emit timerChanged(); emit statisticsChanged(); return true;
+        save();
+        emit historyChanged();
+        emit timerChanged();
+        emit statisticsChanged();
+        return true;
     }
     return fail(QStringLiteral("Session was not found."));
 }
@@ -431,7 +485,12 @@ bool WorkTimerService::removeSession(const QString &id)
     if (!requireReady()) return false;
     for (qsizetype i = 0; i < m_sessions.size(); ++i) {
         if (m_sessions[i].value(QStringLiteral("id")).toString() != id) continue;
-        m_sessions.removeAt(i); save(); emit historyChanged(); emit timerChanged(); emit statisticsChanged(); return true;
+        m_sessions.removeAt(i);
+        save();
+        emit historyChanged();
+        emit timerChanged();
+        emit statisticsChanged();
+        return true;
     }
     return false;
 }
@@ -473,7 +532,8 @@ bool WorkTimerService::removeTaskTimer(const QString &task)
 QString WorkTimerService::storagePath() const
 {
     const QString directory = m_storageDirectory.isEmpty()
-        ? QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) : m_storageDirectory;
+        ? QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
+        : m_storageDirectory;
     return QDir(directory).filePath(QStringLiteral("work-timer.json"));
 }
 
@@ -536,7 +596,7 @@ bool WorkTimerService::save()
     QJsonArray sessions;
     for (const QJsonObject &session : m_sessions) sessions.push_back(session);
     QJsonObject root{{QStringLiteral("schemaVersion"), 1}, {QStringLiteral("sessions"), sessions},
-                     {QStringLiteral("taskIcons"), m_taskIcons}};
+        {QStringLiteral("taskIcons"), m_taskIcons}};
     if (active()) {
         QJsonObject activeSession = m_active;
         activeSession.insert(QLatin1String(kDuration), elapsedSeconds() * 1000);
@@ -557,7 +617,7 @@ void WorkTimerService::tick()
         const qint64 elapsedMs = m_accumulatedMs + now - m_resumeMs;
         if (m_idlePauseMinutes > 0 && now - m_lastActivityMs >= m_idlePauseMinutes * 60000LL) {
             pauseAt(m_lastActivityMs + m_idlePauseMinutes * 60000LL,
-                    QStringLiteral("Work timer paused after %1 minutes of inactivity.").arg(m_idlePauseMinutes));
+                QStringLiteral("Work timer paused after %1 minutes of inactivity.").arg(m_idlePauseMinutes));
             return;
         }
         if (m_pomodoroEnabled && m_nextPomodoroMs > 0 && elapsedMs >= m_nextPomodoroMs) {
@@ -566,14 +626,20 @@ void WorkTimerService::tick()
             m_pomodoroBreakEndMs = now + m_pomodoroBreakMinutes * 60000LL;
             m_nextPomodoroMs += m_pomodoroWorkMinutes * 60000LL;
             emit timerChanged();
-            emit reminderRequested(QStringLiteral("Pomodoro work interval complete. Take a %1-minute break.").arg(m_pomodoroBreakMinutes));
+            emit reminderRequested(QStringLiteral("Pomodoro work interval complete. Take a %1-minute break.")
+                    .arg(m_pomodoroBreakMinutes));
             return;
         }
         if (m_breakReminderMinutes > 0 && m_nextBreakReminderMs > 0 && elapsedMs >= m_nextBreakReminderMs) {
             m_nextBreakReminderMs += m_breakReminderMinutes * 60000LL;
-            emit reminderRequested(QStringLiteral("You have been mapping for %1 minutes. Consider taking a break.").arg(m_breakReminderMinutes));
+            emit reminderRequested(
+                QStringLiteral("You have been mapping for %1 minutes. Consider taking a break.")
+                    .arg(m_breakReminderMinutes));
         }
-        if (++m_saveTicks >= 30) { m_saveTicks = 0; save(); }
+        if (++m_saveTicks >= 30) {
+            m_saveTicks = 0;
+            save();
+        }
     } else if (m_pomodoroBreakActive && now >= m_pomodoroBreakEndMs) {
         m_pomodoroBreakActive = false;
         emit reminderRequested(QStringLiteral("Pomodoro break complete. You can resume the session."));
@@ -586,8 +652,12 @@ bool WorkTimerService::eventFilter(QObject *watched, QEvent *event)
 {
     Q_UNUSED(watched)
     switch (event->type()) {
-    case QEvent::KeyPress: case QEvent::MouseButtonPress: case QEvent::MouseMove:
-    case QEvent::Wheel: case QEvent::TouchBegin: case QEvent::TabletMove:
+    case QEvent::KeyPress:
+    case QEvent::MouseButtonPress:
+    case QEvent::MouseMove:
+    case QEvent::Wheel:
+    case QEvent::TouchBegin:
+    case QEvent::TabletMove:
         if (running()) m_lastActivityMs = m_elapsedNow();
         break;
     default: break;
@@ -625,14 +695,20 @@ bool WorkTimerService::exportCsv(const QUrl &fileUrl)
 {
     if (!requireReady()) return false;
     QSaveFile file(localPath(fileUrl));
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) return fail(QStringLiteral("Could not create the CSV file."));
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Text))
+        return fail(QStringLiteral("Could not create the CSV file."));
     file.write("Task,Map,Map path,Profile,Started,Ended,Duration seconds,Operations,Changed tiles,Note\r\n");
     for (const QJsonObject &s : m_sessions) {
-        const QStringList row{csvCell(s.value(QStringLiteral("task")).toString()), csvCell(s.value(QStringLiteral("mapName")).toString()),
-            csvCell(s.value(QStringLiteral("mapPath")).toString()), csvCell(s.value(QStringLiteral("profile")).toString()),
-            csvCell(s.value(QStringLiteral("startedAt")).toString()), csvCell(s.value(QStringLiteral("endedAt")).toString()),
-            QString::number(s.value(QLatin1String(kDuration)).toInteger() / 1000), QString::number(s.value(QLatin1String(kOperations)).toInteger()),
-            QString::number(s.value(QLatin1String(kTiles)).toInteger()), csvCell(s.value(QStringLiteral("note")).toString())};
+        const QStringList row{csvCell(s.value(QStringLiteral("task")).toString()),
+            csvCell(s.value(QStringLiteral("mapName")).toString()),
+            csvCell(s.value(QStringLiteral("mapPath")).toString()),
+            csvCell(s.value(QStringLiteral("profile")).toString()),
+            csvCell(s.value(QStringLiteral("startedAt")).toString()),
+            csvCell(s.value(QStringLiteral("endedAt")).toString()),
+            QString::number(s.value(QLatin1String(kDuration)).toInteger() / 1000),
+            QString::number(s.value(QLatin1String(kOperations)).toInteger()),
+            QString::number(s.value(QLatin1String(kTiles)).toInteger()),
+            csvCell(s.value(QStringLiteral("note")).toString())};
         file.write(row.join(QLatin1Char(',')).toUtf8() + "\r\n");
     }
     return file.commit() || fail(QStringLiteral("Could not finish the CSV file."));
@@ -652,12 +728,15 @@ bool WorkTimerService::exportJson(const QUrl &fileUrl)
 void WorkTimerService::clearError()
 {
     if (m_errorString.isEmpty()) return;
-    m_errorString.clear(); emit errorChanged();
+    m_errorString.clear();
+    emit errorChanged();
 }
 
 bool WorkTimerService::fail(const QString &message)
 {
-    m_errorString = message; emit errorChanged(); return false;
+    m_errorString = message;
+    emit errorChanged();
+    return false;
 }
 
 QString WorkTimerService::taskIconFor(const QString &task) const
@@ -726,10 +805,12 @@ bool WorkTimerService::importTaskIcon(const QString &task, const QUrl &fileUrl)
     if (size.width() > 128 || size.height() > 128)
         reader.setScaledSize(size.scaled(128, 128, Qt::KeepAspectRatio));
     const QImage image = reader.read();
-    if (image.isNull()) return fail(QStringLiteral("Could not read this image. Choose a PNG, JPG, WEBP or SVG file."));
+    if (image.isNull())
+        return fail(QStringLiteral("Could not read this image. Choose a PNG, JPG, WEBP or SVG file."));
     const QString directory = QFileInfo(storagePath()).absolutePath() + QStringLiteral("/work-timer-icons");
     if (!QDir().mkpath(directory)) return fail(QStringLiteral("Could not create the task icons folder."));
-    const QString path = QDir(directory).filePath(QUuid::createUuid().toString(QUuid::WithoutBraces) + QStringLiteral(".png"));
+    const QString path = QDir(directory).filePath(
+        QUuid::createUuid().toString(QUuid::WithoutBraces) + QStringLiteral(".png"));
     QSaveFile file(path);
     if (!file.open(QIODevice::WriteOnly)) return fail(QStringLiteral("Could not save the task image."));
     QImageWriter writer(&file, "png");
@@ -742,22 +823,26 @@ bool WorkTimerService::importTaskIcon(const QString &task, const QUrl &fileUrl)
 }
 
 WorkTimerHistoryModel::WorkTimerHistoryModel(WorkTimerService *service)
-    : QAbstractListModel(service), m_service(service) {}
+    : QAbstractListModel(service), m_service(service)
+{ }
 
 int WorkTimerHistoryModel::rowCount(const QModelIndex &parent) const
 {
     return parent.isValid() ? 0 : m_rows.size();
 }
+
 QHash<int, QByteArray> WorkTimerHistoryModel::roleNames() const
 {
     return {{Qt::UserRole + 1, "modelData"}};
 }
+
 QVariant WorkTimerHistoryModel::data(const QModelIndex &index, int role) const
 {
-    if (!index.isValid() || index.row() < 0 || index.row() >= m_rows.size()
-        || role != Qt::UserRole + 1) return {};
+    if (!index.isValid() || index.row() < 0 || index.row() >= m_rows.size() || role != Qt::UserRole + 1)
+        return {};
     return m_service->sessionView(m_rows.at(m_rows.size() - 1 - index.row())).toVariantMap();
 }
+
 void WorkTimerHistoryModel::reload()
 {
     beginResetModel();
@@ -768,20 +853,20 @@ void WorkTimerHistoryModel::reload()
 void WorkTimerService::rebuildTaskTotals() const
 {
     if (m_taskTotalsDirty) {
-    m_taskTotals.clear();
-    auto &timers = m_taskTotals;
-    for (const QJsonObject &session : m_sessions) {
-        const QString name = session.value(QStringLiteral("task")).toString();
-        if (name.isEmpty()) continue;
-        QJsonObject timer = timers.value(name);
-        timer.insert(QStringLiteral("name"), name);
-        timer.insert(QStringLiteral("durationSeconds"),
-                     timer.value(QStringLiteral("durationSeconds")).toInteger()
-                         + session.value(QLatin1String(kDuration)).toInteger() / 1000);
-        timer.insert(QStringLiteral("lastMap"), session.value(QStringLiteral("mapName")));
-        timer.insert(QStringLiteral("lastStartedAt"), session.value(QStringLiteral("startedAt")));
-        timers.insert(name, timer);
-    }
-    m_taskTotalsDirty = false;
+        m_taskTotals.clear();
+        auto &timers = m_taskTotals;
+        for (const QJsonObject &session : m_sessions) {
+            const QString name = session.value(QStringLiteral("task")).toString();
+            if (name.isEmpty()) continue;
+            QJsonObject timer = timers.value(name);
+            timer.insert(QStringLiteral("name"), name);
+            timer.insert(QStringLiteral("durationSeconds"),
+                timer.value(QStringLiteral("durationSeconds")).toInteger()
+                    + session.value(QLatin1String(kDuration)).toInteger() / 1000);
+            timer.insert(QStringLiteral("lastMap"), session.value(QStringLiteral("mapName")));
+            timer.insert(QStringLiteral("lastStartedAt"), session.value(QStringLiteral("startedAt")));
+            timers.insert(name, timer);
+        }
+        m_taskTotalsDirty = false;
     }
 }

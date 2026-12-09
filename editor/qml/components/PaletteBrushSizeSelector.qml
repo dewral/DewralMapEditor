@@ -50,7 +50,10 @@ Item {
             if (moving) root.dockDragMoved(p.x, p.y);
         }
         onReleased: mouse => { if (moving) { const p = scene(mouse); root.dockDragFinished(p.x, p.y); } moving = false; }
-        onCanceled: { moving = false; root.dockDragCanceled(); }
+        onCanceled: {
+            moving = false;
+            root.dockDragCanceled();
+        }
         Text { visible: root.compact; anchors.centerIn: parent; text: "⋮"; color: Colors.c("muted"); font.pixelSize: 20 }
     }
     readonly property bool tibiaUi: Backend.uiTheme.style === "tibia-ui"

@@ -57,79 +57,135 @@ Item {
     TestCase {
         name: "ClassicPanels"; when: windowShown
         function init() {
-            Backend.uiTheme.style="tibia-ui";
-            scene.Window.window.width=1668; scene.Window.window.height=895;
-            popup.collapsed=false; popup.padding=8;
-            scrolling.scrollable=true; scrolling.flickable.contentY=0;
-            floating.locked=false; floating.floating=true;
-            tools.collapsed=false; brush.collapsed=false; brush.compact=false;
-            dialog.closePolicy=Popup.CloseOnEscape; dialog.close(); rejectedSpy.clear(); wait(50);
+            Backend.uiTheme.style = "tibia-ui";
+            scene.Window.window.width = 1668;
+            scene.Window.window.height = 895;
+            popup.collapsed = false;
+            popup.padding = 8;
+            scrolling.scrollable = true;
+            scrolling.flickable.contentY = 0;
+            floating.locked = false;
+            floating.floating = true;
+            tools.collapsed = false;
+            brush.collapsed = false;
+            brush.compact = false;
+            dialog.closePolicy = Popup.CloseOnEscape;
+            dialog.close();
+            rejectedSpy.clear();
+            wait(50);
         }
         function test_intrinsicSizeAndCollapse() {
-            compare(popup.height,247); compare(popup.contentTopMargin,25);
-            const b=findChild(popup,"tibiaWindowCollapseButton");
-            mouseClick(b,b.width/2,b.height/2);
-            compare(popup.collapsed,true); compare(popup.height,17);
+            compare(popup.height, 247);
+            compare(popup.contentTopMargin, 25);
+            const b = findChild(popup, "tibiaWindowCollapseButton");
+            mouseClick(b, b.width / 2, b.height / 2);
+            compare(popup.collapsed, true);
+            compare(popup.height, 17);
             verify(!popup.contentItem.visible);
-            mouseClick(b,b.width/2,b.height/2);
-            compare(popup.height,247); verify(popup.contentItem.visible);
-            popup.padding=10; compare(popup.height,251);
+            mouseClick(b, b.width / 2, b.height / 2);
+            compare(popup.height, 247);
+            verify(popup.contentItem.visible);
+            popup.padding = 10;
+            compare(popup.height, 251);
         }
         function test_optionalScrollAndResize() {
-            const bar=findChild(scrolling,"tibiaPopupScrollBar");
-            verify(bar.visible); verify(scrolling.flickable.interactive);
-            mouseWheel(scrolling,70,80,0,-120); tryVerify(()=>scrolling.flickable.contentY>0);
-            scrolling.height=500; tryCompare(bar,"visible",false);
+            const bar = findChild(scrolling, "tibiaPopupScrollBar");
+            verify(bar.visible);
+            verify(scrolling.flickable.interactive);
+            mouseWheel(scrolling, 70, 80, 0, -120);
+            tryVerify(() => scrolling.flickable.contentY > 0);
+            scrolling.height = 500;
+            tryCompare(bar, "visible", false);
             verify(!scrolling.flickable.interactive);
-            scrolling.height=160; scrolling.scrollable=false;
-            verify(!bar.visible); verify(!scrolling.flickable.interactive);
+            scrolling.height = 160;
+            scrolling.scrollable = false;
+            verify(!bar.visible);
+            verify(!scrolling.flickable.interactive);
         }
         function test_headerActionsAndInputShield() {
-            const before=scene.backgroundClicks;
-            closeSpy.clear(); mouseClick(popup,100,21); compare(scene.backgroundClicks,before);
-            const close=findChild(popup,"tibiaWindowCloseButton");
-            mouseClick(close,6,6); compare(closeSpy.count,1);
-            dragSpy.clear(); mouseDrag(floating,80,8,20,10); compare(dragSpy.count,1);
-            floating.locked=true; dragSpy.clear(); mouseDrag(floating,80,8,20,10); compare(dragSpy.count,0);
-            const caption=findChild(floating,"tibiaWindowCaption");
-            compare(caption.color,"#909090"); floating.windowActive=true; compare(caption.color,"#c0c0c0"); floating.windowActive=false;
+            const before = scene.backgroundClicks;
+            closeSpy.clear();
+            mouseClick(popup, 100, 21);
+            compare(scene.backgroundClicks, before);
+            const close = findChild(popup, "tibiaWindowCloseButton");
+            mouseClick(close, 6, 6);
+            compare(closeSpy.count, 1);
+            dragSpy.clear();
+            mouseDrag(floating, 80, 8, 20, 10);
+            compare(dragSpy.count, 1);
+            floating.locked = true;
+            dragSpy.clear();
+            mouseDrag(floating, 80, 8, 20, 10);
+            compare(dragSpy.count, 0);
+            const caption = findChild(floating, "tibiaWindowCaption");
+            compare(caption.color, "#909090");
+            floating.windowActive = true;
+            compare(caption.color, "#c0c0c0");
+            floating.windowActive = false;
         }
         function test_sectionCollapseRetainsBrushAndViewport() {
-            const geometry=Qt.rect(viewport.x,viewport.y,viewport.width,viewport.height);
-            map.brushSize=6;
-            for (const section of [tools,brush]) {
-                const b=findChild(section,"tibiaWindowCollapseButton"); verify(b!==null);
-                mouseClick(b,7,7); compare(section.height,17);
-                mouseClick(b,7,7); verify(section.height>17);
+            const geometry = Qt.rect(viewport.x, viewport.y, viewport.width, viewport.height);
+            map.brushSize = 6;
+            for (const section of [tools, brush]) {
+                const b = findChild(section, "tibiaWindowCollapseButton");
+                verify(b !== null);
+                mouseClick(b, 7, 7);
+                compare(section.height, 17);
+                mouseClick(b, 7, 7);
+                verify(section.height > 17);
             }
-            compare(map.brushSize,6);
-            compare(Qt.rect(viewport.x,viewport.y,viewport.width,viewport.height),geometry);
-            brush.compact=true; brush.collapsed=true; compare(brush.height,30);
-            verify(findChild(brush,"brushRadius11").visible);
+            compare(map.brushSize, 6);
+            compare(Qt.rect(viewport.x, viewport.y, viewport.width, viewport.height), geometry);
+            brush.compact = true;
+            brush.collapsed = true;
+            compare(brush.height, 30);
+            verify(findChild(brush, "brushRadius11").visible);
         }
         function test_dialogKeyboardAndPosition() {
-            dialog.open(); tryVerify(()=>dialog.opened);
-            field.focusEditor(); keyClick(Qt.Key_S); keyClick(Qt.Key_A); compare(field.text,"sa");
-            keyClick(Qt.Key_Escape); tryVerify(()=>!dialog.visible);
-            dialog.x=420; dialog.y=300; dialog.open(); tryVerify(()=>dialog.opened);
-            compare(dialog.x,420); compare(dialog.y,300);
-            const close=findChild(dialog.header,"tibiaWindowCloseButton"); verify(close!==null);
-            rejectedSpy.clear(); mouseClick(close,6,6); tryVerify(()=>!dialog.visible); compare(rejectedSpy.count,1);
-            field.text="";
+            dialog.open();
+            tryVerify(() => dialog.opened);
+            field.focusEditor();
+            keyClick(Qt.Key_S);
+            keyClick(Qt.Key_A);
+            compare(field.text, "sa");
+            keyClick(Qt.Key_Escape);
+            tryVerify(() => !dialog.visible);
+            dialog.x = 420;
+            dialog.y = 300;
+            dialog.open();
+            tryVerify(() => dialog.opened);
+            compare(dialog.x, 420);
+            compare(dialog.y, 300);
+            const close = findChild(dialog.header, "tibiaWindowCloseButton");
+            verify(close !== null);
+            rejectedSpy.clear();
+            mouseClick(close, 6, 6);
+            tryVerify(() => !dialog.visible);
+            compare(rejectedSpy.count, 1);
+            field.text = "";
         }
         function test_busyDialogCannotCloseFromCaption() {
-            dialog.closePolicy=Popup.NoAutoClose; dialog.open(); tryVerify(()=>dialog.opened);
-            const close=findChild(dialog.header,"tibiaWindowCloseButton");
+            dialog.closePolicy = Popup.NoAutoClose;
+            dialog.open();
+            tryVerify(() => dialog.opened);
+            const close = findChild(dialog.header, "tibiaWindowCloseButton");
             verify(!close.visible);
-            keyClick(Qt.Key_Escape); verify(dialog.visible);
+            keyClick(Qt.Key_Escape);
+            verify(dialog.visible);
             dialog.close();
         }
         function test_referenceRender() {
-            mouseMove(scene,1000,800); wait(50);
-            const snapshot=grabImage(scene);
-            compare(snapshot.width,1668); compare(snapshot.height,895);
-            compare(snapshot.pixel(500,500),"#11151a");
-            snapshot.save(Qt.resolvedUrl("../../build/classic-panels/components-1668x895.png").toString().slice(Qt.platform.os === "windows" ? 8 : 7));
+            mouseMove(scene, 1000, 800);
+            wait(50);
+            const snapshot = grabImage(scene);
+            compare(snapshot.width, 1668);
+            compare(snapshot.height, 895);
+            compare(snapshot.pixel(500, 500), "#11151a");
+            snapshot.save(
+                Qt.resolvedUrl("../../build/classic-panels/components-1668x895.png")
+                    .toString()
+                    .slice(Qt.platform.os === "windows" ? 8 : 7)
+            );
         }
     }
 }

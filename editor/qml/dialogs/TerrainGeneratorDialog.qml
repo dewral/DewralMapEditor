@@ -33,8 +33,7 @@ DmeDialog {
     }
 
     function selectedBrush(combo) {
-        return combo.currentIndex >= 0 && combo.currentIndex < brushNames.length
-                ? String(brushNames[combo.currentIndex]) : "";
+        return combo.currentIndex >= 0 && combo.currentIndex < brushNames.length ? String(brushNames[combo.currentIndex]) : "";
     }
 
     function scheduleCavePreview() {
@@ -120,25 +119,10 @@ DmeDialog {
             return;
         }
         if (caveMode) {
-            resultText = "Cave preview seed " + seed.value + ": "
-                       + result.caveCount + " tile(s) will change. "
-                       + "The passage is connected to one selection edge; "
-                       + "tiles outside it are left untouched.";
+            resultText = "Cave preview seed " + seed.value + ": " + result.caveCount + " tile(s) will change. " + "The passage is connected to one selection edge; " + "tiles outside it are left untouched.";
         } else {
-            const styleText = result.evaluatedCandidates > 1
-                    ? " Best of " + result.evaluatedCandidates
-                      + " candidates (style difference "
-                      + Number(result.styleScore).toFixed(1) + ")."
-                    : "";
-            resultText = result.count + " tile(s) will change. "
-                       + "Land " + result.landCount + ", beach " + result.beachCount
-                       + ", water " + result.waterCount + ", mountains "
-                       + result.mountainCount + ". Water level: "
-                       + result.resolvedWaterLevel + "% water coverage."
-                       + (result.decorationCount > 0
-                          ? " Learned decoration placements: " + result.decorationCount + "."
-                          : "")
-                       + styleText;
+            const styleText = result.evaluatedCandidates > 1 ? " Best of " + result.evaluatedCandidates + " candidates (style difference " + Number(result.styleScore).toFixed(1) + ")." : "";
+            resultText = result.count + " tile(s) will change. " + "Land " + result.landCount + ", beach " + result.beachCount + ", water " + result.waterCount + ", mountains " + result.mountainCount + ". Water level: " + result.resolvedWaterLevel + "% water coverage." + (result.decorationCount > 0 ? " Learned decoration placements: " + result.decorationCount + "." : "") + styleText;
         }
     }
 
@@ -158,24 +142,34 @@ DmeDialog {
         setBrush(beachBrush, b.beach);
         setBrush(waterBrush, b.water);
         setBrush(mountainBrush, b.mountain);
-        if (p.landmassSize !== undefined) landmassSize.value = p.landmassSize;
-        if (p.waterLevel !== undefined) waterLevel.value = p.waterLevel;
-        if (p.beachWidth !== undefined) beachWidth.value = p.beachWidth;
-        if (p.mountainLevel !== undefined) mountainLevel.value = p.mountainLevel;
-        if (p.octaves !== undefined) octaves.value = p.octaves;
-        if (p.persistence !== undefined) persistence.value = p.persistence;
-        if (p.coastDetail !== undefined) coastDetail.value = p.coastDetail;
-        if (p.warpStrength !== undefined) warpStrength.value = p.warpStrength;
-        if (p.edgeFalloff !== undefined) edgeFalloff.value = p.edgeFalloff;
-        if (p.islandCount !== undefined) islandCount.value = p.islandCount;
+        if (p.landmassSize !== undefined)
+            landmassSize.value = p.landmassSize;
+        if (p.waterLevel !== undefined)
+            waterLevel.value = p.waterLevel;
+        if (p.beachWidth !== undefined)
+            beachWidth.value = p.beachWidth;
+        if (p.mountainLevel !== undefined)
+            mountainLevel.value = p.mountainLevel;
+        if (p.octaves !== undefined)
+            octaves.value = p.octaves;
+        if (p.persistence !== undefined)
+            persistence.value = p.persistence;
+        if (p.coastDetail !== undefined)
+            coastDetail.value = p.coastDetail;
+        if (p.warpStrength !== undefined)
+            warpStrength.value = p.warpStrength;
+        if (p.edgeFalloff !== undefined)
+            edgeFalloff.value = p.edgeFalloff;
+        if (p.islandCount !== undefined)
+            islandCount.value = p.islandCount;
         if (p.shape !== undefined) {
             const shapes = ["continent", "archipelago", "inland", "fractured"];
             const shapeIndex = shapes.indexOf(String(p.shape));
-            if (shapeIndex >= 0) shape.currentIndex = shapeIndex;
+            if (shapeIndex >= 0)
+                shape.currentIndex = shapeIndex;
         }
         resultError = false;
-        resultText = "Loaded learned profile “" + profile.name + "” ("
-                   + profile.tileCount + " analyzed ground tiles).";
+        resultText = "Loaded learned profile “" + profile.name + "” (" + profile.tileCount + " analyzed ground tiles).";
     }
 
     onOpened: {
@@ -242,11 +236,7 @@ DmeDialog {
 
         Text {
             width: parent.width
-            text: dialog.caveMode
-                ? "Carve a connected, winding cave from one edge of the current selection. "
-                  + "Only the cave floor is changed; surrounding rock and map content remain untouched."
-                : "Build continents and archipelagos from deterministic layered noise. "
-                  + "A learned profile extracts brush distribution, terrain continuity and decoration statistics from an OTBM map."
+            text: dialog.caveMode ? "Carve a connected, winding cave from one edge of the current selection. " + "Only the cave floor is changed; surrounding rock and map content remain untouched." : "Build continents and archipelagos from deterministic layered noise. " + "A learned profile extracts brush distribution, terrain continuity and decoration statistics from an OTBM map."
             color: "#a8b3c1"
             font.pixelSize: 12
             wrapMode: Text.WordWrap
@@ -265,8 +255,18 @@ DmeDialog {
                 spacing: 7
                 Row {
                     spacing: 7
-                    Text { text: "Learned profile"; color: "#c9d1d9"; width: 105; height: 26; verticalAlignment: Text.AlignVCenter }
-                    DmeComboBox { id: learnedProfiles; width: 285; model: dialog.profileNames }
+                    Text {
+                        text: "Learned profile"
+                        color: "#c9d1d9"
+                        width: 105
+                        height: 26
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                    DmeComboBox {
+                        id: learnedProfiles
+                        width: 285
+                        model: dialog.profileNames
+                    }
                     DmeButton {
                         text: "Load"
                         width: 75
@@ -282,17 +282,37 @@ DmeDialog {
                 }
                 Row {
                     spacing: 7
-                    Text { text: "Profile name"; color: "#c9d1d9"; width: 105; height: 26; verticalAlignment: Text.AlignVCenter }
-                    DmeTextField { id: profileName; width: 487; placeholderText: "e.g. Canary continent style" }
+                    Text {
+                        text: "Profile name"
+                        color: "#c9d1d9"
+                        width: 105
+                        height: 26
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                    DmeTextField {
+                        id: profileName
+                        width: 487
+                        placeholderText: "e.g. Canary continent style"
+                    }
                 }
                 Row {
                     spacing: 7
-                    Text { text: "Style candidates"; color: "#c9d1d9"; width: 105; height: 26; verticalAlignment: Text.AlignVCenter }
-                    DmeSpinBox { id: candidateCount; width: 100; from: 1; to: 48; value: 24 }
                     Text {
-                        text: dialog.activeStyleProfile.metrics
-                              ? "Generates several layouts and keeps the closest match."
-                              : "Load a learned profile to enable style matching."
+                        text: "Style candidates"
+                        color: "#c9d1d9"
+                        width: 105
+                        height: 26
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                    DmeSpinBox {
+                        id: candidateCount
+                        width: 100
+                        from: 1
+                        to: 48
+                        value: 24
+                    }
+                    Text {
+                        text: dialog.activeStyleProfile.metrics ? "Generates several layouts and keeps the closest match." : "Load a learned profile to enable style matching."
                         color: "#8b949e"
                         height: 26
                         verticalAlignment: Text.AlignVCenter
@@ -306,7 +326,13 @@ DmeDialog {
             columnSpacing: 10
             rowSpacing: 7
 
-            Text { text: "Generator type"; color: "#c9d1d9"; width: 135; height: 24; verticalAlignment: Text.AlignVCenter }
+            Text {
+                text: "Generator type"
+                color: "#c9d1d9"
+                width: 135
+                height: 24
+                verticalAlignment: Text.AlignVCenter
+            }
             DmeComboBox {
                 id: generatorType
                 width: 495
@@ -322,24 +348,116 @@ DmeDialog {
                 }
             }
 
-            Text { text: "Cave floor"; color: "#c9d1d9"; width: 135; height: 24; verticalAlignment: Text.AlignVCenter; visible: dialog.caveMode }
-            DmeComboBox { id: caveFloorBrush; width: 495; model: dialog.brushNames; visible: dialog.caveMode; onActivated: dialog.scheduleCavePreview() }
-            Text { text: "Solid rock"; color: "#c9d1d9"; width: 135; height: 24; verticalAlignment: Text.AlignVCenter; visible: dialog.caveMode }
-            DmeComboBox { id: solidRockBrush; width: 495; model: dialog.brushNames; visible: dialog.caveMode; onActivated: dialog.scheduleCavePreview() }
+            Text {
+                text: "Cave floor"
+                color: "#c9d1d9"
+                width: 135
+                height: 24
+                verticalAlignment: Text.AlignVCenter
+                visible: dialog.caveMode
+            }
+            DmeComboBox {
+                id: caveFloorBrush
+                width: 495
+                model: dialog.brushNames
+                visible: dialog.caveMode
+                onActivated: dialog.scheduleCavePreview()
+            }
+            Text {
+                text: "Solid rock"
+                color: "#c9d1d9"
+                width: 135
+                height: 24
+                verticalAlignment: Text.AlignVCenter
+                visible: dialog.caveMode
+            }
+            DmeComboBox {
+                id: solidRockBrush
+                width: 495
+                model: dialog.brushNames
+                visible: dialog.caveMode
+                onActivated: dialog.scheduleCavePreview()
+            }
 
-            Text { text: "Land"; color: "#c9d1d9"; width: 135; height: 24; verticalAlignment: Text.AlignVCenter; visible: !dialog.caveMode }
-            DmeComboBox { id: landBrush; width: 495; model: dialog.brushNames; visible: !dialog.caveMode }
-            Text { text: "Beach"; color: "#c9d1d9"; width: 115; height: 24; verticalAlignment: Text.AlignVCenter; visible: !dialog.caveMode }
-            DmeComboBox { id: beachBrush; width: 495; model: dialog.brushNames; visible: !dialog.caveMode }
-            Text { text: "Water"; color: "#c9d1d9"; width: 115; height: 24; verticalAlignment: Text.AlignVCenter; visible: !dialog.caveMode }
-            DmeComboBox { id: waterBrush; width: 495; model: dialog.brushNames; visible: !dialog.caveMode }
-            Text { text: "Mountains"; color: "#c9d1d9"; width: 115; height: 24; verticalAlignment: Text.AlignVCenter; visible: !dialog.caveMode }
-            DmeComboBox { id: mountainBrush; width: 495; model: dialog.brushNames; visible: !dialog.caveMode }
+            Text {
+                text: "Land"
+                color: "#c9d1d9"
+                width: 135
+                height: 24
+                verticalAlignment: Text.AlignVCenter
+                visible: !dialog.caveMode
+            }
+            DmeComboBox {
+                id: landBrush
+                width: 495
+                model: dialog.brushNames
+                visible: !dialog.caveMode
+            }
+            Text {
+                text: "Beach"
+                color: "#c9d1d9"
+                width: 115
+                height: 24
+                verticalAlignment: Text.AlignVCenter
+                visible: !dialog.caveMode
+            }
+            DmeComboBox {
+                id: beachBrush
+                width: 495
+                model: dialog.brushNames
+                visible: !dialog.caveMode
+            }
+            Text {
+                text: "Water"
+                color: "#c9d1d9"
+                width: 115
+                height: 24
+                verticalAlignment: Text.AlignVCenter
+                visible: !dialog.caveMode
+            }
+            DmeComboBox {
+                id: waterBrush
+                width: 495
+                model: dialog.brushNames
+                visible: !dialog.caveMode
+            }
+            Text {
+                text: "Mountains"
+                color: "#c9d1d9"
+                width: 115
+                height: 24
+                verticalAlignment: Text.AlignVCenter
+                visible: !dialog.caveMode
+            }
+            DmeComboBox {
+                id: mountainBrush
+                width: 495
+                model: dialog.brushNames
+                visible: !dialog.caveMode
+            }
 
-            Text { text: "World shape"; color: "#c9d1d9"; width: 115; height: 24; verticalAlignment: Text.AlignVCenter; visible: !dialog.caveMode }
-            DmeComboBox { id: shape; width: 495; model: ["Continent", "Archipelago", "Inland region", "Fractured coast"]; visible: !dialog.caveMode }
+            Text {
+                text: "World shape"
+                color: "#c9d1d9"
+                width: 115
+                height: 24
+                verticalAlignment: Text.AlignVCenter
+                visible: !dialog.caveMode
+            }
+            DmeComboBox {
+                id: shape
+                width: 495
+                model: ["Continent", "Archipelago", "Inland region", "Fractured coast"]
+                visible: !dialog.caveMode
+            }
 
-            Text { text: "Seed"; color: "#c9d1d9"; width: 115; height: 24; verticalAlignment: Text.AlignVCenter }
+            Text {
+                text: "Seed"
+                color: "#c9d1d9"
+                width: 115
+                height: 24
+                verticalAlignment: Text.AlignVCenter
+            }
             Row {
                 spacing: 6
                 DmeSpinBox {
@@ -361,35 +479,236 @@ DmeDialog {
                     }
                 }
             }
-            Text { text: "Passage width"; color: "#c9d1d9"; width: 115; height: 24; verticalAlignment: Text.AlignVCenter; visible: dialog.caveMode }
-            DmeSpinBox { id: passageWidth; width: 495; from: 2; to: 15; value: 5; visible: dialog.caveMode; onValueModified: dialog.scheduleCavePreview() }
-            Text { text: "Chambers"; color: "#c9d1d9"; width: 115; height: 24; verticalAlignment: Text.AlignVCenter; visible: dialog.caveMode }
-            DmeSpinBox { id: chamberCount; width: 495; from: 0; to: 12; value: 3; visible: dialog.caveMode; onValueModified: dialog.scheduleCavePreview() }
-            Text { text: "Chamber size"; color: "#c9d1d9"; width: 115; height: 24; verticalAlignment: Text.AlignVCenter; visible: dialog.caveMode }
-            DmeSpinBox { id: chamberSize; width: 495; from: 3; to: 24; value: 8; visible: dialog.caveMode; onValueModified: dialog.scheduleCavePreview() }
-            Text { text: "Winding (%)"; color: "#c9d1d9"; width: 115; height: 24; verticalAlignment: Text.AlignVCenter; visible: dialog.caveMode }
-            DmeSpinBox { id: winding; width: 495; from: 0; to: 100; value: 55; visible: dialog.caveMode; onValueModified: dialog.scheduleCavePreview() }
+            Text {
+                text: "Passage width"
+                color: "#c9d1d9"
+                width: 115
+                height: 24
+                verticalAlignment: Text.AlignVCenter
+                visible: dialog.caveMode
+            }
+            DmeSpinBox {
+                id: passageWidth
+                width: 495
+                from: 2
+                to: 15
+                value: 5
+                visible: dialog.caveMode
+                onValueModified: dialog.scheduleCavePreview()
+            }
+            Text {
+                text: "Chambers"
+                color: "#c9d1d9"
+                width: 115
+                height: 24
+                verticalAlignment: Text.AlignVCenter
+                visible: dialog.caveMode
+            }
+            DmeSpinBox {
+                id: chamberCount
+                width: 495
+                from: 0
+                to: 12
+                value: 3
+                visible: dialog.caveMode
+                onValueModified: dialog.scheduleCavePreview()
+            }
+            Text {
+                text: "Chamber size"
+                color: "#c9d1d9"
+                width: 115
+                height: 24
+                verticalAlignment: Text.AlignVCenter
+                visible: dialog.caveMode
+            }
+            DmeSpinBox {
+                id: chamberSize
+                width: 495
+                from: 3
+                to: 24
+                value: 8
+                visible: dialog.caveMode
+                onValueModified: dialog.scheduleCavePreview()
+            }
+            Text {
+                text: "Winding (%)"
+                color: "#c9d1d9"
+                width: 115
+                height: 24
+                verticalAlignment: Text.AlignVCenter
+                visible: dialog.caveMode
+            }
+            DmeSpinBox {
+                id: winding
+                width: 495
+                from: 0
+                to: 100
+                value: 55
+                visible: dialog.caveMode
+                onValueModified: dialog.scheduleCavePreview()
+            }
 
-            Text { text: "Landmass size"; color: "#c9d1d9"; width: 115; height: 24; verticalAlignment: Text.AlignVCenter; visible: !dialog.caveMode }
-            DmeSpinBox { id: landmassSize; width: 495; from: 1; to: 40; value: 8; visible: !dialog.caveMode }
-            Text { text: "Water coverage (0 = auto)"; color: "#c9d1d9"; width: 135; height: 24; verticalAlignment: Text.AlignVCenter; visible: !dialog.caveMode }
-            DmeSpinBox { id: waterLevel; width: 495; from: 0; to: 100; value: 0; visible: !dialog.caveMode }
-            Text { text: "Beach width (%)"; color: "#c9d1d9"; width: 115; height: 24; verticalAlignment: Text.AlignVCenter; visible: !dialog.caveMode }
-            DmeSpinBox { id: beachWidth; width: 495; from: 0; to: 30; value: 5; visible: !dialog.caveMode }
-            Text { text: "Mountain level (%)"; color: "#c9d1d9"; width: 115; height: 24; verticalAlignment: Text.AlignVCenter; visible: !dialog.caveMode }
-            DmeSpinBox { id: mountainLevel; width: 495; from: 1; to: 100; value: 68; visible: !dialog.caveMode }
-            Text { text: "Noise octaves"; color: "#c9d1d9"; width: 115; height: 24; verticalAlignment: Text.AlignVCenter; visible: !dialog.caveMode }
-            DmeSpinBox { id: octaves; width: 495; from: 1; to: 8; value: 5; visible: !dialog.caveMode }
-            Text { text: "Persistence (%)"; color: "#c9d1d9"; width: 115; height: 24; verticalAlignment: Text.AlignVCenter; visible: !dialog.caveMode }
-            DmeSpinBox { id: persistence; width: 495; from: 20; to: 85; value: 52; visible: !dialog.caveMode }
-            Text { text: "Coast detail (%)"; color: "#c9d1d9"; width: 115; height: 24; verticalAlignment: Text.AlignVCenter; visible: !dialog.caveMode }
-            DmeSpinBox { id: coastDetail; width: 495; from: 0; to: 100; value: 55; visible: !dialog.caveMode }
-            Text { text: "Domain warp (%)"; color: "#c9d1d9"; width: 115; height: 24; verticalAlignment: Text.AlignVCenter; visible: !dialog.caveMode }
-            DmeSpinBox { id: warpStrength; width: 495; from: 0; to: 100; value: 28; visible: !dialog.caveMode }
-            Text { text: "Edge falloff (%)"; color: "#c9d1d9"; width: 115; height: 24; verticalAlignment: Text.AlignVCenter; visible: !dialog.caveMode }
-            DmeSpinBox { id: edgeFalloff; width: 495; from: 0; to: 100; value: 72; visible: !dialog.caveMode }
-            Text { text: "Island count"; color: "#c9d1d9"; width: 115; height: 24; verticalAlignment: Text.AlignVCenter; visible: !dialog.caveMode }
-            DmeSpinBox { id: islandCount; width: 495; from: 1; to: 16; value: 5; enabled: shape.currentIndex === 1; visible: !dialog.caveMode }
+            Text {
+                text: "Landmass size"
+                color: "#c9d1d9"
+                width: 115
+                height: 24
+                verticalAlignment: Text.AlignVCenter
+                visible: !dialog.caveMode
+            }
+            DmeSpinBox {
+                id: landmassSize
+                width: 495
+                from: 1
+                to: 40
+                value: 8
+                visible: !dialog.caveMode
+            }
+            Text {
+                text: "Water coverage (0 = auto)"
+                color: "#c9d1d9"
+                width: 135
+                height: 24
+                verticalAlignment: Text.AlignVCenter
+                visible: !dialog.caveMode
+            }
+            DmeSpinBox {
+                id: waterLevel
+                width: 495
+                from: 0
+                to: 100
+                value: 0
+                visible: !dialog.caveMode
+            }
+            Text {
+                text: "Beach width (%)"
+                color: "#c9d1d9"
+                width: 115
+                height: 24
+                verticalAlignment: Text.AlignVCenter
+                visible: !dialog.caveMode
+            }
+            DmeSpinBox {
+                id: beachWidth
+                width: 495
+                from: 0
+                to: 30
+                value: 5
+                visible: !dialog.caveMode
+            }
+            Text {
+                text: "Mountain level (%)"
+                color: "#c9d1d9"
+                width: 115
+                height: 24
+                verticalAlignment: Text.AlignVCenter
+                visible: !dialog.caveMode
+            }
+            DmeSpinBox {
+                id: mountainLevel
+                width: 495
+                from: 1
+                to: 100
+                value: 68
+                visible: !dialog.caveMode
+            }
+            Text {
+                text: "Noise octaves"
+                color: "#c9d1d9"
+                width: 115
+                height: 24
+                verticalAlignment: Text.AlignVCenter
+                visible: !dialog.caveMode
+            }
+            DmeSpinBox {
+                id: octaves
+                width: 495
+                from: 1
+                to: 8
+                value: 5
+                visible: !dialog.caveMode
+            }
+            Text {
+                text: "Persistence (%)"
+                color: "#c9d1d9"
+                width: 115
+                height: 24
+                verticalAlignment: Text.AlignVCenter
+                visible: !dialog.caveMode
+            }
+            DmeSpinBox {
+                id: persistence
+                width: 495
+                from: 20
+                to: 85
+                value: 52
+                visible: !dialog.caveMode
+            }
+            Text {
+                text: "Coast detail (%)"
+                color: "#c9d1d9"
+                width: 115
+                height: 24
+                verticalAlignment: Text.AlignVCenter
+                visible: !dialog.caveMode
+            }
+            DmeSpinBox {
+                id: coastDetail
+                width: 495
+                from: 0
+                to: 100
+                value: 55
+                visible: !dialog.caveMode
+            }
+            Text {
+                text: "Domain warp (%)"
+                color: "#c9d1d9"
+                width: 115
+                height: 24
+                verticalAlignment: Text.AlignVCenter
+                visible: !dialog.caveMode
+            }
+            DmeSpinBox {
+                id: warpStrength
+                width: 495
+                from: 0
+                to: 100
+                value: 28
+                visible: !dialog.caveMode
+            }
+            Text {
+                text: "Edge falloff (%)"
+                color: "#c9d1d9"
+                width: 115
+                height: 24
+                verticalAlignment: Text.AlignVCenter
+                visible: !dialog.caveMode
+            }
+            DmeSpinBox {
+                id: edgeFalloff
+                width: 495
+                from: 0
+                to: 100
+                value: 72
+                visible: !dialog.caveMode
+            }
+            Text {
+                text: "Island count"
+                color: "#c9d1d9"
+                width: 115
+                height: 24
+                verticalAlignment: Text.AlignVCenter
+                visible: !dialog.caveMode
+            }
+            DmeSpinBox {
+                id: islandCount
+                width: 495
+                from: 1
+                to: 16
+                value: 5
+                enabled: shape.currentIndex === 1
+                visible: !dialog.caveMode
+            }
         }
 
         Text {
@@ -433,13 +752,14 @@ DmeDialog {
                 onClicked: {
                     const result = dialog.mapCtrl.applyTerrainPreview();
                     dialog.resultError = result.success !== true;
-                    dialog.resultText = dialog.resultError
-                            ? (result.error || "Could not apply terrain.")
-                            : "Applied terrain to " + result.count + " tile(s) and "
-                              + result.decorationCount + " learned decoration group(s).";
+                    dialog.resultText = dialog.resultError ? (result.error || "Could not apply terrain.") : "Applied terrain to " + result.count + " tile(s) and " + result.decorationCount + " learned decoration group(s).";
                 }
             }
-            DmeButton { text: "Close"; width: 90; onClicked: dialog.close() }
+            DmeButton {
+                text: "Close"
+                width: 90
+                onClicked: dialog.close()
+            }
         }
     }
 }

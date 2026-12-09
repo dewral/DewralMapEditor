@@ -23,6 +23,7 @@ struct ClientPreparedState {
     bool extended = false, alpha = false, durations = false, groups = false;
     bool cached = false;
     QVariantMap report, configuration;
+
     struct DatReaderState {
         decltype(std::declval<DatReader>().m_items) m_items;
         decltype(std::declval<DatReader>().m_effects) m_effects;
@@ -40,6 +41,7 @@ struct ClientPreparedState {
         decltype(std::declval<DatReader>().m_loaded) m_loaded;
         decltype(std::declval<DatReader>().m_errorString) m_errorString;
     } dat;
+
     struct OtbReaderState {
         decltype(std::declval<OtbReader>().m_items) m_items;
         decltype(std::declval<OtbReader>().m_serverIdToRow) m_serverIdToRow;
@@ -51,6 +53,7 @@ struct ClientPreparedState {
         decltype(std::declval<OtbReader>().m_loaded) m_loaded;
         decltype(std::declval<OtbReader>().m_errorString) m_errorString;
     } otb;
+
     struct SprReaderState {
         decltype(std::declval<SprReader>().m_offsets) m_offsets;
         decltype(std::declval<SprReader>().m_appearance) m_appearance;
@@ -64,6 +67,7 @@ struct ClientPreparedState {
         decltype(std::declval<SprReader>().m_loaded) m_loaded;
         decltype(std::declval<SprReader>().m_errorString) m_errorString;
     } spr;
+
     struct TilesetStoreState {
         decltype(std::declval<TilesetStore>().m_path) m_path;
         decltype(std::declval<TilesetStore>().m_names) m_names;
@@ -73,6 +77,7 @@ struct ClientPreparedState {
         decltype(std::declval<TilesetStore>().m_rawOtherIds) m_rawOtherIds;
         decltype(std::declval<TilesetStore>().m_errorString) m_errorString;
     } tiles;
+
     struct BrushStoreState {
         decltype(std::declval<BrushStore>().m_groundByServerId) m_groundByServerId;
         decltype(std::declval<BrushStore>().m_doodadByServerId) m_doodadByServerId;
@@ -96,11 +101,13 @@ struct ClientPreparedState {
         decltype(std::declval<BrushStore>().m_rawRoot) m_rawRoot;
         decltype(std::declval<BrushStore>().m_path) m_path;
     } brushes;
+
     struct CreatureStoreState {
         decltype(std::declval<CreatureStore>().m_creatures) m_creatures;
         decltype(std::declval<CreatureStore>().m_path) m_path;
         decltype(std::declval<CreatureStore>().m_errorString) m_errorString;
     } creatures;
+
     struct ItemsXmlReaderState {
         decltype(std::declval<ItemsXmlReader>().m_items) m_items;
     } xml;
@@ -111,10 +118,27 @@ ClientLoadService::ClientLoadService(Backend *backend) : QObject(backend), m_bac
     m_progressTimer.setInterval(16);
     connect(&m_progressTimer, &QTimer::timeout, this, &ClientLoadService::progressChanged);
 }
-ClientLoadService::~ClientLoadService() { if (m_job) m_job->cancelled.store(true); }
-void ClientLoadService::setMapView(MapView *view) { m_view = view; }
-void ClientLoadService::attachViewport(QObject *view) { m_view = qobject_cast<MapView *>(view); }
-int ClientLoadService::progress() const { return m_job ? m_job->progress.load() : 0; }
+
+ClientLoadService::~ClientLoadService()
+{
+    if (m_job) m_job->cancelled.store(true);
+}
+
+void ClientLoadService::setMapView(MapView *view)
+{
+    m_view = view;
+}
+
+void ClientLoadService::attachViewport(QObject *view)
+{
+    m_view = qobject_cast<MapView *>(view);
+}
+
+int ClientLoadService::progress() const
+{
+    return m_job ? m_job->progress.load() : 0;
+}
+
 QString ClientLoadService::stage() const
 {
     static const QStringList stages{QStringLiteral("Resolving client files..."),
@@ -123,81 +147,116 @@ QString ClientLoadService::stage() const
         QStringLiteral("Loading editor definitions..."), QStringLiteral("Publishing client data...")};
     return stages.value(m_job ? m_job->stage.load() : 0);
 }
+
 QString ClientLoadService::fingerprint(const QString &dat, const QString &spr, const QString &otb,
     int version, bool extended, bool alpha, bool durations, bool groups)
 {
-    QString key = QStringLiteral("%1/%2/%3/%4/%5").arg(version).arg(extended).arg(alpha).arg(durations).arg(groups);
+    QString key
+        = QStringLiteral("%1/%2/%3/%4/%5").arg(version).arg(extended).arg(alpha).arg(durations).arg(groups);
     for (const auto &path : {dat, spr, otb}) {
         QFileInfo info(path);
-        key += QStringLiteral("|%1:%2:%3").arg(info.canonicalFilePath()).arg(info.size()).arg(info.lastModified().toMSecsSinceEpoch());
+        key += QStringLiteral("|%1:%2:%3")
+                   .arg(info.canonicalFilePath())
+                   .arg(info.size())
+                   .arg(info.lastModified().toMSecsSinceEpoch());
     }
     return key;
 }
+
 void ClientLoadService::cancel()
 {
     if (!m_busy) return;
     const auto id = m_generation;
     if (m_job) m_job->cancelled.store(true);
-    m_busy = false; ++m_generation;
-    m_progressTimer.stop(); emit progressChanged();
+    m_busy = false;
+    ++m_generation;
+    m_progressTimer.stop();
+    emit progressChanged();
     emit finished(id, QString(), QString(), false, QStringLiteral("Client loading cancelled."));
 }
+
 namespace {
-QString fileStamp(const QString &path) {
-    if(path.isEmpty())return {};
+QString fileStamp(const QString &path)
+{
+    if (path.isEmpty()) return {};
     const QFileInfo info(path);
-    return info.absoluteFilePath()+":"+QString::number(info.size())+":"+QString::number(info.lastModified().toMSecsSinceEpoch());
+    return info.absoluteFilePath() + ":" + QString::number(info.size()) + ":"
+        + QString::number(info.lastModified().toMSecsSinceEpoch());
 }
-QVariantMap resolveClient(const QVariantMap &profile) {
-    const QString folder=profile.value("folder").toString();
-    const int version=profile.value("version").toInt();
+
+QVariantMap resolveClient(const QVariantMap &profile)
+{
+    const QString folder = profile.value("folder").toString();
+    const int version = profile.value("version").toInt();
     const QDir directory(folder);
-    const QVariantMap overrides=profile.value("files").toMap();
+    const QVariantMap overrides = profile.value("files").toMap();
     QVariantMap paths, errors;
-    const auto find=[&](const QString &key,const QString &preferred,bool required) {
-        const QString choice=overrides.value(key).toString();
-        if(choice=="-") { if(required)errors[key]="Required file disabled"; return QString(); }
-        if(!choice.isEmpty())return QFileInfo(choice).absoluteFilePath();
-        if(folder.isEmpty()) { if(required)errors[key]="Choose a file or client folder";return QString(); }
-        if(directory.exists(preferred))return directory.absoluteFilePath(preferred);
-        const auto matches=directory.entryList({"*."+key},QDir::Files,QDir::Name);
-        if(matches.size()==1)return directory.absoluteFilePath(matches.first());
-        if(matches.size()>1)errors[key]="Several files found; choose one explicitly";
-        else if(required)errors[key]="File not found";
+    const auto find = [&](const QString &key, const QString &preferred, bool required) {
+        const QString choice = overrides.value(key).toString();
+        if (choice == "-") {
+            if (required) errors[key] = "Required file disabled";
+            return QString();
+        }
+        if (!choice.isEmpty()) return QFileInfo(choice).absoluteFilePath();
+        if (folder.isEmpty()) {
+            if (required) errors[key] = "Choose a file or client folder";
+            return QString();
+        }
+        if (directory.exists(preferred)) return directory.absoluteFilePath(preferred);
+        const auto matches = directory.entryList({"*." + key}, QDir::Files, QDir::Name);
+        if (matches.size() == 1) return directory.absoluteFilePath(matches.first());
+        if (matches.size() > 1)
+            errors[key] = "Several files found; choose one explicitly";
+        else if (required)
+            errors[key] = "File not found";
         return QString();
     };
     // Tibia 13+/15.x: catalog-content.json + appearances + LZMA sprite sheets,
     // either in the chosen folder or in its "assets" subfolder. There is no
     // Tibia.dat/Tibia.spr/items.otb; Canary maps store client ids directly.
     const bool canary = profile.value("canary", version == 1511).toBool();
-    QString catalog=canary ? overrides.value("catalog").toString() : QString();
-    if(canary && catalog.isEmpty() && !folder.isEmpty()) {
-        for(const QString &candidate:{directory.filePath("catalog-content.json"),directory.filePath("assets/catalog-content.json")})
-            if(QFileInfo(candidate).isFile()) { catalog=QFileInfo(candidate).absoluteFilePath(); break; }
+    QString catalog = canary ? overrides.value("catalog").toString() : QString();
+    if (canary && catalog.isEmpty() && !folder.isEmpty()) {
+        for (const QString &candidate :
+            {directory.filePath("catalog-content.json"), directory.filePath("assets/catalog-content.json")})
+            if (QFileInfo(candidate).isFile()) {
+                catalog = QFileInfo(candidate).absoluteFilePath();
+                break;
+            }
     }
-    if(canary && catalog.isEmpty())
-        return {{"success",false},{"appearance",true},{"paths",QVariantMap{{"catalog",QString()},{"xml",QString()}}},
-                {"flags",QVariantMap{}},{"fingerprint",QString()},{"validated",false},
-                {"errors",QVariantMap{{"catalog","Choose a Canary assets folder containing catalog-content.json"}}}};
-    if(!catalog.isEmpty()) {
-        paths["catalog"]=catalog;paths["dat"]=catalog;paths["spr"]=catalog;paths["otb"]=QString();
-        paths["xml"]=find("xml","items.xml",false);
-        if(paths.value("xml").toString().isEmpty()) {
-            const QString assetsXml=QDir(QFileInfo(catalog).absolutePath()).filePath("items.xml");
-            const auto resource=profile.value("resourceKey").toString();
-            const QString customXml=QDir(dmeDataDir()).filePath(resource+"/items.xml");
-            const QString baseXml=QDir(dmeDataDir()).filePath(QString::number(version)+"/items.xml");
-            if(QFileInfo::exists(assetsXml))paths["xml"]=assetsXml;
-            else if(!resource.isEmpty() && QFileInfo::exists(customXml))paths["xml"]=customXml;
-            else if(QFileInfo::exists(baseXml))paths["xml"]=baseXml;
+    if (canary && catalog.isEmpty())
+        return {{"success", false}, {"appearance", true},
+            {"paths", QVariantMap{{"catalog", QString()}, {"xml", QString()}}}, {"flags", QVariantMap{}},
+            {"fingerprint", QString()}, {"validated", false},
+            {"errors",
+                QVariantMap{{"catalog", "Choose a Canary assets folder containing catalog-content.json"}}}};
+    if (!catalog.isEmpty()) {
+        paths["catalog"] = catalog;
+        paths["dat"] = catalog;
+        paths["spr"] = catalog;
+        paths["otb"] = QString();
+        paths["xml"] = find("xml", "items.xml", false);
+        if (paths.value("xml").toString().isEmpty()) {
+            const QString assetsXml = QDir(QFileInfo(catalog).absolutePath()).filePath("items.xml");
+            const auto resource = profile.value("resourceKey").toString();
+            const QString customXml = QDir(dmeDataDir()).filePath(resource + "/items.xml");
+            const QString baseXml = QDir(dmeDataDir()).filePath(QString::number(version) + "/items.xml");
+            if (QFileInfo::exists(assetsXml))
+                paths["xml"] = assetsXml;
+            else if (!resource.isEmpty() && QFileInfo::exists(customXml))
+                paths["xml"] = customXml;
+            else if (QFileInfo::exists(baseXml))
+                paths["xml"] = baseXml;
         }
-        for(auto it=paths.cbegin();it!=paths.cend();++it) {
-            const QString path=it.value().toString();
-            if(!path.isEmpty() && (!QFileInfo(path).isFile() || !QFileInfo(path).isReadable()))errors[it.key()]="File missing or unreadable";
+        for (auto it = paths.cbegin(); it != paths.cend(); ++it) {
+            const QString path = it.value().toString();
+            if (!path.isEmpty() && (!QFileInfo(path).isFile() || !QFileInfo(path).isReadable()))
+                errors[it.key()] = "File missing or unreadable";
         }
-        if(version<=0)errors["version"]="Choose a client version";
-        const QVariantMap flags{{"extended",true},{"alpha",true},{"durations",true},{"groups",true}};
-        QString fingerprint=QString::number(version)+":appearances:"+profile.value("resourceKey").toString();
+        if (version <= 0) errors["version"] = "Choose a client version";
+        const QVariantMap flags{{"extended", true}, {"alpha", true}, {"durations", true}, {"groups", true}};
+        QString fingerprint
+            = QString::number(version) + ":appearances:" + profile.value("resourceKey").toString();
         QFile catalogFile(catalog);
         if (catalogFile.open(QIODevice::ReadOnly)) {
             const QDir assets(QFileInfo(catalog).absolutePath());
@@ -209,170 +268,252 @@ QVariantMap resolveClient(const QVariantMap &profile) {
                     fingerprint += "|" + fileStamp(assets.filePath(object.value("file").toString()));
             }
         }
-        for(auto it=paths.cbegin();it!=paths.cend();++it)fingerprint+="|"+fileStamp(it.value().toString());
-        return {{"success",errors.isEmpty()},{"paths",paths},{"errors",errors},{"flags",flags},
-            {"hasOtfi",false},{"appearance",true},{"fingerprint",fingerprint},{"validated",false}};
+        for (auto it = paths.cbegin(); it != paths.cend(); ++it)
+            fingerprint += "|" + fileStamp(it.value().toString());
+        return {{"success", errors.isEmpty()}, {"paths", paths}, {"errors", errors}, {"flags", flags},
+            {"hasOtfi", false}, {"appearance", true}, {"fingerprint", fingerprint}, {"validated", false}};
     }
-    paths["otfi"]=find("otfi","Tibia.otfi",false);
+    paths["otfi"] = find("otfi", "Tibia.otfi", false);
     OtfiReader otfi;
-    bool hasOtfi=false;
-    if(!paths.value("otfi").toString().isEmpty()) {
-        hasOtfi=otfi.loadFile(paths.value("otfi").toString());
-        if(!hasOtfi)errors["otfi"]="Cannot read OTFI";
+    bool hasOtfi = false;
+    if (!paths.value("otfi").toString().isEmpty()) {
+        hasOtfi = otfi.loadFile(paths.value("otfi").toString());
+        if (!hasOtfi) errors["otfi"] = "Cannot read OTFI";
     }
     const QDir otfiDir(QFileInfo(paths.value("otfi").toString()).absolutePath());
-    for(const QString &key:{QString("dat"),QString("spr")}) {
-        if(overrides.value(key).toString().isEmpty() && hasOtfi)
-            paths[key]=otfiDir.filePath(key=="dat" ? otfi.metadataFile() : otfi.spritesFile());
-        else paths[key]=find(key,key=="dat" ? "Tibia.dat" : "Tibia.spr",true);
+    for (const QString &key : {QString("dat"), QString("spr")}) {
+        if (overrides.value(key).toString().isEmpty() && hasOtfi)
+            paths[key] = otfiDir.filePath(key == "dat" ? otfi.metadataFile() : otfi.spritesFile());
+        else
+            paths[key] = find(key, key == "dat" ? "Tibia.dat" : "Tibia.spr", true);
     }
-    paths["otb"]=find("otb","items.otb",true);
-    paths["xml"]=find("xml","items.xml",false);
-    if(paths.value("xml").toString().isEmpty() && overrides.value("xml").toString().isEmpty() && !errors.contains("xml")) {
-        const auto resource=profile.value("resourceKey").toString();
-        const QString customXml=QDir(dmeDataDir()).filePath(resource+"/items.xml");
-        const QString baseXml=QDir(dmeDataDir()).filePath(QString::number(version)+"/items.xml");
-        if(!resource.isEmpty() && QFileInfo::exists(customXml))paths["xml"]=customXml;
-        else if(QFileInfo::exists(baseXml))paths["xml"]=baseXml;
+    paths["otb"] = find("otb", "items.otb", true);
+    paths["xml"] = find("xml", "items.xml", false);
+    if (paths.value("xml").toString().isEmpty() && overrides.value("xml").toString().isEmpty()
+        && !errors.contains("xml")) {
+        const auto resource = profile.value("resourceKey").toString();
+        const QString customXml = QDir(dmeDataDir()).filePath(resource + "/items.xml");
+        const QString baseXml = QDir(dmeDataDir()).filePath(QString::number(version) + "/items.xml");
+        if (!resource.isEmpty() && QFileInfo::exists(customXml))
+            paths["xml"] = customXml;
+        else if (QFileInfo::exists(baseXml))
+            paths["xml"] = baseXml;
     }
-    for(auto it=paths.cbegin();it!=paths.cend();++it) {
-        const QString path=it.value().toString();
-        if(!path.isEmpty() && (!QFileInfo(path).isFile() || !QFileInfo(path).isReadable()))errors[it.key()]="File missing or unreadable";
+    for (auto it = paths.cbegin(); it != paths.cend(); ++it) {
+        const QString path = it.value().toString();
+        if (!path.isEmpty() && (!QFileInfo(path).isFile() || !QFileInfo(path).isReadable()))
+            errors[it.key()] = "File missing or unreadable";
     }
-    if(version<=0)errors["version"]="Choose a client version";
-    QVariantMap flags{{"extended",hasOtfi ? otfi.extended() : version>=960},
-        {"alpha",hasOtfi && otfi.transparency()},{"durations",hasOtfi && otfi.frameDurations()},
-        {"groups",hasOtfi && otfi.frameGroups()}};
-    const auto manualFlags=profile.value("flags").toMap();
-    for(auto it=manualFlags.cbegin();it!=manualFlags.cend();++it)if(!it.value().isNull())flags[it.key()]=it.value().toBool();
-    QString fingerprint=QString::number(version)+":"+profile.value("resourceKey").toString();
-    for(auto it=paths.cbegin();it!=paths.cend();++it)fingerprint+="|"+fileStamp(it.value().toString());
-    for(auto it=flags.cbegin();it!=flags.cend();++it)fingerprint+="|"+it.key()+":"+it.value().toString();
-    return {{"success",errors.isEmpty()},{"paths",paths},{"errors",errors},{"flags",flags},
-        {"hasOtfi",hasOtfi},{"fingerprint",fingerprint},{"validated",false}};
+    if (version <= 0) errors["version"] = "Choose a client version";
+    QVariantMap flags{{"extended", hasOtfi ? otfi.extended() : version >= 960},
+        {"alpha", hasOtfi && otfi.transparency()}, {"durations", hasOtfi && otfi.frameDurations()},
+        {"groups", hasOtfi && otfi.frameGroups()}};
+    const auto manualFlags = profile.value("flags").toMap();
+    for (auto it = manualFlags.cbegin(); it != manualFlags.cend(); ++it)
+        if (!it.value().isNull()) flags[it.key()] = it.value().toBool();
+    QString fingerprint = QString::number(version) + ":" + profile.value("resourceKey").toString();
+    for (auto it = paths.cbegin(); it != paths.cend(); ++it)
+        fingerprint += "|" + fileStamp(it.value().toString());
+    for (auto it = flags.cbegin(); it != flags.cend(); ++it)
+        fingerprint += "|" + it.key() + ":" + it.value().toString();
+    return {{"success", errors.isEmpty()}, {"paths", paths}, {"errors", errors}, {"flags", flags},
+        {"hasOtfi", hasOtfi}, {"fingerprint", fingerprint}, {"validated", false}};
 }
 }
-QString ClientLoadService::newProfileId() const { return QUuid::createUuid().toString(QUuid::WithoutBraces); }
-QVariantMap ClientLoadService::resolveProfile(const QVariantMap &profile) const { return resolveClient(profile); }
-quint64 ClientLoadService::validateProfile(const QVariantMap &profile) {
-    const quint64 id=++m_validationGeneration;
-    auto *watcher=new QFutureWatcher<std::shared_ptr<ClientPreparedState>>(this);
-    connect(watcher,&QFutureWatcher<std::shared_ptr<ClientPreparedState>>::finished,this,[this,watcher,id] {
-        const auto state=watcher->result();watcher->deleteLater();
-        auto report=state->report;
-        report["success"]=state->error.isEmpty();report["validated"]=true;report["error"]=state->error;
-        emit validationFinished(id,report);
-    });
-    QVariantMap config=profile; config["validateOnly"]=true;
+
+QString ClientLoadService::newProfileId() const
+{
+    return QUuid::createUuid().toString(QUuid::WithoutBraces);
+}
+
+QVariantMap ClientLoadService::resolveProfile(const QVariantMap &profile) const
+{
+    return resolveClient(profile);
+}
+
+quint64 ClientLoadService::validateProfile(const QVariantMap &profile)
+{
+    const quint64 id = ++m_validationGeneration;
+    auto *watcher = new QFutureWatcher<std::shared_ptr<ClientPreparedState>>(this);
+    connect(
+        watcher, &QFutureWatcher<std::shared_ptr<ClientPreparedState>>::finished, this, [this, watcher, id] {
+            const auto state = watcher->result();
+            watcher->deleteLater();
+            auto report = state->report;
+            report["success"] = state->error.isEmpty();
+            report["validated"] = true;
+            report["error"] = state->error;
+            emit validationFinished(id, report);
+        });
+    QVariantMap config = profile;
+    config["validateOnly"] = true;
     watcher->setFuture(QtConcurrent::run([config] {
-        return prepare(config.value("id").toString(),config.value("version").toInt(),config.value("folder").toString(),
-            !config.value("resourceKey").toString().isEmpty(),{},{},std::make_shared<Job>(),config);
+        return prepare(config.value("id").toString(), config.value("version").toInt(),
+            config.value("folder").toString(), !config.value("resourceKey").toString().isEmpty(), {}, {},
+            std::make_shared<Job>(), config);
     }));
     return id;
 }
+
 quint64 ClientLoadService::request(const QString &key, int version, const QString &folder, bool custom)
 {
-    return requestProfile({{"id",key},{"version",version},{"folder",folder},{"resourceKey",custom ? key : QString()}});
+    return requestProfile(
+        {{"id", key}, {"version", version}, {"folder", folder}, {"resourceKey", custom ? key : QString()}});
 }
+
 quint64 ClientLoadService::requestProfile(const QVariantMap &profile)
 {
-    const QString key=profile.value("id").toString(),folder=profile.value("folder").toString();
-    const int version=profile.value("version").toInt();
-    const bool custom=!profile.value("resourceKey").toString().isEmpty();
+    const QString key = profile.value("id").toString(), folder = profile.value("folder").toString();
+    const int version = profile.value("version").toInt();
+    const bool custom = !profile.value("resourceKey").toString().isEmpty();
     cancel();
     const quint64 id = ++m_generation;
     m_job = std::make_shared<Job>();
-    m_busy = true; m_progressTimer.start(); emit progressChanged();
+    m_busy = true;
+    m_progressTimer.start();
+    emit progressChanged();
     const auto job = m_job;
     const auto cachedKey = m_key, cachedFingerprint = m_fingerprint;
     auto *watcher = new QFutureWatcher<std::shared_ptr<ClientPreparedState>>(this);
-    connect(watcher, &QFutureWatcher<std::shared_ptr<ClientPreparedState>>::finished, this, [this, watcher, id] {
-        const auto state = watcher->result(); watcher->deleteLater();
-        if (id != m_generation) return;
-        if (!state->error.isEmpty()) complete(id, state, state->error);
-        else publish(id, state);
-    });
-    watcher->setFuture(QtConcurrent::run([key, version, folder, custom, cachedKey, cachedFingerprint, job, profile] {
-        return prepare(key, version, folder, custom, cachedKey, cachedFingerprint, job, profile);
-    }));
+    connect(
+        watcher, &QFutureWatcher<std::shared_ptr<ClientPreparedState>>::finished, this, [this, watcher, id] {
+            const auto state = watcher->result();
+            watcher->deleteLater();
+            if (id != m_generation) return;
+            if (!state->error.isEmpty())
+                complete(id, state, state->error);
+            else
+                publish(id, state);
+        });
+    watcher->setFuture(
+        QtConcurrent::run([key, version, folder, custom, cachedKey, cachedFingerprint, job, profile] {
+            return prepare(key, version, folder, custom, cachedKey, cachedFingerprint, job, profile);
+        }));
     return id;
 }
+
 std::shared_ptr<ClientPreparedState> ClientLoadService::prepare(const QString &key, int version,
     const QString &folder, bool custom, const QString &cachedKey, const QString &cachedFingerprint,
     const std::shared_ptr<Job> &job, const QVariantMap &profile)
 {
     auto state = std::make_shared<ClientPreparedState>();
-    state->key = key; state->version = version; state->configuration=profile;
+    state->key = key;
+    state->version = version;
+    state->configuration = profile;
     try {
-        state->report=resolveClient(profile);
-        if(!state->report.value("success").toBool()) {
-            const auto errors=state->report.value("errors").toMap();
-            QStringList messages;for(auto it=errors.cbegin();it!=errors.cend();++it)messages<<it.key()+": "+it.value().toString();
+        state->report = resolveClient(profile);
+        if (!state->report.value("success").toBool()) {
+            const auto errors = state->report.value("errors").toMap();
+            QStringList messages;
+            for (auto it = errors.cbegin(); it != errors.cend(); ++it)
+                messages << it.key() + ": " + it.value().toString();
             throw std::runtime_error(messages.join("\n").toStdString());
         }
-        const auto paths=state->report.value("paths").toMap(),flags=state->report.value("flags").toMap();
-        state->datPath=paths.value("dat").toString();state->sprPath=paths.value("spr").toString();state->otbPath=paths.value("otb").toString();
-        state->otfiFound=state->report.value("hasOtfi").toBool() || !profile.value("flags").toMap().isEmpty();
-        state->metadataName=QFileInfo(state->datPath).fileName();state->spritesName=QFileInfo(state->sprPath).fileName();
-        state->extended=flags.value("extended").toBool();state->alpha=flags.value("alpha").toBool();
-        state->durations=flags.value("durations").toBool();state->groups=flags.value("groups").toBool();
-        state->fingerprint=state->report.value("fingerprint").toString();
-        const auto check = [&] { if (job->cancelled.load()) throw std::runtime_error("Client loading cancelled."); };
+        const auto paths = state->report.value("paths").toMap(), flags = state->report.value("flags").toMap();
+        state->datPath = paths.value("dat").toString();
+        state->sprPath = paths.value("spr").toString();
+        state->otbPath = paths.value("otb").toString();
+        state->otfiFound
+            = state->report.value("hasOtfi").toBool() || !profile.value("flags").toMap().isEmpty();
+        state->metadataName = QFileInfo(state->datPath).fileName();
+        state->spritesName = QFileInfo(state->sprPath).fileName();
+        state->extended = flags.value("extended").toBool();
+        state->alpha = flags.value("alpha").toBool();
+        state->durations = flags.value("durations").toBool();
+        state->groups = flags.value("groups").toBool();
+        state->fingerprint = state->report.value("fingerprint").toString();
+        const auto check = [&] {
+            if (job->cancelled.load()) throw std::runtime_error("Client loading cancelled.");
+        };
         check();
-        if (cachedKey == key && cachedFingerprint == state->fingerprint) { state->cached = true; return state; }
-        DatReader dat; SprReader spr; OtbReader otb; ItemsXmlReader xml;
-        TilesetStore tiles; BrushStore brushes; CreatureStore creatures;
-        otb.setDatReader(&dat); otb.setItemsXml(&xml); tiles.setItemSource(&otb);
+        if (cachedKey == key && cachedFingerprint == state->fingerprint) {
+            state->cached = true;
+            return state;
+        }
+        DatReader dat;
+        SprReader spr;
+        OtbReader otb;
+        ItemsXmlReader xml;
+        TilesetStore tiles;
+        BrushStore brushes;
+        CreatureStore creatures;
+        otb.setDatReader(&dat);
+        otb.setItemsXml(&xml);
+        tiles.setItemSource(&otb);
         dat.setClientVersion(version);
-        dat.setOtfiOverrides(state->otfiFound,state->extended,state->durations,state->groups);
-        job->stage.store(1); job->progress.store(10);
+        dat.setOtfiOverrides(state->otfiFound, state->extended, state->durations, state->groups);
+        job->stage.store(1);
+        job->progress.store(10);
         if (state->report.value("appearance").toBool()) {
             AppearancesReader appearances;
-            if (!dat.loadAppearances(appearances, state->datPath)) throw std::runtime_error(dat.errorString().toStdString());
+            if (!dat.loadAppearances(appearances, state->datPath))
+                throw std::runtime_error(dat.errorString().toStdString());
             QString sheetError;
             if (!appearances.source()->validateSheets(&sheetError, [&] { return job->cancelled.load(); }))
                 throw std::runtime_error(sheetError.toStdString());
             AppearanceSpriteSource::registerSource(appearances.source());
-            check(); job->stage.store(2); job->progress.store(25);
-            if (!spr.loadAppearanceSource(appearances.source())) throw std::runtime_error("Cannot prepare Tibia 15 sprite sheets");
-            check(); job->stage.store(3); job->progress.store(35);
-            if(!paths.value("xml").toString().isEmpty() && !xml.loadFile(paths.value("xml").toString()))
+            check();
+            job->stage.store(2);
+            job->progress.store(25);
+            if (!spr.loadAppearanceSource(appearances.source()))
+                throw std::runtime_error("Cannot prepare Tibia 15 sprite sheets");
+            check();
+            job->stage.store(3);
+            job->progress.store(35);
+            if (!paths.value("xml").toString().isEmpty() && !xml.loadFile(paths.value("xml").toString()))
                 throw std::runtime_error("Cannot parse items.xml");
             otb.buildFromAppearances(dat, appearances.takeItemInfo());
         } else {
-        if (!dat.loadFile(state->datPath, 0)) throw std::runtime_error(dat.errorString().toStdString());
-        check(); job->stage.store(2); job->progress.store(25);
-        if (!spr.loadFile(state->sprPath, 0, state->extended, state->alpha)) throw std::runtime_error(spr.errorString().toStdString());
-        check(); job->stage.store(3); job->progress.store(35);
-        if (!otb.loadFile(state->otbPath)) throw std::runtime_error(otb.errorString().toStdString());
+            if (!dat.loadFile(state->datPath, 0)) throw std::runtime_error(dat.errorString().toStdString());
+            check();
+            job->stage.store(2);
+            job->progress.store(25);
+            if (!spr.loadFile(state->sprPath, 0, state->extended, state->alpha))
+                throw std::runtime_error(spr.errorString().toStdString());
+            check();
+            job->stage.store(3);
+            job->progress.store(35);
+            if (!otb.loadFile(state->otbPath)) throw std::runtime_error(otb.errorString().toStdString());
         }
-        const auto checkSprites=[&](const auto &definitions) {
-            for(const auto &item:definitions)for(const auto sprite:item.sprite_ids)
-                if(sprite>static_cast<uint32_t>(spr.spriteCount()))throw std::runtime_error("DAT references sprites outside this SPR. Choose matching DAT and SPR files.");
+        const auto checkSprites = [&](const auto &definitions) {
+            for (const auto &item : definitions)
+                for (const auto sprite : item.sprite_ids)
+                    if (sprite > static_cast<uint32_t>(spr.spriteCount()))
+                        throw std::runtime_error(
+                            "DAT references sprites outside this SPR. Choose matching DAT and SPR files.");
         };
         checkSprites(dat.items());
-        checkSprites(dat.m_effects); checkSprites(dat.m_missiles); checkSprites(dat.m_outfits);
-        if(!paths.value("xml").toString().isEmpty() && !xml.loadFile(paths.value("xml").toString()))
+        checkSprites(dat.m_effects);
+        checkSprites(dat.m_missiles);
+        checkSprites(dat.m_outfits);
+        if (!paths.value("xml").toString().isEmpty() && !xml.loadFile(paths.value("xml").toString()))
             throw std::runtime_error("Cannot parse items.xml");
-        if(profile.value("validateOnly").toBool()) {
-            state->report["itemCount"]=dat.itemCount();state->report["spriteCount"]=spr.spriteCount();return state;
+        if (profile.value("validateOnly").toBool()) {
+            state->report["itemCount"] = dat.itemCount();
+            state->report["spriteCount"] = spr.spriteCount();
+            return state;
         }
-        check(); job->stage.store(4); job->progress.store(45);
+        check();
+        job->stage.store(4);
+        job->progress.store(45);
         spr.preloadItemImageSources(&dat, [&] { return job->cancelled.load(); });
-        check(); job->stage.store(5); job->progress.store(80);
+        check();
+        job->stage.store(5);
+        job->progress.store(80);
         if (!custom) {
-            tiles.loadForVersion(version); brushes.loadForVersion(version);
+            tiles.loadForVersion(version);
+            brushes.loadForVersion(version);
             creatures.loadForVersion(version);
         } else {
             tiles.loadForDir(profile.value("resourceKey").toString());
             if (!brushes.loadForDir(profile.value("resourceKey").toString())) brushes.loadForVersion(version);
-            if (!creatures.loadForDir(profile.value("resourceKey").toString())) creatures.loadForVersion(version);
-
+            if (!creatures.loadForDir(profile.value("resourceKey").toString()))
+                creatures.loadForVersion(version);
         }
         check();
-        if(!paths.value("xml").toString().isEmpty() && !xml.loadFile(paths.value("xml").toString()))
+        if (!paths.value("xml").toString().isEmpty() && !xml.loadFile(paths.value("xml").toString()))
             throw std::runtime_error("Cannot parse items.xml");
-        if(state->fingerprint!=resolveClient(profile).value("fingerprint").toString())
+        if (state->fingerprint != resolveClient(profile).value("fingerprint").toString())
             throw std::runtime_error("Client files changed while loading. Retry the operation.");
         state->dat.m_items = std::move(dat.m_items);
         state->dat.m_effects = std::move(dat.m_effects);
@@ -441,14 +582,23 @@ std::shared_ptr<ClientPreparedState> ClientLoadService::prepare(const QString &k
         state->creatures.m_path = std::move(creatures.m_path);
         state->creatures.m_errorString = std::move(creatures.m_errorString);
         state->xml.m_items = std::move(xml.m_items);
-    } catch (const std::exception &error) { state->error = QString::fromUtf8(error.what()); }
+    } catch (const std::exception &error) {
+        state->error = QString::fromUtf8(error.what());
+    }
     return state;
 }
-void ClientLoadService::complete(quint64 id, const std::shared_ptr<ClientPreparedState> &state, const QString &error)
+
+void ClientLoadService::complete(
+    quint64 id, const std::shared_ptr<ClientPreparedState> &state, const QString &error)
 {
     if (id != m_generation) return;
-    m_busy = false; m_progressTimer.stop();
-    if (error.isEmpty()) { m_key = state->key; m_fingerprint = state->fingerprint; m_job->progress.store(100); }
+    m_busy = false;
+    m_progressTimer.stop();
+    if (error.isEmpty()) {
+        m_key = state->key;
+        m_fingerprint = state->fingerprint;
+        m_job->progress.store(100);
+    }
     emit progressChanged();
     emit finished(id, state->key, state->fingerprint, error.isEmpty(), error);
 }
@@ -477,15 +627,23 @@ void ClientLoadService::publish(quint64 id, const std::shared_ptr<ClientPrepared
     const auto publishOtfi = [&] {
         auto &otfi = m_backend->m_otfiReader;
         otfi.m_found = state->otfiFound;
-        otfi.m_extended = state->extended; otfi.m_transparency = state->alpha;
-        otfi.m_frameDurations = state->durations; otfi.m_frameGroups = state->groups;
-        otfi.m_metadataFile = state->metadataName; otfi.m_spritesFile = state->spritesName;
+        otfi.m_extended = state->extended;
+        otfi.m_transparency = state->alpha;
+        otfi.m_frameDurations = state->durations;
+        otfi.m_frameGroups = state->groups;
+        otfi.m_metadataFile = state->metadataName;
+        otfi.m_spritesFile = state->spritesName;
         emit otfi.foundChanged();
         m_activeClient = {{"paths", state->report.value("paths")}, {"version", state->version},
             {"alpha", state->alpha}, {"appearance", state->report.value("appearance").toBool()}};
     };
-    if (state->cached) { publishOtfi(); complete(id, state); return; }
-    m_job->stage.store(6); m_job->progress.store(95);
+    if (state->cached) {
+        publishOtfi();
+        complete(id, state);
+        return;
+    }
+    m_job->stage.store(6);
+    m_job->progress.store(95);
     std::unique_lock<std::recursive_mutex> lock;
     if (m_view) {
         lock = std::unique_lock<std::recursive_mutex>(m_view->m_dataMutex, std::try_to_lock);
@@ -495,14 +653,19 @@ void ClientLoadService::publish(quint64 id, const std::shared_ptr<ClientPrepared
         }
     }
     if (state->fingerprint != resolveClient(state->configuration).value("fingerprint").toString()) {
-        complete(id, state, QStringLiteral("Client files changed before publication.")); return;
+        complete(id, state, QStringLiteral("Client files changed before publication."));
+        return;
     }
     // Staging preserves the old file and model state if opening the new source fails.
     auto source = std::make_unique<QFile>(state->sprPath);
-    if (!source->open(QIODevice::ReadOnly)) { complete(id, state, source->errorString()); return; }
+    if (!source->open(QIODevice::ReadOnly)) {
+        complete(id, state, source->errorString());
+        return;
+    }
     if (m_view) {
         m_view->m_atlasBuildGeneration.fetch_add(1);
-        m_view->invalidateMapQuery(); m_view->invalidateGeneration();
+        m_view->invalidateMapQuery();
+        m_view->invalidateGeneration();
         m_view->clearChunkQuadCache();
     }
     auto &dat = m_backend->m_datReader;
@@ -513,12 +676,20 @@ void ClientLoadService::publish(quint64 id, const std::shared_ptr<ClientPrepared
     auto &creatures = m_backend->m_creatureStore;
     auto &xml = m_backend->m_itemsXml;
     tiles.m_preparedPublication = true;
-    dat.beginResetModel(); spr.beginResetModel(); otb.beginResetModel(); creatures.beginResetModel();
+    dat.beginResetModel();
+    spr.beginResetModel();
+    otb.beginResetModel();
+    creatures.beginResetModel();
     if (spr.m_mappedData) spr.m_file->unmap(spr.m_mappedData);
-    spr.m_mappedData = nullptr; spr.m_bulkAccessDepth = 0;
+    spr.m_mappedData = nullptr;
+    spr.m_bulkAccessDepth = 0;
     spr.m_file = std::move(source);
-    spr.m_cache.clear(); spr.m_cacheLru.clear(); spr.m_cacheBytes = 0;
-    spr.m_dataUrlCache.clear(); spr.m_dataUrlCacheLru.clear(); spr.m_dataUrlCacheBytes = 0;
+    spr.m_cache.clear();
+    spr.m_cacheLru.clear();
+    spr.m_cacheBytes = 0;
+    spr.m_dataUrlCache.clear();
+    spr.m_dataUrlCacheLru.clear();
+    spr.m_dataUrlCacheBytes = 0;
     dat.m_items = std::move(state->dat.m_items);
     dat.m_effects = std::move(state->dat.m_effects);
     dat.m_missiles = std::move(state->dat.m_missiles);
@@ -585,14 +756,27 @@ void ClientLoadService::publish(quint64 id, const std::shared_ptr<ClientPrepared
     creatures.m_errorString = std::move(state->creatures.m_errorString);
     xml.m_items = std::move(state->xml.m_items);
     spr.publishItemImages(std::move(state->spr.m_itemImageState), std::move(state->spr.m_visibleItemImages));
-    creatures.endResetModel(); otb.endResetModel(); spr.endResetModel(); dat.endResetModel();
-    emit dat.clientVersionChanged(); emit dat.itemCountChanged(); emit dat.loadedChanged();
-    emit spr.spriteCountChanged(); emit spr.itemImagesChanged(); emit spr.loadedChanged();
-    emit xml.loadedChanged(); emit otb.itemCountChanged(); emit otb.loadedChanged();
-    ++brushes.m_revision; emit brushes.brushesChanged();
-    emit creatures.countChanged(); emit creatures.errorStringChanged();
-    tiles.m_preparedPublication = false; ++tiles.m_revision;
-    emit tiles.tilesetsChanged(); emit tiles.errorStringChanged();
+    creatures.endResetModel();
+    otb.endResetModel();
+    spr.endResetModel();
+    dat.endResetModel();
+    emit dat.clientVersionChanged();
+    emit dat.itemCountChanged();
+    emit dat.loadedChanged();
+    emit spr.spriteCountChanged();
+    emit spr.itemImagesChanged();
+    emit spr.loadedChanged();
+    emit xml.loadedChanged();
+    emit otb.itemCountChanged();
+    emit otb.loadedChanged();
+    ++brushes.m_revision;
+    emit brushes.brushesChanged();
+    emit creatures.countChanged();
+    emit creatures.errorStringChanged();
+    tiles.m_preparedPublication = false;
+    ++tiles.m_revision;
+    emit tiles.tilesetsChanged();
+    emit tiles.errorStringChanged();
     publishOtfi();
     complete(id, state);
 }

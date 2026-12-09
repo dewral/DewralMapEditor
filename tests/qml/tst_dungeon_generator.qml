@@ -35,7 +35,14 @@ Item {
         id: sprites
         property int itemImagesRevision: 1
         function itemImageSource(ids, width, height, layers) {
-            return "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><rect width="32" height="32" fill="#aa8833"/><text y="20">' + ids[0] + '</text></svg>');
+            return (
+                "data:image/svg+xml," +
+                encodeURIComponent(
+                    '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><rect width="32" height="32" fill="#aa8833"/><text y="20">' +
+                        ids[0] +
+                        "</text></svg>"
+                )
+            );
         }
     }
     Component {

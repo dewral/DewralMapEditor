@@ -32,7 +32,11 @@ Item {
             welcome = factory.createObject(null);
             verify(welcome !== null);
         }
-        function cleanup() { welcome.destroy(); welcome = null; Backend.docMgr.recoveryCount = 0; }
+        function cleanup() {
+            welcome.destroy();
+            welcome = null;
+            Backend.docMgr.recoveryCount = 0;
+        }
         function test_initiallyNoHiddenDialogsOrCards() {
             for (const name of ["startupFolderHost", "startupOpenMapHost", "startupNewMapHost",
                                 "startupRecoveryHost", "startupLoadingHost"])
@@ -76,29 +80,32 @@ Item {
                 .map(style => ({tag:style,style:style}));
         }
         function test_cardsKeepTheirOriginalSize(data) {
-            Backend.uiTheme.style=data.style;
-            welcome.loadingMap=true;
-            const loading=findChild(welcome,"startupLoadingHost");
-            tryVerify(()=>loading.item!==null);
-            compare(loading.item.width,420);compare(loading.item.height,142);
-            compare(loading.width,420);compare(loading.height,142);
-            welcome.loadingMap=false;Backend.docMgr.recoveryCount=1;
-            const recovery=findChild(welcome,"startupRecoveryHost");
-            tryVerify(()=>recovery.item!==null);
-            compare(recovery.item.width,Math.min(welcome.width-40,620));
-            compare(recovery.item.height,Math.min(welcome.height-80,330));
+            Backend.uiTheme.style = data.style;
+            welcome.loadingMap = true;
+            const loading = findChild(welcome, "startupLoadingHost");
+            tryVerify(() => loading.item !== null);
+            compare(loading.item.width, 420);
+            compare(loading.item.height, 142);
+            compare(loading.width, 420);
+            compare(loading.height, 142);
+            welcome.loadingMap = false;
+            Backend.docMgr.recoveryCount = 1;
+            const recovery = findChild(welcome, "startupRecoveryHost");
+            tryVerify(() => recovery.item !== null);
+            compare(recovery.item.width, Math.min(welcome.width - 40, 620));
+            compare(recovery.item.height, Math.min(welcome.height - 80, 330));
         }
         function test_createButtonUsesSelectedProfileAndSize() {
-            for(let i=0;i<2;++i) {
-                session.lastCreated=null;
+            for (let i = 0; i < 2; ++i) {
+                session.lastCreated = null;
                 welcome.openNewMapDialog();
-                const dialog=findChild(welcome,"startupNewMapHost").item;
-                mouseClick(findChild(dialog.contentItem,"newMapCreateButton"));
-                verify(session.lastCreated!==null);
-                compare(session.lastCreated.key,"860");
-                compare(session.lastCreated.width,2048);
-                compare(session.lastCreated.height,2048);
-                tryCompare(dialog,"visible",false);
+                const dialog = findChild(welcome, "startupNewMapHost").item;
+                mouseClick(findChild(dialog.contentItem, "newMapCreateButton"));
+                verify(session.lastCreated !== null);
+                compare(session.lastCreated.key, "860");
+                compare(session.lastCreated.width, 2048);
+                compare(session.lastCreated.height, 2048);
+                tryCompare(dialog, "visible", false);
             }
         }
         function test_completedEditorLoadReleasesStartupGuard() {
@@ -110,29 +117,33 @@ Item {
             session.started=false;
         }
         function test_classicLoadingBar() {
-            Backend.uiTheme.style="tibia-ui";
-            welcome.loadingMap=true;
-            const host=findChild(welcome,"startupLoadingHost");
-            tryVerify(()=>host.item!==null);
-            const track=findChild(host.item,"startupProgressTrack");
-            const fill=findChild(host.item,"startupProgressFill");
-            compare(track.height,14); compare(track.radius,7);
-            compare(track.border.width,1); verify(fill.gradient!==null);
-            for(const percent of [0,1,50,99,100]) {
-                Backend.otbmReader.loadingProgress=percent;
-                tryCompare(fill,"width",Math.round(track.width*percent/100),1000);
-                compare(fill.visible,percent>0);
-                verify(fill.radius<=fill.width/2);
+            Backend.uiTheme.style = "tibia-ui";
+            welcome.loadingMap = true;
+            const host = findChild(welcome, "startupLoadingHost");
+            tryVerify(() => host.item !== null);
+            const track = findChild(host.item, "startupProgressTrack");
+            const fill = findChild(host.item, "startupProgressFill");
+            compare(track.height, 14);
+            compare(track.radius, 7);
+            compare(track.border.width, 1);
+            verify(fill.gradient !== null);
+            for (const percent of [0, 1, 50, 99, 100]) {
+                Backend.otbmReader.loadingProgress = percent;
+                tryCompare(fill, "width", Math.round((track.width * percent) / 100), 1000);
+                compare(fill.visible, percent > 0);
+                verify(fill.radius <= fill.width / 2);
             }
-            welcome.loadingMapPath="teria.otbm";
-            Backend.otbmReader.loadingProgress=80;
+            welcome.loadingMapPath = "teria.otbm";
+            Backend.otbmReader.loadingProgress = 80;
             welcome.show();
             wait(150);
             grabImage(welcome.contentItem).save("build/startup-loading-green.png");
             welcome.hide();
-            Backend.uiTheme.style="fluent-dark";
-            compare(track.height,7); compare(track.radius,4); compare(fill.gradient,null);
-            Backend.otbmReader.loadingProgress=0;
+            Backend.uiTheme.style = "fluent-dark";
+            compare(track.height, 7);
+            compare(track.radius, 4);
+            compare(fill.gradient, null);
+            Backend.otbmReader.loadingProgress = 0;
         }
         function test_recoveryAndLoadingOnlyWhenNeeded() {
             const recovery = findChild(welcome,"startupRecoveryHost");

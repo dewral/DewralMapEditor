@@ -19,6 +19,9 @@ Korzystaj z [ARCHITECTURE.md](../../../ARCHITECTURE.md), zwłaszcza przepływu C
 - Kosztowne operacje i skanowanie mapy pozostaw w odpowiedniej usłudze C++. Bindingi/delegaty mają przeliczać tylko potrzebny stan; sprawdzaj nadmierne resety modeli, tworzenie delegatów i nieaktywne timery.
 - Używaj istniejących `style/`, `themes/` i tokenów motywu. Zmiana współdzielonej kontrolki dotyczy też innych motywów i okien.
 - Zachowuj `required` properties, aliasy i `objectName` używane w testach, chyba że świadomie zmieniasz kontrakt wraz z jego odbiorcami.
+- Gettery wywoływane z bindingów nie wykonują blokującego I/O ani nie zmieniają modelu. Nie pompuj ręcznie pętli zdarzeń w kodzie produkcyjnym.
+- Sprawdzaj cache i rewizje adresów `image://` (`tibiaui`, `paletteitem`), aby uniknąć zarówno starych obrazów, jak i zbędnych odczytów.
+- Sprawdzaj transformacje współrzędnych, clipping, przeciąganie, skróty oraz Escape/Enter; zmiana geometrii nie może przypadkowo zmieniać obszaru działania kontrolki.
 - Publikuj modele i GUI w ich wątku; worker nie modyfikuje `QQuickItem` ani modelu używanego przez QML.
 
 ## Weryfikacja zachowania

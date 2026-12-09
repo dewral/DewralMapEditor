@@ -54,9 +54,10 @@ Item {
             }
             contentItem: Item { }
             onClicked: {
-                const previous=skin.control.value;
-                if(modelData<0)skin.control.decrease();else skin.control.increase();
-                if(skin.control.value!==previous)skin.control.moved();
+                const previous = skin.control.value;
+                if (modelData < 0) skin.control.decrease();
+                else skin.control.increase();
+                if (skin.control.value !== previous) skin.control.moved();
             }
             Accessible.name: modelData<0 ? "Decrease value" : "Increase value"
         }

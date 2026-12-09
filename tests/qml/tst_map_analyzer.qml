@@ -17,7 +17,10 @@ Item {
         property int cancellations: 0
         signal mapAnalysisFinished(var report)
         signal itemLocationSearchFinished(var result)
-        function startMapAnalysis() { queryBusy = true; return true; }
+        function startMapAnalysis() {
+            queryBusy = true;
+            return true;
+        }
         function startItemLocationSearch(id, clientId) {
             if (queryBusy) return false;
             searches = searches.concat([{id: id, clientId: clientId}]);

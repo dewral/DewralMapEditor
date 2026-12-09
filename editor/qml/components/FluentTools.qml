@@ -55,7 +55,10 @@ Item {
             if (moving) root.dockDragMoved(p.x, p.y);
         }
         onReleased: mouse => { if (moving) { const p = scene(mouse); root.dockDragFinished(p.x, p.y); } moving = false; }
-        onCanceled: { moving = false; root.dockDragCanceled(); }
+        onCanceled: {
+            moving = false;
+            root.dockDragCanceled();
+        }
         Text { visible: root.compact; anchors.centerIn: parent; text: "â‹®"; color: Colors.c("muted"); font.pixelSize: 20 }
     }
     implicitHeight: compact ? 30 : framed ? (collapsed ? 17 : 25 + toolsGrid.implicitHeight + 8) : toolsHeading.implicitHeight + toolsContent.spacing + toolsGrid.implicitHeight
@@ -120,16 +123,20 @@ Item {
                     if (modelData === "Doors") root.doorsRequested();
                     else if (modelData === "Lasso") {
                         const active = root.mapView.selectionMode && root.mapView.lassoMode;
-                        root.mapView.eraseMode = false; root.mapView.optionalBorderMode = false;
-                        root.mapView.selectionMode = !active; root.mapView.lassoMode = !active;
+                        root.mapView.eraseMode = false;
+                        root.mapView.optionalBorderMode = false;
+                        root.mapView.selectionMode = !active;
+                        root.mapView.lassoMode = !active;
                     } else if (modelData === "Border") {
                         root.mapView.optionalBorderMode = !root.mapView.optionalBorderMode;
                         if (root.mapView.optionalBorderMode) {
-                            root.mapView.selectionMode = false; root.mapView.lassoMode = false; root.mapView.eraseMode = false;
+                            root.mapView.selectionMode = false;
+                            root.mapView.lassoMode = false;
+                            root.mapView.eraseMode = false;
                         }
                     } else if (modelData === "Auto") root.mapView.automagic = !root.mapView.automagic;
                     else {
-                        const flag = ({PZ:1, NP:4, NL:8, PvP:16})[modelData];
+                        const flag = { PZ: 1, NP: 4, NL: 8, PvP: 16 }[modelData];
                         root.chooseZone(flag);
                     }
                 }

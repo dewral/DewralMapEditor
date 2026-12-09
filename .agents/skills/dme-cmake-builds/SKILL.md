@@ -11,7 +11,7 @@ Punkty wejścia i zależności są w [ARCHITECTURE.md](../../../ARCHITECTURE.md)
 ## Odkrywanie zamiast zgadywania
 - Sprawdź źródła i istniejące drzewo konfiguracji: generator, kompilator/ABI, `CMAKE_BUILD_TYPE`, Qt6/GuiPrivate, `BUILD_TESTING`, `DME_RUNTIME_OUTPUT_DIRECTORY`. Nie konfiguruj cache innym kompilatorem.
 - `cmake --list-presets` pokazuje zapisane presety. `windows-vcpkg` używa MSVC/vcpkg, `windows-release` buduje `package_all`. Nie przedstawiaj lokalnego katalogu Ninja jako presetu repozytorium.
-- Minimum Qt i standard C++ odczytaj ze źródeł. Nie zakładaj C++20 ani zgodności GuiPrivate między SDK. Przy cross-buildzie rozróżnij host tools ShaderTools od bibliotek targetu.
+- Minimum Qt i standard C++ (obecnie C++20) odczytaj ze źródeł. Zmiana standardu wymaga przeglądu podprojektów z własnym `set(CMAKE_CXX_STANDARD ...)` (np. `tests/tilemapgen-assets`) i `target_compile_features` updatera. Nie zakładaj zgodności GuiPrivate między SDK. Przy cross-buildzie rozróżnij host tools ShaderTools od bibliotek targetu.
 
 ## Build i testy
 Wybierz istniejący target, zbuduj zależności i sprawdź kod wyjścia. Dla skonfigurowanego drzewa stosuj szablon:
@@ -23,6 +23,8 @@ ctest --test-dir <build-dir> -R <regex-istniejacych-testow> --output-on-failure
 ```
 
 Elementy w nawiasach są parametrami do ustalenia, nie gotowymi ścieżkami/API. Dla generatora wielokonfiguracyjnego dodaj `--config Release` oraz `-C Release`. Przykład z rzeczywistym presetem znajduje się w `ARCHITECTURE.md`.
+
+Zacznij od najwęższego targetu reprodukującego problem i znajdź pierwszy istotny błąd w logu; odróżnij konfigurację, generowanie QML/shaderów, kompilację, linkowanie i ładowanie bibliotek przy starcie. Nie maskuj brakującej zależności usuwaniem funkcji, wyłączaniem testu ani przełączaniem na backend software. Na Windows zadbaj o Qt DLL w PATH przy uruchamianiu testów.
 
 Testy są zwykle `EXCLUDE_FROM_ALL`: zbuduj je jawnie przed CTest. Sprawdź warunki QuickTest, Windows i zewnętrznych fixture. Test pominięty lub niezarejestrowany nie jest zaliczony. Runner QML i mocki mają inne pokrycie niż aplikacja/GPU.
 

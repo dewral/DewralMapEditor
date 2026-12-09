@@ -46,25 +46,28 @@ Item {
             return ["fluent-dark", "tibia-ui"].map(theme => ({tag:theme,theme:theme}));
         }
         function test_interfaceScale(data) {
-            Backend.uiTheme.style=data.theme;
-            Backend.uiTheme.uiScalePercent=100;
-            Backend.uiTheme.activeUiScalePercent=100;
-            const dialog=createTemporaryObject(dialogComponent,root);
-            dialog.page=1; dialog.open();
-            tryCompare(dialog,"opened",true);
-            const combo=findChild(dialog,"interfaceScaleCombo");
-            const notice=findChild(dialog,"interfaceScaleRestartNotice");
-            verify(combo!==null && notice!==null);
-            compare(combo.currentIndex,3);
-            combo.currentIndex=1; combo.activated(1);
-            compare(Backend.uiTheme.uiScalePercent,80);
-            verify(notice.text.indexOf("Restart DME to apply 80%")>=0);
-            compare(Backend.uiTheme.activeUiScalePercent,100);
-            Backend.uiTheme.uiScalePercent=125;
-            compare(combo.currentIndex,5);
-            combo.currentIndex=3; combo.activated(3);
+            Backend.uiTheme.style = data.theme;
+            Backend.uiTheme.uiScalePercent = 100;
+            Backend.uiTheme.activeUiScalePercent = 100;
+            const dialog = createTemporaryObject(dialogComponent, root);
+            dialog.page = 1;
+            dialog.open();
+            tryCompare(dialog, "opened", true);
+            const combo = findChild(dialog, "interfaceScaleCombo");
+            const notice = findChild(dialog, "interfaceScaleRestartNotice");
+            verify(combo !== null && notice !== null);
+            compare(combo.currentIndex, 3);
+            combo.currentIndex = 1;
+            combo.activated(1);
+            compare(Backend.uiTheme.uiScalePercent, 80);
+            verify(notice.text.indexOf("Restart DME to apply 80%") >= 0);
+            compare(Backend.uiTheme.activeUiScalePercent, 100);
+            Backend.uiTheme.uiScalePercent = 125;
+            compare(combo.currentIndex, 5);
+            combo.currentIndex = 3;
+            combo.activated(3);
             verify(!Backend.uiTheme.uiScaleRestartRequired);
-            verify(notice.text.indexOf("Restart DME to apply")<0);
+            verify(notice.text.indexOf("Restart DME to apply") < 0);
             dialog.close();
         }
         function test_pages_stay_above_footer_data() {
@@ -84,7 +87,9 @@ Item {
                 dialog.page = page;
                 wait(20);
                 verify(dialog.contentItem.clip);
-                verify(dialog.contentItem.height <= dialog.height - dialog.footer.height - dialog.header.height);
+                verify(
+                    dialog.contentItem.height <= dialog.height - dialog.footer.height - dialog.header.height
+                );
                 const zones = findChild(dialog, "preferencesZoneDisplay");
                 if (page === 4) verify(zones.height <= dialog.contentItem.height);
                 if (page === 5) {
@@ -106,12 +111,14 @@ Item {
             compare(lighting.value, 25);
             prefs.lightingMinimumZoom = 0;
             tryCompare(lighting, "value", 0);
-            const names = findChild(dialog,"creatureNamesMinimumZoomSlider");
-            verify(names !== null); compare(names.value,25);
+            const names = findChild(dialog, "creatureNamesMinimumZoomSlider");
+            verify(names !== null);
+            compare(names.value, 25);
             prefs.creatureNamesMinimumZoom = 0;
-            tryCompare(names,"value",0);
-            names.value = 50; names.moved();
-            compare(prefs.creatureNamesMinimumZoom,50);
+            tryCompare(names, "value", 0);
+            names.value = 50;
+            names.moved();
+            compare(prefs.creatureNamesMinimumZoom, 50);
             dialog.close();
         }
     }

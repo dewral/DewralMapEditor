@@ -27,7 +27,10 @@ Item {
         }
         function cancelMapQuery() { ++cancellations; }
         function centerOnPosition(x, y, z) { destination = [x, y, z]; }
-        function finish(response) { queryBusy = false; itemSearchFinished(response); }
+        function finish(response) {
+            queryBusy = false;
+            itemSearchFinished(response);
+        }
     }
     SearchResultsPanel {
         id: panel
@@ -74,32 +77,48 @@ Item {
             return result;
         }
         function showResults() {
-            const coins = item(2148, "gold coin"); coins.count = 72; coins.stackable = true;
+            const coins = item(2148, "gold coin");
+            coins.count = 72;
+            coins.stackable = true;
             const bag = item(1987, "bag", [coins]);
             const bookcase = item(12698, "bookcase", [bag, item(2376, "sword")]);
-            controller.finish({results: [bookcase, item(1988, "backpack", [])], total: 2});
+            controller.finish({ results: [bookcase, item(1988, "backpack", [])], total: 2 });
         }
         function showManyContainers() {
             const results = [];
             for (let i = 0; i < 250; ++i) {
-                const coins = item(2148, "gold coin"); coins.count = 72; coins.stackable = true;
+                const coins = item(2148, "gold coin");
+                coins.count = 72;
+                coins.stackable = true;
                 const bag = item(1987, "bag", [coins]);
                 bag.containerPath = "Container " + i;
                 const root = item(1000 + i, "Container " + i, [bag, item(2376, "sword")]);
                 if (i % 3 === 0) root.name += " with a longer name that wraps onto another line";
                 results.push(root);
             }
-            controller.finish({results: results, total: results.length});
+            controller.finish({ results: results, total: results.length });
         }
-        function initTestCase() { scene.Window.window.width = 1000; scene.Window.window.height = 780; }
+        function initTestCase() {
+            scene.Window.window.width = 1000;
+            scene.Window.window.height = 780;
+        }
         function init() {
-            controller.queryBusy = false; controller.searches = []; controller.destination = []; controller.cancellations = 0;
-            scene.Window.window.width = 1000; scene.Window.window.height = 780;
+            controller.queryBusy = false;
+            controller.searches = [];
+            controller.destination = [];
+            controller.cancellations = 0;
+            scene.Window.window.width = 1000;
+            scene.Window.window.height = 780;
             scene.height = 780;
-            panel.visible = true; panel.width = 340; Backend.uiTheme.style = "fluent-dark";
+            panel.visible = true;
+            panel.width = 340;
+            Backend.uiTheme.style = "fluent-dark";
             panel.openSearch("unique", false);
         }
-        function cleanup() { panel.close(); controller.finish({cancelled: true}); }
+        function cleanup() {
+            panel.close();
+            controller.finish({ cancelled: true });
+        }
 
         function test_copyQuest_data() {
             return ["fluent-dark", "tibia-ui"]
@@ -108,9 +127,12 @@ Item {
         function test_copyQuest(data) {
             Backend.uiTheme.style = data.theme;
             const chest = item(9712, "quest chest", [item(6810, "plate armor")]);
-            chest.x = 31391; chest.y = 31038; chest.z = 8; chest.uniqueId = 62474;
+            chest.x = 31391;
+            chest.y = 31038;
+            chest.z = 8;
+            chest.uniqueId = 62474;
             chest.actionId = 5001;
-            controller.finish({results: [chest, item(1988, "backpack", [])], total: 2});
+            controller.finish({ results: [chest, item(1988, "backpack", [])], total: 2 });
             tryVerify(() => locate("searchResultIds_0") !== null);
             mouseClick(locate("searchResultRow_1"), 10, 10);
             Backend.fileTools.setClipboard("unchanged");
@@ -129,8 +151,13 @@ Item {
             verify(!locate("questExportCopy").enabled);
             finishQuestCopy("Plate armor quest");
             compare(JSON.parse(Backend.fileTools.clipboardText()), {
-                name: "Plate armor quest", position: {x: 31391, y: 31038, z: 8}, uniqueId: 62474, actionId: 5001,
-                storageId: 62474, storageValue: 1, rewards: [{id: 6810, name: "plate armor"}]
+                name: "Plate armor quest",
+                position: { x: 31391, y: 31038, z: 8 },
+                uniqueId: 62474,
+                actionId: 5001,
+                storageId: 62474,
+                storageValue: 1,
+                rewards: [{ id: 6810, name: "plate armor" }]
             });
             compare(panel.visibleRowCount, 2, "Copy must include collapsed contents without expanding");
             const copied = Backend.fileTools.clipboardText();
@@ -199,12 +226,16 @@ Item {
             tryVerify(() => locate("searchResultIds_0") !== null);
             Backend.fileTools.setClipboard("unchanged");
             openQuestExport("0");
-            const dialog = locate("searchResultsQuestExport"), copy = locate("questExportCopy");
-            const name = locate("questExportName"), storage = locate("questExportStorageId");
+            const dialog = locate("searchResultsQuestExport"),
+                copy = locate("questExportCopy");
+            const name = locate("questExportName"),
+                storage = locate("questExportStorageId");
             const value = locate("questExportStorageValue");
             verify(!copy.enabled);
-            name.text = "   "; verify(!copy.enabled);
-            name.text = "Quest"; verify(copy.enabled);
+            name.text = "   ";
+            verify(!copy.enabled);
+            name.text = "Quest";
+            verify(copy.enabled);
             for (const input of ["", "-1", "1.5", "1e3", "invalid", "9007199254740992"]) {
                 storage.text = input;
                 verify(!copy.enabled, "Invalid storage ID accepted: " + input);
@@ -216,12 +247,15 @@ Item {
                 value.text = input;
                 verify(!copy.enabled, "Invalid completion value accepted: " + input);
             }
-            value.text = "-1"; verify(copy.enabled);
+            value.text = "-1";
+            verify(copy.enabled);
             mouseClick(locate("questExportCancel"));
             tryCompare(dialog, "visible", false);
             compare(Backend.fileTools.clipboardText(), "unchanged");
             openQuestExport("0");
-            compare(name.text, ""); compare(storage.text, "62378"); compare(value.text, "1");
+            compare(name.text, "");
+            compare(storage.text, "62378");
+            compare(value.text, "1");
             keyClick(Qt.Key_Escape);
             tryCompare(dialog, "visible", false);
             verify(panel.visible);
@@ -239,9 +273,11 @@ Item {
             showResults();
             tryVerify(() => locate("searchResultIds_0") !== null);
             openQuestExport("0");
-            scene.Window.window.width = 280; scene.Window.window.height = 260;
+            scene.Window.window.width = 280;
+            scene.Window.window.height = 260;
             wait(50);
-            const dialog = locate("searchResultsQuestExport"), copy = locate("questExportCopy");
+            const dialog = locate("searchResultsQuestExport"),
+                copy = locate("questExportCopy");
             verify(dialog.width <= 260 && dialog.height <= 240);
             const edge = copy.mapToItem(scene.Window.window.contentItem, copy.width, copy.height);
             verify(edge.x <= 280 && edge.y <= 260, "Copy button must stay inside the window");
@@ -251,8 +287,9 @@ Item {
             compare(JSON.parse(Backend.fileTools.clipboardText()).name, "Compact quest");
         }
         function test_emptyQuestAndNoUniqueId() {
-            const plain = item(2376, "sword"); plain.uniqueId = 0;
-            controller.finish({results: [item(1988, "backpack", []), plain], total: 2});
+            const plain = item(2376, "sword");
+            plain.uniqueId = 0;
+            controller.finish({ results: [item(1988, "backpack", []), plain], total: 2 });
             tryVerify(() => locate("searchResultIds_0") !== null);
             const menu = locate("searchResultsQuestMenu");
             mouseClick(locate("searchResultIds_0"), 10, 5, Qt.RightButton);
@@ -330,55 +367,74 @@ Item {
             field.text = "12698";
             compare(panel.visibleRowCount, 1);
             compare(panel.rowAt(0).item.serverId, 12698);
-            field.text = "5000"; compare(panel.visibleRowCount, 2);
-            field.text = "62378"; compare(panel.visibleRowCount, 2);
-            field.text = "backpack"; compare(panel.visibleRowCount, 1);
-            field.text = "missing"; compare(panel.visibleRowCount, 0);
+            field.text = "5000";
+            compare(panel.visibleRowCount, 2);
+            field.text = "62378";
+            compare(panel.visibleRowCount, 2);
+            field.text = "backpack";
+            compare(panel.visibleRowCount, 1);
+            field.text = "missing";
+            compare(panel.visibleRowCount, 0);
             verify(!locate("searchResultsGoTo").enabled);
             field.text = "";
             const list = locate("searchResultsList");
-            list.forceActiveFocus(); keyClick(Qt.Key_Down); keyClick(Qt.Key_Right);
+            list.forceActiveFocus();
+            keyClick(Qt.Key_Down);
+            keyClick(Qt.Key_Right);
             compare(panel.visibleRowCount, 4);
-            keyClick(Qt.Key_Left); compare(panel.visibleRowCount, 2);
-            keyClick(Qt.Key_Return); compare(controller.destination, [867, 889, 6]);
-            panel.width = 220; wait(50);
-            const go = locate("searchResultsGoTo"), refresh = locate("searchResultsRefresh");
+            keyClick(Qt.Key_Left);
+            compare(panel.visibleRowCount, 2);
+            keyClick(Qt.Key_Return);
+            compare(controller.destination, [867, 889, 6]);
+            panel.width = 220;
+            wait(50);
+            const go = locate("searchResultsGoTo"),
+                refresh = locate("searchResultsRefresh");
             verify(go.mapToItem(panel, go.width, 0).x <= refresh.mapToItem(panel, 0, 0).x);
             verify(refresh.mapToItem(panel, refresh.width, refresh.height).y <= panel.height);
-            keyClick(Qt.Key_Escape); verify(!panel.visible);
+            keyClick(Qt.Key_Escape);
+            verify(!panel.visible);
         }
         function test_repeatedSearchAndCancellation() {
             panel.openSearch("action", true);
             compare(controller.cancellations, 1);
-            controller.finish({results: [item(100, "old")], total: 1});
+            controller.finish({ results: [item(100, "old")], total: 1 });
             tryCompare(controller, "queryBusy", true);
-            compare(controller.searches[1], {type: "action", selection: true});
+            compare(controller.searches[1], { type: "action", selection: true });
             compare(panel.results.length, 0);
             showResults();
-            mouseClick(locate("searchResultsRefresh")); verify(panel.loading);
-            mouseClick(locate("searchResultsRefresh")); compare(controller.cancellations, 2);
-            controller.finish({cancelled: true}); verify(!panel.loading);
-            controller.readersChanged(); compare(panel.results.length, 0);
+            mouseClick(locate("searchResultsRefresh"));
+            verify(panel.loading);
+            mouseClick(locate("searchResultsRefresh"));
+            compare(controller.cancellations, 2);
+            controller.finish({ cancelled: true });
+            verify(!panel.loading);
+            controller.readersChanged();
+            compare(panel.results.length, 0);
             verify(!locate("searchResultsGoTo").enabled);
         }
         function test_waitingAndClose() {
-            panel.close(); verify(!panel.visible);
-            panel.visible = true; panel.openSearch("container", false);
+            panel.close();
+            verify(!panel.visible);
+            panel.visible = true;
+            panel.openSearch("container", false);
             verify(panel.pendingSearch);
-            controller.finish({cancelled: true});
+            controller.finish({ cancelled: true });
             tryCompare(controller, "queryBusy", true);
             showResults();
-            mouseClick(locate("searchResultsClose")); verify(!panel.visible);
+            mouseClick(locate("searchResultsClose"));
+            verify(!panel.visible);
         }
         function test_reloadedMapAndClient() {
             showResults();
             controller.otbm.loadedChanged();
             compare(panel.results.length, 0);
-            mouseClick(locate("searchResultsRefresh")); verify(panel.loading);
+            mouseClick(locate("searchResultsRefresh"));
+            verify(panel.loading);
             controller.otb.modelReset();
             verify(!panel.loading);
             verify(!panel.pendingSearch);
-            controller.finish({results: [item(100, "old")], total: 1});
+            controller.finish({ results: [item(100, "old")], total: 1 });
             compare(panel.results.length, 0);
         }
         function test_lazyToolUsesSidebarHost() {
@@ -433,7 +489,8 @@ Item {
             wait(100);
             verify(Math.abs(locate("searchResultRow_150").mapToItem(list, 0, 0).y - before) < 1);
             const coins = panel.rowAt(panel.rowIndex("150/0/0")).item;
-            compare(coins.serverId, 2148); compare(coins.count, 72);
+            compare(coins.serverId, 2148);
+            compare(coins.count, 72);
             mouseClick(locate("searchResultsCollapseAll"));
             compare(panel.visibleRowCount, 250);
             wait(100);
@@ -478,23 +535,27 @@ Item {
             wait(50);
             const list = locate("searchResultsList");
             verify(list.height > 0);
-            const expand = locate("searchResultsExpandAll"), collapse = locate("searchResultsCollapseAll");
+            const expand = locate("searchResultsExpandAll"),
+                collapse = locate("searchResultsCollapseAll");
             verify(expand.mapToItem(panel, expand.width, 0).x <= collapse.mapToItem(panel, 0, 0).x);
             verify(collapse.mapToItem(panel, collapse.width, 0).x <= panel.width);
-            mouseClick(expand); compare(panel.visibleRowCount, 5);
-            mouseClick(collapse); compare(panel.visibleRowCount, 2);
+            mouseClick(expand);
+            compare(panel.visibleRowCount, 5);
+            mouseClick(collapse);
+            compare(panel.visibleRowCount, 2);
         }
         function test_resultLimitScrollAndScreenshot() {
             const results = [];
             for (let i = 0; i < 500; ++i) results.push(item(1000 + i, "Item " + i));
-            controller.finish({results: results, total: 11000, truncated: true});
+            controller.finish({ results: results, total: 11000, truncated: true });
             compare(locate("searchResultsSummary").text, "Showing 500 of 11000 matches");
             const list = locate("searchResultsList");
             list.positionViewAtIndex(499, ListView.End);
             tryVerify(() => locate("searchResultRow_499") !== null);
             mouseDoubleClickSequence(locate("searchResultRow_499"), 10, 10);
             compare(controller.destination, [867, 889, 6]);
-            panel.openSearch("unique", false); showResults();
+            panel.openSearch("unique", false);
+            showResults();
             mouseClick(locate("searchResultContents_0"));
             wait(80);
             grabImage(scene.Window.window.contentItem).save("build/search-results-sidebar.png");

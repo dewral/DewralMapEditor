@@ -48,7 +48,14 @@ DmeDialog {
     contentItem: Column {
         width: 540
         spacing: 12
-        Text { text: dialog.mapReader.canaryFormat ? "Canary zones" : "RME-ZONES"; color: dialog.fg; font { pixelSize: 14; bold: true } }
+        Text {
+            text: dialog.mapReader.canaryFormat ? "Canary zones" : "RME-ZONES"
+            color: dialog.fg
+            font {
+                pixelSize: 14
+                bold: true
+            }
+        }
         DmeCheckBox {
             objectName: "zonesEnabled"
             text: "Save numbered zones in this map"
@@ -57,24 +64,36 @@ DmeDialog {
         }
         Text {
             width: parent.width
-            text: dialog.mapReader.numberedZonesEnabled
-                ? (dialog.mapReader.canaryFormat ? "Enabled for this Canary map." : "Enabled for this map. Your server must support the RME-ZONES extension.")
-                : "Numbered zones are disabled and will not be written to the map file."
-            color: "#dfa65a"; font.pixelSize: 12; wrapMode: Text.WordWrap
+            text: dialog.mapReader.numberedZonesEnabled ? (dialog.mapReader.canaryFormat ? "Enabled for this Canary map." : "Enabled for this map. Your server must support the RME-ZONES extension.") : "Numbered zones are disabled and will not be written to the map file."
+            color: "#dfa65a"
+            font.pixelSize: 12
+            wrapMode: Text.WordWrap
         }
         Row {
             spacing: 12
-            Text { anchors.verticalCenter: parent.verticalCenter; text: "Zone ID"; color: dialog.fg }
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                text: "Zone ID"
+                color: dialog.fg
+            }
             DmeSpinBox {
-                id: zoneId; objectName: "zoneId"; width: 125; from: 0; to: 65535; value: 1
+                id: zoneId
+                objectName: "zoneId"
+                width: 125
+                from: 0
+                to: 65535
+                value: 1
                 onValueChanged: if (dialog.visible) {
                     dialog.loadName();
-                    if (!dialog.showAllIds) dialog.search();
+                    if (!dialog.showAllIds)
+                        dialog.search();
                 }
             }
             DmeButton {
-                objectName: "paintZone"; text: zoneId.value === 0 ? "Clear zones brush" : "Paint zone"
-                width: 160; variant: "primary"
+                objectName: "paintZone"
+                text: zoneId.value === 0 ? "Clear zones brush" : "Paint zone"
+                width: 160
+                variant: "primary"
                 enabled: dialog.mapReader.numberedZonesEnabled
                 onClicked: dialog.paint()
             }
@@ -82,7 +101,12 @@ DmeDialog {
         Row {
             width: parent.width
             spacing: 12
-            Text { id: nameLabel; anchors.verticalCenter: parent.verticalCenter; text: "Zone name"; color: dialog.fg }
+            Text {
+                id: nameLabel
+                anchors.verticalCenter: parent.verticalCenter
+                text: "Zone name"
+                color: dialog.fg
+            }
             DmeTextField {
                 id: zoneName
                 objectName: "zoneName"
@@ -104,75 +128,136 @@ DmeDialog {
         Text {
             width: parent.width
             text: "Paint adds this ID without replacing other zones. Ctrl + drag removes only this ID. ID 0 clears all zones on a tile."
-            color: dialog.muted; font.pixelSize: 12; wrapMode: Text.WordWrap
+            color: dialog.muted
+            font.pixelSize: 12
+            wrapMode: Text.WordWrap
         }
         DmeCheckBox {
             text: "Show numbered zones on the map"
             checked: dialog.mapView.showNumberedZones
             onClicked: dialog.mapView.showNumberedZones = !checked
         }
-        Rectangle { width: parent.width; height: 1; color: "#414141" }
+        Rectangle {
+            width: parent.width
+            height: 1
+            color: "#414141"
+        }
         Row {
             spacing: 12
             DmeCheckBox {
-                id: allIds; objectName: "allZoneIds"; text: "All zone IDs"
+                id: allIds
+                objectName: "allZoneIds"
+                text: "All zone IDs"
                 checked: dialog.showAllIds || zoneId.value === 0
                 enabled: zoneId.value > 0
                 anchors.verticalCenter: parent.verticalCenter
-                onClicked: { dialog.showAllIds = !dialog.showAllIds; dialog.search(); }
+                onClicked: {
+                    dialog.showAllIds = !dialog.showAllIds;
+                    dialog.search();
+                }
             }
             DmeCheckBox {
-                id: selectionOnly; objectName: "zonesSelectionOnly"
-                text: "Selection only"; onClicked: { checked = !checked; dialog.search(); }
+                id: selectionOnly
+                objectName: "zonesSelectionOnly"
+                text: "Selection only"
+                onClicked: {
+                    checked = !checked;
+                    dialog.search();
+                }
                 anchors.verticalCenter: parent.verticalCenter
             }
-            DmeButton { objectName: "findZones"; text: "Find areas"; width: 110; onClicked: dialog.search() }
+            DmeButton {
+                objectName: "findZones"
+                text: "Find areas"
+                width: 110
+                onClicked: dialog.search()
+            }
         }
         Text {
             width: parent.width
             text: dialog.results.length === 1 ? "1 area" : dialog.results.length + " areas"
-            color: dialog.muted; font.pixelSize: 12
+            color: dialog.muted
+            font.pixelSize: 12
         }
         Rectangle {
-            width: parent.width; height: 188
+            width: parent.width
+            height: 188
             color: "#1b1c1e"
-            border.color: "#414141"; radius: 4
+            border.color: "#414141"
+            radius: 4
             ListView {
-                id: list; objectName: "zoneAreas"; anchors.fill: parent; anchors.margins: 4; clip: true
+                id: list
+                objectName: "zoneAreas"
+                anchors.fill: parent
+                anchors.margins: 4
+                clip: true
                 model: dialog.results
                 activeFocusOnTab: true
                 keyNavigationEnabled: true
-                Keys.onReturnPressed: if (currentIndex >= 0) dialog.goToArea(dialog.results[currentIndex])
-                Keys.onEnterPressed: if (currentIndex >= 0) dialog.goToArea(dialog.results[currentIndex])
+                Keys.onReturnPressed: if (currentIndex >= 0)
+                    dialog.goToArea(dialog.results[currentIndex])
+                Keys.onEnterPressed: if (currentIndex >= 0)
+                    dialog.goToArea(dialog.results[currentIndex])
                 delegate: Rectangle {
                     id: row
                     required property var modelData
-                    width: list.width - 10; height: 44
+                    width: list.width - 10
+                    height: 44
                     color: hover.containsMouse || (ListView.isCurrentItem && list.activeFocus) ? "#344752" : "transparent"
                     Column {
-                        anchors { left: parent.left; right: parent.right; margins: 8; verticalCenter: parent.verticalCenter }
+                        anchors {
+                            left: parent.left
+                            right: parent.right
+                            margins: 8
+                            verticalCenter: parent.verticalCenter
+                        }
                         spacing: 2
                         Text {
-                            width: parent.width; elide: Text.ElideRight
+                            width: parent.width
+                            elide: Text.ElideRight
                             text: row.modelData.name
                             textFormat: Text.PlainText
-                            color: dialog.fg; font { pixelSize: 13; bold: true }
+                            color: dialog.fg
+                            font {
+                                pixelSize: 13
+                                bold: true
+                            }
                         }
                         Text {
-                            text: "Floor " + row.modelData.z + "  ·  " + row.modelData.x + ", " + row.modelData.y
-                                  + "  ·  " + row.modelData.tiles + (row.modelData.tiles === 1 ? " tile" : " tiles")
-                            color: dialog.muted; font.pixelSize: 12
+                            text: "Floor " + row.modelData.z + "  ·  " + row.modelData.x + ", " + row.modelData.y + "  ·  " + row.modelData.tiles + (row.modelData.tiles === 1 ? " tile" : " tiles")
+                            color: dialog.muted
+                            font.pixelSize: 12
                         }
                     }
                     MouseArea {
-                        id: hover; anchors.fill: parent; hoverEnabled: true
+                        id: hover
+                        anchors.fill: parent
+                        hoverEnabled: true
                         onClicked: dialog.goToArea(row.modelData)
                     }
                 }
-                Text { anchors.centerIn: parent; visible: list.count === 0; text: "No zone areas found"; color: dialog.muted; font.pixelSize: 12 }
+                Text {
+                    anchors.centerIn: parent
+                    visible: list.count === 0
+                    text: "No zone areas found"
+                    color: dialog.muted
+                    font.pixelSize: 12
+                }
             }
-            DmeScrollBar { anchors { right: parent.right; top: parent.top; bottom: parent.bottom } flickable: list }
+            DmeScrollBar {
+                anchors {
+                    right: parent.right
+                    top: parent.top
+                    bottom: parent.bottom
+                }
+                flickable: list
+            }
         }
-        DmeButton { text: "Close"; width: 100; anchors.right: parent.right; onClicked: dialog.close() }
+        DmeButton {
+            text: "Close"
+            width: 100
+            anchors.right: parent.right
+            onClicked: dialog.close()
+        }
     }
 }

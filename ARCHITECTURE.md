@@ -8,7 +8,7 @@ Zaktualizowano 2026-10-28 na bieżącym drzewie roboczym, obejmującym także lo
 
 | Obszar | Stan w repozytorium | Źródło |
 |---|---|---|
-| Język | `CMAKE_CXX_STANDARD 17`, `CMAKE_CXX_STANDARD_REQUIRED ON`; projekt używa także C dla bibliotek | [CMakeLists.txt](CMakeLists.txt) |
+| Język | `CMAKE_CXX_STANDARD 20`, `CMAKE_CXX_STANDARD_REQUIRED ON` (updater `cxx_std_20`); projekt używa także C dla bibliotek | [CMakeLists.txt](CMakeLists.txt) |
 | Build | CMake >= 3.24; AUTOMOC, AUTORCC, AUTOUIC | [CMakeLists.txt](CMakeLists.txt) |
 | Qt | Minimum 6.10; Core, Gui, Qml, Quick, ShaderTools, Network, Widgets, Concurrent, Sql; wymagany cel GuiPrivate; QuickTest opcjonalny dla testów | [CMakeLists.txt](CMakeLists.txt) |
 | QML | Moduł `Tibia 1.0`, rejestracja typów C++; jawny manifest `QML_FILES` i AOT; grafiki w QRC | [CMakeLists.txt](CMakeLists.txt), [editor/resources.qrc](editor/resources.qrc) |
@@ -19,7 +19,7 @@ Zaktualizowano 2026-10-28 na bieżącym drzewie roboczym, obejmującym także lo
 | vcpkg | Manifest z przypiętym baseline; qtbase z OpenGL/SQL/SQLite, qtdeclarative, qtshadertools, qtsvg | [vcpkg.json](vcpkg.json) |
 | CI wydania | Windows 2022, MSVC 2022 x64, Qt 6.10.2; push na `main` buduje, testuje i publikuje wydanie | [.github/workflows/release.yml](.github/workflows/release.yml) |
 
-**C++20 — zalecenie, nie wdrożony standard:** migracja wymaga osobnego zadania obejmującego CMake, wspierane kompilatory, zależności i testy. Samo dopisanie flagi do przykładu polecenia nie migruje projektu; źródłowy `set(CMAKE_CXX_STANDARD 17)` pozostaje wiążący.
+**C++20 — standard projektu od 2026-12-08:** podniesiony w głównym `CMakeLists.txt`, updaterze i `tests/tilemapgen-assets`. Biblioteki C (Lua 5.1, LZMA) nie są objęte zmianą. Migracja wymaga potwierdzenia pełnym buildem i CTest na MSVC (CI) oraz lokalnym MinGW.
 
 **Rozbieżność dokumentacji:** [docs/qrhi-rendering.md](docs/qrhi-rendering.md) opisuje domyślne D3D11 na Windows. Aktualne `editor/main.cpp` wybiera OpenGL, a jawny `QSG_RHI_BACKEND` ma pierwszeństwo. Wybór backendu następuje przed utworzeniem aplikacji i wymaga nowego procesu. Zmiana VSync również dotyczy startu procesu.
 
@@ -141,7 +141,7 @@ Istnieją [LoadProfile](libs/otformats/loadprofile.h), tryby `editor/main.cpp`, 
 
 ## Konfiguracja Codex i inspiracje
 
-[AGENTS.md](AGENTS.md) zawiera stałe reguły; pięć `.agents/skills/*/SKILL.md` osobne workflow. Nie dodano zależności ani globalnego `config.toml`. Repozytoryjne `.agents/skills/` i frontmatter `name`/`description` opisuje [oficjalna dokumentacja skills](https://learn.chatgpt.com/docs/build-skills), a instrukcje [dokumentacja AGENTS.md](https://learn.chatgpt.com/docs/agent-configuration/agents-md).
+[AGENTS.md](AGENTS.md) zawiera stałe reguły; pięć `.agents/skills/*/SKILL.md` osobne workflow, a `agents/openai.yaml` przy każdym skillu jego nazwę i domyślny prompt. [CLAUDE.md](CLAUDE.md) importuje AGENTS.md dla Claude (układ przejęty z Tibia-QT). Nie dodano zależności ani globalnego `config.toml`. Repozytoryjne `.agents/skills/` i frontmatter `name`/`description` opisuje [oficjalna dokumentacja skills](https://learn.chatgpt.com/docs/build-skills), a instrukcje [dokumentacja AGENTS.md](https://learn.chatgpt.com/docs/agent-configuration/agents-md).
 
 Inspiracje przystosowano, nie skopiowano:
 - [Ava](https://github.com/yappologistic/Ava/blob/main/AGENTS.md): krótka polityka i dowody wydajności; bez założeń o Liquid Glass/D3D11.

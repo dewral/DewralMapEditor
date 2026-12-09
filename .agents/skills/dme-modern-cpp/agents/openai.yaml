@@ -1,0 +1,4 @@
+interface:
+  display_name: "Nowoczesny C++ w DME"
+  short_description: "Własność, czas życia i współbieżność w C++20"
+  default_prompt: "Użyj $dme-modern-cpp, aby poprawić kod C++20 DME z zachowaniem kontraktów i zgodności zestawu narzędzi."

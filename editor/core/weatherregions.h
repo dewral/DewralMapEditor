@@ -29,25 +29,37 @@ class WeatherRegionDocument : public QObject {
 public:
     explicit WeatherRegionDocument(OtbmReader *map);
     ~WeatherRegionDocument() override;
-    bool busy() const { return m_operation!=nullptr; }
+
+    bool busy() const { return m_operation != nullptr; }
+
     int progress() const { return m_progress; }
+
     QString exportedPackage() const { return m_exportedPackage; }
+
     Q_INVOKABLE bool exportPackage(const QString &parent, bool migrateLegacy = false);
     Q_INVOKABLE void cancelOperation();
     Q_INVOKABLE void setTestTimeout(int seconds);
     QVariantList regions() const;
+
     QString selectedId() const { return m_selected; }
+
     void setSelectedId(const QString &id);
     QVariantMap selected() const;
     QStringList presets() const;
     QVariantMap preview() const;
     Q_INVOKABLE QVariantMap previewPreset(const QString &id) const;
-    Q_INVOKABLE bool applyWeather(const QVariantMap &mix, int minimumSeconds, int maximumSeconds, bool stopAfter);
+    Q_INVOKABLE bool applyWeather(
+        const QVariantMap &mix, int minimumSeconds, int maximumSeconds, bool stopAfter);
     QString path() const;
+
     QString error() const { return m_error; }
+
     bool dirty() const { return m_dirty; }
+
     bool canUndo() const { return !m_undo.isEmpty(); }
+
     bool canRedo() const { return !m_redo.isEmpty(); }
+
     bool canUndoGeometry() const;
     bool canRedoGeometry() const;
     Q_INVOKABLE void undoGeometry();
@@ -59,7 +71,8 @@ public:
     Q_INVOKABLE void endStroke();
     Q_INVOKABLE void cancelStroke();
     Q_INVOKABLE void paint(int x, int y, int floor, int radius, bool circle, bool erase);
-    Q_INVOKABLE void paintLine(int x1, int y1, int x2, int y2, int floor, int radius, bool circle, bool erase);
+    Q_INVOKABLE void paintLine(
+        int x1, int y1, int x2, int y2, int floor, int radius, bool circle, bool erase);
     Q_INVOKABLE void paintRectangle(int x1, int y1, int x2, int y2, int floor, bool erase);
     Q_INVOKABLE void undo();
     Q_INVOKABLE void redo();
@@ -72,9 +85,19 @@ signals:
     void testTimedOut();
     void changed();
     void selectionChanged();
+
 private:
-    struct Region { QJsonObject definition; QMap<int,QRegion> floors; };
-    struct Snapshot { QJsonObject environment; QList<Region> regions; QString selected; };
+    struct Region {
+        QJsonObject definition;
+        QMap<int, QRegion> floors;
+    };
+
+    struct Snapshot {
+        QJsonObject environment;
+        QList<Region> regions;
+        QString selected;
+    };
+
     Snapshot snapshot() const;
     void restore(const Snapshot &value);
     void commit(const Snapshot &before);
@@ -85,8 +108,8 @@ private:
     bool fail(const QString &message);
     void notify();
     void storeDefinition(const QJsonObject &definition);
-    QRegion geometry(const Region &region,int floor) const;
-    void importZoneWeather(const QString &source,const QVariantMap &mapping);
+    QRegion geometry(const Region &region, int floor) const;
+    void importZoneWeather(const QString &source, const QVariantMap &mapping);
     Region *current();
     const Region *current() const;
     OtbmReader *m_map;
@@ -95,10 +118,10 @@ private:
     QString m_selected, m_error, m_lastPath;
     QList<Snapshot> m_undo, m_redo;
     Snapshot m_before;
-    bool m_stroke=false, m_strokeChanged=false, m_dirty=false;
-    bool m_zoneStroke=false;
-    QFutureWatcher<QString> *m_operation=nullptr;
-    int m_progress=0;
+    bool m_stroke = false, m_strokeChanged = false, m_dirty = false;
+    bool m_zoneStroke = false;
+    QFutureWatcher<QString> *m_operation = nullptr;
+    int m_progress = 0;
     QString m_exportedPackage;
 };
 
@@ -108,12 +131,16 @@ class WeatherRegions : public QObject {
     Q_PROPERTY(OtbmReader *map READ map WRITE setMap NOTIFY documentChanged)
     Q_PROPERTY(WeatherRegionDocument *document READ document NOTIFY documentChanged)
 public:
-    explicit WeatherRegions(QObject *parent=nullptr) : QObject(parent) {}
+    explicit WeatherRegions(QObject *parent = nullptr) : QObject(parent) { }
+
     OtbmReader *map() const { return m_map; }
+
     WeatherRegionDocument *document() const { return m_document; }
+
     void setMap(OtbmReader *map);
 signals:
     void documentChanged();
+
 private:
     QPointer<OtbmReader> m_map;
     QPointer<WeatherRegionDocument> m_document;

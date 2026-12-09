@@ -1,0 +1,4 @@
+interface:
+  display_name: "Qt 6 i QML w DME"
+  short_description: "Backend, bindingi, modele, motywy i Preview"
+  default_prompt: "Użyj $dme-qt-qml, aby dopracować integrację Qt/QML w DME i zweryfikować zachowanie interfejsu."

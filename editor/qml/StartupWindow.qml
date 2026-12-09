@@ -62,8 +62,8 @@ Window {
 
     readonly property string selectedProfileKey: dashboard.item ? dashboard.item.selectedKey : verCombo.selKey
     function openClientProfiles() {
-        if(!profileHost.ensureLoaded())return;
-        profileHost.item.transientParent=app.editorWindow || startupScreen;
+        if (!profileHost.ensureLoaded()) return;
+        profileHost.item.transientParent = app.editorWindow || startupScreen;
         profileHost.item.openFor(selectedProfileKey || "772");
     }
     LazyToolHost {
@@ -72,9 +72,11 @@ Window {
         initialProperties:({profiles:typeof startupScreen.app.profiles!=="undefined" ? startupScreen.app.profiles : null})
     }
     function chooseClientProfile(version, reason, callback) {
-        loadingMap=false;
-        clientChoice.version=version;clientChoice.reason=reason;clientChoice.callback=callback;
-        clientChoice.parent=(app.editorWindow || startupScreen).contentItem;
+        loadingMap = false;
+        clientChoice.version = version;
+        clientChoice.reason = reason;
+        clientChoice.callback = callback;
+        clientChoice.parent = (app.editorWindow || startupScreen).contentItem;
         clientChoice.open();
     }
     DmeDialog {
@@ -83,7 +85,11 @@ Window {
         property string reason:""
         property var callback:null
         readonly property var keys:typeof app.profiles!=="undefined" ? app.profiles.configuredProfileKeys().filter(k=>app.profiles.profileMatchesVersion(k,version)) : []
-        onRejected:{const done=callback;callback=null;if(done)done("");}
+        onRejected:{
+            const done = callback;
+            callback = null;
+            if (done) done("");
+        }
         contentItem:Column {
             spacing:12
             Text {width:450;wrapMode:Text.WordWrap;color:"#d5d5ce";text:clientChoice.reason}

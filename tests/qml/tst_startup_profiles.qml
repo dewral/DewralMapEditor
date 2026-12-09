@@ -29,33 +29,78 @@ Item {
     Components.ClientProfilesWindow {id:manager;profiles:profilesController;visible:false}
     TestCase {
         name:"StartupProfiles";when:windowShown
-        function initTestCase(){Backend.uiTheme.style="tibia-ui";profiles.saveProfile({id:"772",name:"Tibia 7.72",version:772,folder:"C:/client",files:{},flags:{}});}
-        function test_canaryTogglePersists(){
-            profiles.saveProfile({id:"canary-test",name:"Canary test",version:772,folder:"C:/assets",files:{},flags:{},canary:false});
-            manager.openFor("canary-test");wait(100);
-            const toggle=findChild(manager.contentItem,"canaryProfileMode");verify(toggle);compare(toggle.checked,false);
-            mouseClick(toggle);compare(manager.draft.canary,true);compare(manager.draft.version,1511);verify(manager.save());
-            manager.loadProfile("canary-test");compare(toggle.checked,true);
-            mouseClick(toggle);compare(manager.draft.canary,false);verify(manager.save());manager.hide();
+        function initTestCase() {
+            Backend.uiTheme.style = "tibia-ui";
+            profiles.saveProfile({
+                id: "772",
+                name: "Tibia 7.72",
+                version: 772,
+                folder: "C:/client",
+                files: {},
+                flags: {}
+            });
         }
-        function test_dashboardAndSearch(){
-            welcome.show();wait(150);verify(welcome.width>=900);verify(welcome.height>=600);
-            const list=findChild(welcome,"startupRecentMaps");compare(list.count,2);
-            findChild(welcome,"startupRecentSearch").text="cave";tryCompare(list,"count",1);
-            findChild(welcome,"startupRecentSearch").text="";
-            grabImage(welcome.contentItem).save("build/DME-client-profiles-verify/startup.png");welcome.hide();
+        function test_canaryTogglePersists() {
+            profiles.saveProfile({
+                id: "canary-test",
+                name: "Canary test",
+                version: 772,
+                folder: "C:/assets",
+                files: {},
+                flags: {},
+                canary: false
+            });
+            manager.openFor("canary-test");
+            wait(100);
+            const toggle = findChild(manager.contentItem, "canaryProfileMode");
+            verify(toggle);
+            compare(toggle.checked, false);
+            mouseClick(toggle);
+            compare(manager.draft.canary, true);
+            compare(manager.draft.version, 1511);
+            verify(manager.save());
+            manager.loadProfile("canary-test");
+            compare(toggle.checked, true);
+            mouseClick(toggle);
+            compare(manager.draft.canary, false);
+            verify(manager.save());
+            manager.hide();
         }
-        function test_managerDraftValidationSave(){
-            manager.openFor("772");wait(150);manager.edit("name","Renamed client");
-            manager.edit("folder","C:/clients/very-long-directory-name/another-long-directory-name/client-resources/assets/version772");
-            manager.width=900;wait(100);
-            const path=findChild(manager.contentItem,"resolvedClientPath_otb");
-            compare(path.elide,Text.ElideMiddle);verify(path.width<=path.parent.width-20);
+        function test_dashboardAndSearch() {
+            welcome.show();
+            wait(150);
+            verify(welcome.width >= 900);
+            verify(welcome.height >= 600);
+            const list = findChild(welcome, "startupRecentMaps");
+            compare(list.count, 2);
+            findChild(welcome, "startupRecentSearch").text = "cave";
+            tryCompare(list, "count", 1);
+            findChild(welcome, "startupRecentSearch").text = "";
+            grabImage(welcome.contentItem).save("build/DME-client-profiles-verify/startup.png");
+            welcome.hide();
+        }
+        function test_managerDraftValidationSave() {
+            manager.openFor("772");
+            wait(150);
+            manager.edit("name", "Renamed client");
+            manager.edit(
+                "folder",
+                "C:/clients/very-long-directory-name/another-long-directory-name/client-resources/assets/version772"
+            );
+            manager.width = 900;
+            wait(100);
+            const path = findChild(manager.contentItem, "resolvedClientPath_otb");
+            compare(path.elide, Text.ElideMiddle);
+            verify(path.width <= path.parent.width - 20);
             verify(path.parent.clip);
-            compare(profiles.profileLabel("772"),"Tibia 7.72");
-            mouseClick(findChild(manager.contentItem,"validateClientProfile"));tryCompare(manager,"validationId",0);
-            verify(manager.validation.success);verify(manager.save());compare(profiles.profileLabel("772"),"Renamed client");
-            grabImage(manager.contentItem).save("build/DME-client-profiles-verify/profiles.png");manager.hide();
+            compare(profiles.profileLabel("772"), "Tibia 7.72");
+            mouseClick(findChild(manager.contentItem, "validateClientProfile"));
+            tryCompare(manager, "validationId", 0);
+            verify(manager.validation.success);
+            verify(manager.save());
+            compare(profiles.profileLabel("772"), "Renamed client");
+            grabImage(manager.contentItem).save("build/DME-client-profiles-verify/profiles.png");
+            manager.hide();
         }
         function test_updateProgressFollowsDownloadAndHandoff() {
             welcome.show();
@@ -79,6 +124,13 @@ Item {
             Backend.updateService.state = "upToDate";
             welcome.hide();
         }
-        function test_cancelDraftDoesNotPersist(){manager.loadProfile("772");manager.editFile("dat","C:/other.dat");compare(profiles.profile("772").files.dat,undefined);manager.dirty=false;manager.loadProfile("772");compare(manager.draft.files.dat,undefined);}
+        function test_cancelDraftDoesNotPersist() {
+            manager.loadProfile("772");
+            manager.editFile("dat", "C:/other.dat");
+            compare(profiles.profile("772").files.dat, undefined);
+            manager.dirty = false;
+            manager.loadProfile("772");
+            compare(manager.draft.files.dat, undefined);
+        }
     }
 }

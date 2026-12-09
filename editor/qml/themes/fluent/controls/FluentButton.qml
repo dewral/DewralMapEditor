@@ -18,10 +18,21 @@ Item {
     Rectangle {
         anchors.fill: parent; radius: Colors.isTibia() ? 0 : 4
         color: {
-            if (root.checked) return mouseArea.containsMouse ? Colors.c("selectedHover") : Colors.c("selected");
-            if (root.variant === "primary") return mouseArea.pressed ? Qt.darker(Colors.c("accent"), 1.2) : (mouseArea.containsMouse ? Qt.lighter(Colors.c("accent"), 1.15) : Colors.c("accent"));
-            if (root.variant === "danger") return mouseArea.pressed ? "#8E1F22" : (mouseArea.containsMouse ? "#DA3633" : "#B62324");
-            return mouseArea.pressed ? Colors.c("pressed") : (mouseArea.containsMouse ? Colors.c("hover") : Colors.c("button"));
+            if (root.checked)
+                return mouseArea.containsMouse ? Colors.c("selectedHover") : Colors.c("selected");
+            if (root.variant === "primary")
+                return mouseArea.pressed
+                    ? Qt.darker(Colors.c("accent"), 1.2)
+                    : mouseArea.containsMouse
+                      ? Qt.lighter(Colors.c("accent"), 1.15)
+                      : Colors.c("accent");
+            if (root.variant === "danger")
+                return mouseArea.pressed ? "#8E1F22" : mouseArea.containsMouse ? "#DA3633" : "#B62324";
+            return mouseArea.pressed
+                ? Colors.c("pressed")
+                : mouseArea.containsMouse
+                  ? Colors.c("hover")
+                  : Colors.c("button");
         }
         border.width: 1
         border.color: root.checked ? Colors.c("selectedBorder") : (root.variant === "primary" ? Colors.c("selectedBorder") : (root.variant === "danger" ? "#DA3633" : (mouseArea.containsMouse ? "#737d84" : Colors.c("border"))))

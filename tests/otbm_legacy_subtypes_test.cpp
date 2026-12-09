@@ -7,10 +7,26 @@
 #include <QTemporaryDir>
 #include <QDebug>
 
-#define CHECK(expr) do { if (!(expr)) { qCritical() << "Failed at" << __LINE__ << #expr; return 1; } } while (false)
+#define CHECK(expr)                                                                                          \
+    do {                                                                                                     \
+        if (!(expr)) {                                                                                       \
+            qCritical() << "Failed at" << __LINE__ << #expr;                                                 \
+            return 1;                                                                                        \
+        }                                                                                                    \
+    } while (false)
 
-static void u16(QByteArray &out, quint16 value) { out.append(char(value & 255)); out.append(char(value >> 8)); }
-static void u32(QByteArray &out, quint32 value) { u16(out, value & 65535); u16(out, value >> 16); }
+static void u16(QByteArray &out, quint16 value)
+{
+    out.append(char(value & 255));
+    out.append(char(value >> 8));
+}
+
+static void u32(QByteArray &out, quint32 value)
+{
+    u16(out, value & 65535);
+    u16(out, value >> 16);
+}
+
 static QByteArray node(int type, const QByteArray &properties, const QByteArray &children = {})
 {
     QByteArray out(1, char(0xfe)), data(1, char(type));
@@ -23,11 +39,13 @@ static QByteArray node(int type, const QByteArray &properties, const QByteArray 
     out.append(char(0xff));
     return out;
 }
+
 static bool writeFile(const QString &path, const QByteArray &bytes)
 {
     QFile file(path);
     return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size();
 }
+
 static QByteArray item(int id, int subtype, int version, const QByteArray &children = {})
 {
     QByteArray data;
@@ -36,28 +54,48 @@ static QByteArray item(int id, int subtype, int version, const QByteArray &child
         if (version != 0) data.append(char(15));
         data.append(char(subtype));
     }
-    data.append(char(4)); u16(data, 1234);
-    data.append(char(5)); u16(data, 5000 + id);
+    data.append(char(4));
+    u16(data, 1234);
+    data.append(char(5));
+    u16(data, 5000 + id);
     return node(6, data, children);
 }
+
 static QByteArray mapBytes(int version, const QByteArray &items)
 {
     QByteArray header, area, tile;
-    u32(header, version); u16(header, 65535); u16(header, 65534);
-    u32(header, 1); u32(header, 3);
-    u16(area, 100); u16(area, 100); area.append(char(7));
-    tile.append(char(0)); tile.append(char(0)); tile.append(char(9)); u16(tile, 100);
+    u32(header, version);
+    u16(header, 65535);
+    u16(header, 65534);
+    u32(header, 1);
+    u32(header, 3);
+    u16(area, 100);
+    u16(area, 100);
+    area.append(char(7));
+    tile.append(char(0));
+    tile.append(char(0));
+    tile.append(char(9));
+    u16(tile, 100);
     return QByteArray(4, '\0') + node(0, header, node(2, {}, node(4, area, node(5, tile, items))));
 }
+
 static QByteArray otbBytes()
 {
     QByteArray root(4, '\0'), children;
-    root.append(char(1)); u16(root, 12); u32(root, 1); u32(root, 3); u32(root, 0);
+    root.append(char(1));
+    u16(root, 12);
+    u32(root, 1);
+    u32(root, 3);
+    u32(root, 0);
     for (int id : {100, 1739, 2006, 2016, 2148, 2376}) {
         QByteArray data;
         u32(data, id == 2148 ? 1u << 7 : 0);
-        data.append(char(0x10)); u16(data, 2); u16(data, id);
-        data.append(char(0x11)); u16(data, 2); u16(data, 100 + id % 100);
+        data.append(char(0x10));
+        u16(data, 2);
+        u16(data, id);
+        data.append(char(0x11));
+        u16(data, 2);
+        u16(data, 100 + id % 100);
         const int group = id == 100 ? 1 : id == 1739 ? 2 : id == 2006 ? 12 : id == 2016 ? 11 : 0;
         children += node(group, data);
     }
@@ -85,8 +123,7 @@ int main(int argc, char **argv)
             // sword begins with attribute 4, which must never be consumed as subtype.
             const auto nested = item(1739, -1, version,
                 item(2006, fluid, version) + item(2148, 50, version)
-                + item(1739, -1, version, item(2016, fluid, version))
-                + item(2376, -1, version));
+                    + item(1739, -1, version, item(2016, fluid, version)) + item(2376, -1, version));
             CHECK(writeFile(input, mapBytes(version, item(2006, fluid, version) + nested)));
             OtbmReader parsed;
             const auto header = parsed.inspectFileHeader(input);
@@ -114,7 +151,8 @@ int main(int argc, char **argv)
             CHECK(recovered.loadFile(recovery));
             CHECK(recovered.tileAt(100, 100, 7)->items[1].count == fluid);
             const QString snapshotPath = directory.filePath("snapshot.otbm");
-            CHECK(OtbmReader::writeRecoverySnapshot(document.createRecoverySnapshot(), snapshotPath).isEmpty());
+            CHECK(
+                OtbmReader::writeRecoverySnapshot(document.createRecoverySnapshot(), snapshotPath).isEmpty());
             CHECK(document.inspectFileHeader(snapshotPath).value("otbmVersion").toInt() == version);
             OtbmReader snapshot;
             if (version == 0) snapshot.setItemTypes(types);
@@ -122,10 +160,12 @@ int main(int argc, char **argv)
             const auto *snapshotTile = snapshot.tileAt(100, 100, 7);
             CHECK(snapshotTile && snapshotTile->items.size() == 3 && snapshotTile->items[1].count == fluid);
             const auto &snapshotContents = snapshotTile->items[2].childItems();
-            CHECK(snapshotContents.size() == 4 && snapshotContents[0].count == fluid && snapshotContents[1].count == 50);
-            CHECK(snapshotContents[2].childItems().size() == 1 && snapshotContents[2].childItems()[0].count == fluid);
+            CHECK(snapshotContents.size() == 4 && snapshotContents[0].count == fluid
+                && snapshotContents[1].count == 50);
+            CHECK(snapshotContents[2].childItems().size() == 1
+                && snapshotContents[2].childItems()[0].count == fluid);
             CHECK(snapshotContents[3].server_id == 2376 && snapshotContents[3].actionId() == 1234
-                  && snapshotContents[3].uniqueId() == 7376);
+                && snapshotContents[3].uniqueId() == 7376);
             OtbmReader reloaded;
             if (version == 0) reloaded.setItemTypes(types);
             CHECK(reloaded.loadFile(output));
@@ -145,10 +185,15 @@ int main(int argc, char **argv)
             quint16 id = 0;
             CHECK(vial.getU8(type) && type == 6 && vial.getU16(id));
             // The writer emits the ground as an item node before the vial.
-            if (id == 100) { vial = area.children()[0].children()[1]; CHECK(vial.getU8(type) && vial.getU16(id)); }
+            if (id == 100) {
+                vial = area.children()[0].children()[1];
+                CHECK(vial.getU8(type) && vial.getU16(id));
+            }
             CHECK(id == 2006 && vial.getU8(subtype));
-            if (version == 0) CHECK(subtype == fluid);
-            else CHECK(subtype == 15 && vial.getU8(subtype) && subtype == fluid);
+            if (version == 0)
+                CHECK(subtype == fluid);
+            else
+                CHECK(subtype == 15 && vial.getU8(subtype) && subtype == fluid);
         }
     }
     // Separating format initialization from metadata refresh must not leave a
@@ -162,7 +207,8 @@ int main(int argc, char **argv)
     CHECK(writeFile(input, mapBytes(0, item(2006, 7, 0))));
     OtbmReader missing;
     CHECK(!missing.loadFile(input) && missing.errorString().contains("items.otb"));
-    QByteArray truncated; u16(truncated, 2006);
+    QByteArray truncated;
+    u16(truncated, 2006);
     CHECK(writeFile(input, mapBytes(0, node(6, truncated))));
     missing.setItemTypes(types);
     CHECK(!missing.loadFile(input) && missing.errorString().contains("subtype"));
@@ -172,10 +218,12 @@ int main(int argc, char **argv)
     CHECK(!missing.inspectFileHeader(input).value("success").toBool());
 
     ClientItem fluid;
-    fluid.pattern_x = 4; fluid.pattern_y = 2;
+    fluid.pattern_x = 4;
+    fluid.pattern_y = 2;
     for (int i = 0; i < 8; ++i) fluid.sprite_ids.push_back(100 + i);
     for (auto property : {ClientProperty::FluidContainer, ClientProperty::Fluid}) {
-        fluid.properties = 0; fluid.enable(property);
+        fluid.properties = 0;
+        fluid.enable(property);
         for (int subtype : {0, 1, 2, 6, 7, 8, 15, 43, 255})
             for (int x : {-1, 0, 1, 100})
                 CHECK(cellSpriteId(&fluid, 0, 0, 0, 1, 1, x, x + 1, 7, subtype) == 100u + subtype % 8);

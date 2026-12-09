@@ -38,7 +38,11 @@ Item {
         signal tilesetsChanged()
         function namesFor(category) { return Object.keys(saved[category] || {}).sort() }
         function itemsFor(category, name) { return (saved[category] || {})[name] || [] }
-        function changeSaved(copy) { saved = copy; ++revision; tilesetsChanged() }
+        function changeSaved(copy) {
+            saved = copy;
+            ++revision;
+            tilesetsChanged();
+        }
         function deleteTileset(category, name) {
             ++deleteCount
             const copy = JSON.parse(JSON.stringify(saved))
@@ -663,27 +667,41 @@ Item {
             ]
         }
         function test_revealBrushSprite(data) {
-            manager.tab = data.tab
-            manager.doodadRandomMode = false
-            const groundItems = findChild(manager, "brushManagerGroundItems")
-            groundItems.append({sid: 13614, chance: 10})
-            const slots = manager.emptyBorderSlots()
-            slots[6] = [{id: 13614, chance: 45}, {id: 13618, chance: 100}]
-            manager.setCurrentBorderSlots(slots)
-            manager.selectedBorderType = 6
-            manager.wallEditor.addToShape(0, [13614])
-            manager.setDoodadCell(0, 13610, false)
-            manager.setDoodadCell(0, 13614, true)
-            const draft = JSON.stringify({borders: manager.borderSets, wall: manager.wallEditor.draft, doodad: manager.doodadCellItems})
-            tryVerify(() => findChild(manager.contentItem, data.name) !== null)
-            const sprite = findChild(manager.contentItem, data.name)
-            verify(sprite)
-            wait(50)
-            mouseDoubleClickSequence(sprite, 8, 8)
-            compare(manager.selectedServerIds, [data.tag === "border-variant" ? 13618 : 13614])
-            compare(JSON.stringify({borders: manager.borderSets, wall: manager.wallEditor.draft, doodad: manager.doodadCellItems}), draft)
-            compare(groundItems.count, 1)
-            compare(groundItems.get(0).chance, 10)
+            manager.tab = data.tab;
+            manager.doodadRandomMode = false;
+            const groundItems = findChild(manager, "brushManagerGroundItems");
+            groundItems.append({ sid: 13614, chance: 10 });
+            const slots = manager.emptyBorderSlots();
+            slots[6] = [
+                { id: 13614, chance: 45 },
+                { id: 13618, chance: 100 }
+            ];
+            manager.setCurrentBorderSlots(slots);
+            manager.selectedBorderType = 6;
+            manager.wallEditor.addToShape(0, [13614]);
+            manager.setDoodadCell(0, 13610, false);
+            manager.setDoodadCell(0, 13614, true);
+            const draft = JSON.stringify({
+                borders: manager.borderSets,
+                wall: manager.wallEditor.draft,
+                doodad: manager.doodadCellItems
+            });
+            tryVerify(() => findChild(manager.contentItem, data.name) !== null);
+            const sprite = findChild(manager.contentItem, data.name);
+            verify(sprite);
+            wait(50);
+            mouseDoubleClickSequence(sprite, 8, 8);
+            compare(manager.selectedServerIds, [data.tag === "border-variant" ? 13618 : 13614]);
+            compare(
+                JSON.stringify({
+                    borders: manager.borderSets,
+                    wall: manager.wallEditor.draft,
+                    doodad: manager.doodadCellItems
+                }),
+                draft
+            );
+            compare(groundItems.count, 1);
+            compare(groundItems.get(0).chance, 10);
         }
         function test_rightClickStillClearsBrushSprites() {
             manager.tab = "ground"
@@ -713,14 +731,20 @@ Item {
         }
         function test_revealAdvancedSprite_data() {
             return [
-                {tag: "wall", kind: "walls", name: "advancedBrushVariant0", dirty: true},
-                {tag: "clean-wall", kind: "walls", name: "advancedBrushVariant0", dirty: false},
-                {tag: "carpet", kind: "carpets", name: "advancedBrushVariant0", dirty: true},
-                {tag: "resume-carpet-from-wall-button", kind: "carpets", reopenKind: "walls", name: "advancedBrushVariant0", dirty: true},
-                {tag: "single", kind: "doodads", name: "advancedBrushVariant0", dirty: true},
-                {tag: "unassigned", kind: "walls", name: "advancedBrushUnassigned0", dirty: true},
-                {tag: "composite", kind: "doodads", name: "advancedBrushCompositeTile0", dirty: true}
-            ]
+                { tag: "wall", kind: "walls", name: "advancedBrushVariant0", dirty: true },
+                { tag: "clean-wall", kind: "walls", name: "advancedBrushVariant0", dirty: false },
+                { tag: "carpet", kind: "carpets", name: "advancedBrushVariant0", dirty: true },
+                {
+                    tag: "resume-carpet-from-wall-button",
+                    kind: "carpets",
+                    reopenKind: "walls",
+                    name: "advancedBrushVariant0",
+                    dirty: true
+                },
+                { tag: "single", kind: "doodads", name: "advancedBrushVariant0", dirty: true },
+                { tag: "unassigned", kind: "walls", name: "advancedBrushUnassigned0", dirty: true },
+                { tag: "composite", kind: "doodads", name: "advancedBrushCompositeTile0", dirty: true }
+            ];
         }
         function test_revealAdvancedSprite(data) {
             const editor = advancedEditor(data.kind)

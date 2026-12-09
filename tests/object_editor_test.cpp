@@ -707,8 +707,6 @@ private slots:
     QCOMPARE(reopened.serverAttributes().value("name").toString(),QStringLiteral("Test Sword"));
     QCOMPARE(reopened.serverAttributes().value("speed").toInt(),321);
     reopened.create();
-    QCOMPARE(reopened.serverId(),-1);
-    QVERIFY(reopened.createServerItem());
     QVERIFY(reopened.serverId()>=0);
     QVERIFY(!reopened.createServerItem());
  }

@@ -26,9 +26,13 @@ QtObject {
     function clamp(value, maximum) { return Math.max(0, Math.min(value, Math.max(0, maximum))); }
     function begin(px, py) {
         if (settings.palettePositionLocked) return;
-        offsetX = px - x; offsetY = py - y;
-        dragX = x; dragY = y;
-        pressX = px; pressY = py; pending = true;
+        offsetX = px - x;
+        offsetY = py - y;
+        dragX = x;
+        dragY = y;
+        pressX = px;
+        pressY = py;
+        pending = true;
     }
     function move(px, py) {
         if (!dragging) {
@@ -47,9 +51,15 @@ QtObject {
     function finish() {
         pending = false;
         if (!dragging) return;
-        settings.paletteFloatingX = dragX; settings.paletteFloatingY = dragY;
+        settings.paletteFloatingX = dragX;
+        settings.paletteFloatingY = dragY;
         settings.paletteDockSide = target || "floating";
-        dragging = false; target = "";
+        dragging = false;
+        target = "";
     }
-    function cancel() { pending = false; dragging = false; target = ""; }
+    function cancel() {
+        pending = false;
+        dragging = false;
+        target = "";
+    }
 }

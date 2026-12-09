@@ -17,7 +17,10 @@ Item {
     property string entriesKey: ""
     property bool refreshPending: true
     property bool forcePending: true
-    function scheduleRefresh(force) { refreshPending = true; forcePending = forcePending || force; }
+    function scheduleRefresh(force) {
+        refreshPending = true;
+        forcePending = forcePending || force;
+    }
     property real currentOriginX: 0
     property real currentOriginY: 0
     property real paintedOriginX: 0
@@ -27,7 +30,10 @@ Item {
     readonly property real pixelOriginY: Math.round(currentOriginY * currentTileSize) / currentTileSize
     readonly property int tooltipMinimumZoom: typeof settings.tooltipMinimumZoom === "number" ? settings.tooltipMinimumZoom : 0
     readonly property bool tooltipsVisible: settings.showTooltips && currentTileSize / 32 * 100 >= tooltipMinimumZoom
-    onTooltipsVisibleChanged: { scheduleRefresh(true); syncTooltipModels(); }
+    onTooltipsVisibleChanged: {
+        scheduleRefresh(true);
+        syncTooltipModels();
+    }
     readonly property int creatureNamesMinimumZoom: typeof settings.creatureNamesMinimumZoom === "number"
         ? Math.max(0, settings.creatureNamesMinimumZoom) : 25
     readonly property bool creaturesVisible: !!mapCtrl && mapCtrl.showCreatures === true
@@ -39,33 +45,51 @@ Item {
              || settings.showHouses || settings.showLightSources || creaturesVisible
 
     function refreshData(force) {
-        if (!mapCtrl)
-            return;
+        if (!mapCtrl) return;
 
         const originX = mapCtrl.renderOriginX();
         const originY = mapCtrl.renderOriginY();
         currentOriginX = originX;
         currentOriginY = originY;
 
-        const key = mapCtrl.floor + ":"
-                + Math.floor(originX) + ":" + Math.floor(originY) + ":"
-                + Math.ceil(width / currentTileSize) + ":"
-                + Math.ceil(height / currentTileSize) + ":"
-                + currentTileSize + ":" + tooltipsVisible + ":"
-                + settings.showWaypoints + ":" + settings.showHouses + ":"
-                + settings.showLightSources;
-        if (!force && key === dataKey)
-            return;
+        const key =
+            mapCtrl.floor +
+            ":" +
+            Math.floor(originX) +
+            ":" +
+            Math.floor(originY) +
+            ":" +
+            Math.ceil(width / currentTileSize) +
+            ":" +
+            Math.ceil(height / currentTileSize) +
+            ":" +
+            currentTileSize +
+            ":" +
+            tooltipsVisible +
+            ":" +
+            settings.showWaypoints +
+            ":" +
+            settings.showHouses +
+            ":" +
+            settings.showLightSources;
+        if (!force && key === dataKey) return;
 
         dataKey = key;
-        const next = mapCtrl.mapOverlayData(tooltipsVisible,
-                                         settings.showWaypoints, settings.showHouses,
-                                         settings.showLightSources);
+        const next = mapCtrl.mapOverlayData(
+            tooltipsVisible,
+            settings.showWaypoints,
+            settings.showHouses,
+            settings.showLightSources
+        );
         const nextKey = JSON.stringify(next);
-        const moved = Math.abs(originX - paintedOriginX) * currentTileSize > canvasMargin / 2
-                   || Math.abs(originY - paintedOriginY) * currentTileSize > canvasMargin / 2;
+        const moved =
+            Math.abs(originX - paintedOriginX) * currentTileSize > canvasMargin / 2 ||
+            Math.abs(originY - paintedOriginY) * currentTileSize > canvasMargin / 2;
         if (!force && nextKey === entriesKey && !moved) return;
-        if (nextKey !== entriesKey) { entriesKey = nextKey; entries = next; }
+        if (nextKey !== entriesKey) {
+            entriesKey = nextKey;
+            entries = next;
+        }
         paintedOriginX = originX;
         paintedOriginY = originY;
         worldCanvas.requestPaint();

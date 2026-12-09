@@ -53,13 +53,13 @@ QString mapViewSettingsKey(const QString &path)
 #ifdef Q_OS_WIN
     identity = identity.toCaseFolded();
 #endif
-    return QStringLiteral("mapViews/") + QString::fromLatin1(
-        QCryptographicHash::hash(identity.toUtf8(), QCryptographicHash::Sha256).toHex());
+    return QStringLiteral("mapViews/")
+        + QString::fromLatin1(
+            QCryptographicHash::hash(identity.toUtf8(), QCryptographicHash::Sha256).toHex());
 }
 }
 
-MapView::MapView(QQuickItem *parent)
-    : QQuickItem(parent)
+MapView::MapView(QQuickItem *parent) : QQuickItem(parent)
 {
 
     setFlag(ItemHasContents, false);
@@ -73,10 +73,16 @@ MapView::MapView(QQuickItem *parent)
     m_hoverEmitTimer->setInterval(50);
     connect(m_hoverEmitTimer, &QTimer::timeout, this, [this] { emit hoverChanged(); });
     connect(qApp, &QCoreApplication::aboutToQuit, this, &MapView::saveViewPosition);
-    connect(this,&MapView::luaPreviewChanged,this,[this]{m_generationPatch.clear();emit generationPreviewChanged();});
-    connect(this,&MapView::readersChanged,this,[this]{
+    connect(this, &MapView::luaPreviewChanged, this, [this] {
+        m_generationPatch.clear();
+        emit generationPreviewChanged();
+    });
+    connect(this, &MapView::readersChanged, this, [this] {
         invalidateMapQuery();
-        invalidateGeneration();m_generationMask.clear();m_generationPaths.clear();m_generationDrawing=false;
+        invalidateGeneration();
+        m_generationMask.clear();
+        m_generationPaths.clear();
+        m_generationDrawing = false;
         emit generationMaskChanged();
     });
     startWorker();
@@ -85,16 +91,14 @@ MapView::MapView(QQuickItem *parent)
 void MapView::saveViewPosition()
 {
     // Do not replace a remembered view with the empty canvas of a pending load.
-    if (!m_viewPositionReady || !m_otbm || !m_otbm->isLoaded() || m_otbm->isLoading())
-        return;
+    if (!m_viewPositionReady || !m_otbm || !m_otbm->isLoaded() || m_otbm->isLoading()) return;
     const QString key = mapViewSettingsKey(m_otbm->filePath());
     if (key.isEmpty()) return;
     QSettings settings;
-    settings.setValue(key, QVariantMap{
-        {QStringLiteral("x"), m_navigationController.originX()},
-        {QStringLiteral("y"), m_navigationController.originY()},
-        {QStringLiteral("z"), floor()},
-        {QStringLiteral("tileSize"), tileSize()}});
+    settings.setValue(key,
+        QVariantMap{{QStringLiteral("x"), m_navigationController.originX()},
+            {QStringLiteral("y"), m_navigationController.originY()}, {QStringLiteral("z"), floor()},
+            {QStringLiteral("tileSize"), tileSize()}});
     settings.sync();
 }
 
@@ -109,9 +113,9 @@ bool MapView::restoreViewPosition()
     const double y = state.value(QStringLiteral("y")).toDouble(&validY);
     const int z = state.value(QStringLiteral("z")).toInt(&validZ);
     const int size = state.value(QStringLiteral("tileSize")).toInt(&validSize);
-    if (!validX || !validY || !validZ || !validSize || !std::isfinite(x)
-        || !std::isfinite(y) || std::abs(x) > INT_MAX / 2.0
-        || std::abs(y) > INT_MAX / 2.0 || z < 0 || z > 15 || size < 1 || size > 256)
+    if (!validX || !validY || !validZ || !validSize || !std::isfinite(x) || !std::isfinite(y)
+        || std::abs(x) > INT_MAX / 2.0 || std::abs(y) > INT_MAX / 2.0 || z < 0 || z > 15 || size < 1
+        || size > 256)
         return false;
     setTileSize(size);
     setFloor(z);
@@ -127,8 +131,7 @@ const QImage &MapView::minimapImage()
 
 void MapView::minimapUpdateTile(int x, int y, int z)
 {
-    m_minimapService.updateTile(x, y, z, m_otbm ? m_otbm->tileAt(x, y, z) : nullptr,
-                                m_otb, m_dat);
+    m_minimapService.updateTile(x, y, z, m_otbm ? m_otbm->tileAt(x, y, z) : nullptr, m_otb, m_dat);
 }
 
 void MapView::setShowAnimations(bool on)
@@ -139,7 +142,8 @@ void MapView::setShowAnimations(bool on)
     clearChunkQuadCache();
     ++m_dataVersion;
     emit showAnimationsChanged();
-    emit contentUpdated(); update();
+    emit contentUpdated();
+    update();
 }
 
 void MapView::animTick()
@@ -171,25 +175,29 @@ void MapView::animTick()
     bool invalidated = false;
     {
         std::lock_guard<std::mutex> lock(m_chunkStore.cacheMutex());
-        QVector<QPair<int,quint64>> dirty;
-        for (auto floor=m_chunkStore.animationItems().cbegin(); floor!=m_chunkStore.animationItems().cend(); ++floor)
-            for (auto chunk=floor->cbegin(); chunk!=floor->cend(); ++chunk) {
-                for (quint16 id : chunk.value()) if (changed.contains(id)) {
-                    dirty.append({floor.key(),chunk.key()});break;
-                }
+        QVector<QPair<int, quint64>> dirty;
+        for (auto floor = m_chunkStore.animationItems().cbegin();
+            floor != m_chunkStore.animationItems().cend(); ++floor)
+            for (auto chunk = floor->cbegin(); chunk != floor->cend(); ++chunk) {
+                for (quint16 id : chunk.value())
+                    if (changed.contains(id)) {
+                        dirty.append({floor.key(), chunk.key()});
+                        break;
+                    }
             }
-        for (const auto &[z,key] : dirty) {
-            if (m_chunkStore.removeChunkLocked(z,key)) {
+        for (const auto &[z, key] : dirty) {
+            if (m_chunkStore.removeChunkLocked(z, key)) {
                 m_chunkStore.versions()[z].remove(key);
-                m_chunkStore.dirtyChunks().insert({z,key});
+                m_chunkStore.dirtyChunks().insert({z, key});
                 invalidated = true;
             }
         }
     }
-    if (invalidated) m_chunkStore.cacheVersion().fetch_add(1,std::memory_order_relaxed);
+    if (invalidated) m_chunkStore.cacheVersion().fetch_add(1, std::memory_order_relaxed);
     // Includes detached previews and Lua previews, even outside the editor view.
     ++m_dataVersion;
-    emit contentUpdated();update();
+    emit contentUpdated();
+    update();
 }
 
 void MapView::setShowLowerFloors(bool on)
@@ -198,7 +206,8 @@ void MapView::setShowLowerFloors(bool on)
     m_showLowerFloors = on;
 
     emit showLowerFloorsChanged();
-    emit contentUpdated(); update();
+    emit contentUpdated();
+    update();
 }
 
 bool MapView::loadMap(const QString &path)
@@ -229,6 +238,7 @@ bool MapView::loadMap(const QString &path)
         QVector<uint16_t> serverIds;
         QString error;
     };
+
     auto result = std::make_shared<LoadResult>();
 
     // Qt-managed workers also own Qt thread-local state during teardown.
@@ -237,16 +247,18 @@ bool MapView::loadMap(const QString &path)
         result->reader->setItemTypes(itemTypes);
         const auto publishProgress = [guard, targetGuard, generation](int value, const QString &stage) {
             if (!guard || !targetGuard) return;
-            QMetaObject::invokeMethod(guard, [guard, targetGuard, generation, value, stage] {
-                if (!guard || !targetGuard
-                    || guard->m_mapLoadGeneration.load(std::memory_order_acquire) != generation)
-                    return;
-                targetGuard->reportLoadingProgress(value, stage);
-            }, Qt::QueuedConnection);
+            QMetaObject::invokeMethod(
+                guard,
+                [guard, targetGuard, generation, value, stage] {
+                    if (!guard || !targetGuard
+                        || guard->m_mapLoadGeneration.load(std::memory_order_acquire) != generation)
+                        return;
+                    targetGuard->reportLoadingProgress(value, stage);
+                },
+                Qt::QueuedConnection);
         };
-        const auto parserProgress = [publishProgress, lastValue = -1,
-                                     lastStage = QString()]
-                                    (int value, const QString &stage) mutable {
+        const auto parserProgress = [publishProgress, lastValue = -1, lastStage = QString()](
+                                        int value, const QString &stage) mutable {
             const int cappedValue = std::min(value, 70);
             if (cappedValue == lastValue && stage == lastStage) return;
             lastValue = cappedValue;
@@ -255,8 +267,7 @@ bool MapView::loadMap(const QString &path)
         };
 
         if (!result->reader->loadFileDetached(
-                path, parserProgress,
-                [cancel] { return cancel->load(std::memory_order_acquire); })) {
+                path, parserProgress, [cancel] { return cancel->load(std::memory_order_acquire); })) {
             result->error = result->reader->errorString();
         } else {
             publishProgress(71, QStringLiteral("Building renderer tile index..."));
@@ -265,8 +276,7 @@ bool MapView::loadMap(const QString &path)
             qsizetype indexedTiles = 0;
             int lastIndexProgress = -1;
             for (const OtbmTile &tile : result->reader->tiles()) {
-                if ((indexedTiles++ & 0xFFF) == 0
-                    && cancel->load(std::memory_order_acquire)) {
+                if ((indexedTiles++ & 0xFFF) == 0 && cancel->load(std::memory_order_acquire)) {
                     result->error = QStringLiteral("Loading cancelled");
                     result->floorIndex.clear();
                     break;
@@ -274,20 +284,18 @@ bool MapView::loadMap(const QString &path)
                 const int cx = static_cast<int>(tile.x) / 32;
                 const int cy = static_cast<int>(tile.y) / 32;
                 const quint64 key = (static_cast<quint64>(static_cast<quint32>(cx)) << 32)
-                                  | static_cast<quint64>(static_cast<quint32>(cy));
+                    | static_cast<quint64>(static_cast<quint32>(cy));
                 result->floorIndex[tile.z][key].push_back(&tile);
                 result->bounds[tile.z].include(tile.x, tile.y);
                 for (const OtbmMapItem &item : tile.items)
                     if (item.server_id != 0) result->serverIdBits.set(item.server_id);
                 auto &floorSpawns = result->spawnCenters[tile.z];
-                if (tile.spawn_radius > 0)
-                    floorSpawns.push_back({tile.x, tile.y, tile.spawn_radius});
+                if (tile.spawn_radius > 0) floorSpawns.push_back({tile.x, tile.y, tile.spawn_radius});
                 if ((indexedTiles & 0x3FFF) == 0 && totalTiles > 0) {
                     const int progress = 71 + static_cast<int>(4 * indexedTiles / totalTiles);
                     if (progress != lastIndexProgress) {
                         lastIndexProgress = progress;
-                        publishProgress(progress,
-                            QStringLiteral("Building renderer tile index..."));
+                        publishProgress(progress, QStringLiteral("Building renderer tile index..."));
                     }
                 }
             }
@@ -296,27 +304,24 @@ bool MapView::loadMap(const QString &path)
                 if (result->serverIdBits.test(serverId))
                     result->serverIds.push_back(static_cast<uint16_t>(serverId));
             qsizetype totalChunks = 0;
-            for (auto floorIt = result->floorIndex.cbegin();
-                 floorIt != result->floorIndex.cend(); ++floorIt)
+            for (auto floorIt = result->floorIndex.cbegin(); floorIt != result->floorIndex.cend(); ++floorIt)
                 totalChunks += floorIt->size();
             qsizetype sortedChunks = 0;
             int lastSortProgress = -1;
             publishProgress(75, QStringLiteral("Sorting renderer chunks..."));
-            for (auto floorIt = result->floorIndex.begin(); result->error.isEmpty()
-                 && floorIt != result->floorIndex.end(); ++floorIt) {
+            for (auto floorIt = result->floorIndex.begin();
+                result->error.isEmpty() && floorIt != result->floorIndex.end(); ++floorIt) {
                 for (auto chunkIt = floorIt->begin(); chunkIt != floorIt->end(); ++chunkIt) {
                     auto &tiles = chunkIt.value();
-                    std::sort(tiles.begin(), tiles.end(),
-                              [](const OtbmTile *a, const OtbmTile *b) {
-                                  return a->y != b->y ? a->y < b->y : a->x < b->x;
-                              });
+                    std::sort(tiles.begin(), tiles.end(), [](const OtbmTile *a, const OtbmTile *b) {
+                        return a->y != b->y ? a->y < b->y : a->x < b->x;
+                    });
                     ++sortedChunks;
                     if ((sortedChunks & 0xFF) == 0 && totalChunks > 0) {
                         const int progress = 75 + static_cast<int>(2 * sortedChunks / totalChunks);
                         if (progress != lastSortProgress) {
                             lastSortProgress = progress;
-                            publishProgress(progress,
-                                QStringLiteral("Sorting renderer chunks..."));
+                            publishProgress(progress, QStringLiteral("Sorting renderer chunks..."));
                         }
                     }
                 }
@@ -326,40 +331,43 @@ bool MapView::loadMap(const QString &path)
 
         if (!guard) return;
         result->reader->moveToThread(guiThread);
-        QMetaObject::invokeMethod(guard, [guard, targetGuard, generation, path, result] {
-            if (!guard || !targetGuard
-                || guard->m_mapLoadGeneration.load(std::memory_order_acquire) != generation)
-                return;
-            if (!result->error.isEmpty()) {
-                targetGuard->failBackgroundLoad(result->error);
-                emit guard->mapLoadFinished(false, path, result->error);
-                return;
-            }
+        QMetaObject::invokeMethod(
+            guard,
+            [guard, targetGuard, generation, path, result] {
+                if (!guard || !targetGuard
+                    || guard->m_mapLoadGeneration.load(std::memory_order_acquire) != generation)
+                    return;
+                if (!result->error.isEmpty()) {
+                    targetGuard->failBackgroundLoad(result->error);
+                    emit guard->mapLoadFinished(false, path, result->error);
+                    return;
+                }
 
-            bool adopted = false;
-            {
-                std::lock_guard<std::recursive_mutex> lock(guard->m_dataMutex);
-                guard->m_chunkStore.tiles() = std::move(result->floorIndex);
-                guard->m_chunkStore.bounds() = result->bounds;
-                guard->m_chunkStore.dirtyBounds().clear();
-                guard->m_chunkStore.indexedTileCount() =
-                    static_cast<qsizetype>(result->reader->tiles().size());
-                guard->m_spawnIndex.setPrebuilt(std::move(result->spawnCenters));
-                guard->m_loadedMapServerIds = std::move(result->serverIds);
-                guard->m_loadedMapServerIdsReady = true;
-                guard->m_asyncFloorIndexReady = true;
-                guard->m_viewPositionReady = false;
-                adopted = targetGuard->adoptLoadedState(*result->reader);
-                if (!adopted) guard->m_asyncFloorIndexReady = false;
-            }
-            if (!adopted) {
-                const QString error = QStringLiteral("Could not attach the loaded map document");
-                targetGuard->failBackgroundLoad(error);
-                emit guard->mapLoadFinished(false, path, error);
-                return;
-            }
-            emit guard->mapLoadFinished(true, path, QString());
-        }, Qt::QueuedConnection);
+                bool adopted = false;
+                {
+                    std::lock_guard<std::recursive_mutex> lock(guard->m_dataMutex);
+                    guard->m_chunkStore.tiles() = std::move(result->floorIndex);
+                    guard->m_chunkStore.bounds() = result->bounds;
+                    guard->m_chunkStore.dirtyBounds().clear();
+                    guard->m_chunkStore.indexedTileCount()
+                        = static_cast<qsizetype>(result->reader->tiles().size());
+                    guard->m_spawnIndex.setPrebuilt(std::move(result->spawnCenters));
+                    guard->m_loadedMapServerIds = std::move(result->serverIds);
+                    guard->m_loadedMapServerIdsReady = true;
+                    guard->m_asyncFloorIndexReady = true;
+                    guard->m_viewPositionReady = false;
+                    adopted = targetGuard->adoptLoadedState(*result->reader);
+                    if (!adopted) guard->m_asyncFloorIndexReady = false;
+                }
+                if (!adopted) {
+                    const QString error = QStringLiteral("Could not attach the loaded map document");
+                    targetGuard->failBackgroundLoad(error);
+                    emit guard->mapLoadFinished(false, path, error);
+                    return;
+                }
+                emit guard->mapLoadFinished(true, path, QString());
+            },
+            Qt::QueuedConnection);
     });
     return true;
 }
@@ -380,10 +388,8 @@ void MapView::completeInitialView(quint64 token)
     emit initialViewReady();
 }
 
-QVariantMap MapView::importMap(const QString &path, int offsetX, int offsetY,
-                               int offsetZ,
-                               bool importHouses, bool importSpawns,
-                               int collisionMode)
+QVariantMap MapView::importMap(const QString &path, int offsetX, int offsetY, int offsetZ, bool importHouses,
+    bool importSpawns, int collisionMode)
 {
     QVariantMap result;
     if (!m_otbm) {
@@ -395,16 +401,15 @@ QVariantMap MapView::importMap(const QString &path, int offsetX, int offsetY,
     {
         std::lock_guard<std::recursive_mutex> lock(m_dataMutex);
         if (m_otb) m_otbm->setItemTypes(mapItemTypes());
-        result = m_otbm->importFile(path, offsetX, offsetY, offsetZ,
-                                    importHouses, importSpawns, collisionMode);
+        result
+            = m_otbm->importFile(path, offsetX, offsetY, offsetZ, importHouses, importSpawns, collisionMode);
     }
     if (result.value(QStringLiteral("success")).toBool()) onMapLoaded();
     return result;
 }
 
-QVariantMap MapView::cleanupMap(bool invalidItems, bool emptyTiles,
-                                bool invalidHouses, bool duplicateUniqueIds,
-                                bool unusedHouses)
+QVariantMap MapView::cleanupMap(
+    bool invalidItems, bool emptyTiles, bool invalidHouses, bool duplicateUniqueIds, bool unusedHouses)
 {
     QVariantMap result;
     if (!m_otbm || !m_otb) {
@@ -416,15 +421,13 @@ QVariantMap MapView::cleanupMap(bool invalidItems, bool emptyTiles,
     QSet<uint16_t> validServerIds;
     if (invalidItems) {
         for (int id = 1; id <= 65535; ++id)
-            if (m_otb->rowForServerId(id) >= 0)
-                validServerIds.insert(static_cast<uint16_t>(id));
+            if (m_otb->rowForServerId(id) >= 0) validServerIds.insert(static_cast<uint16_t>(id));
     }
 
     {
         std::lock_guard<std::recursive_mutex> lock(m_dataMutex);
-        result = m_otbm->cleanupMap(validServerIds, invalidItems,
-                                    emptyTiles, invalidHouses,
-                                    duplicateUniqueIds, unusedHouses);
+        result = m_otbm->cleanupMap(
+            validServerIds, invalidItems, emptyTiles, invalidHouses, duplicateUniqueIds, unusedHouses);
     }
     if (result.value(QStringLiteral("success")).toBool()) onMapLoaded();
     return result;
@@ -455,14 +458,16 @@ void MapView::setOtbm(OtbmReader *reader)
     if (m_otbm) connect(m_otbm, &OtbmReader::loadedChanged, this, &MapView::onMapLoaded);
     if (m_otbm) connect(m_otbm, &OtbmReader::zoneNamesChanged, this, &MapView::contentUpdated);
     if (m_otbm) connect(m_otbm, &OtbmReader::mapChanged, this, &MapView::invalidateGeneration);
-    if (m_otbm) connect(m_otbm, &OtbmReader::mapChanged, this,
-        [this, enabled = m_otbm->numberedZonesEnabled()]() mutable {
-            if (enabled == m_otbm->numberedZonesEnabled()) return;
-            enabled = m_otbm->numberedZonesEnabled();
-            if (!enabled && activeZone() == 64) setActiveZone(0);
-            ++m_metadataOverlayVersion;
-            emit contentUpdated(); update();
-        });
+    if (m_otbm)
+        connect(m_otbm, &OtbmReader::mapChanged, this,
+            [this, enabled = m_otbm->numberedZonesEnabled()]() mutable {
+                if (enabled == m_otbm->numberedZonesEnabled()) return;
+                enabled = m_otbm->numberedZonesEnabled();
+                if (!enabled && activeZone() == 64) setActiveZone(0);
+                ++m_metadataOverlayVersion;
+                emit contentUpdated();
+                update();
+            });
     emit readersChanged();
     onMapLoaded();
 }
@@ -511,14 +516,11 @@ void MapView::setCreatureStore(CreatureStore *store)
     if (store) {
         // Chunk workers read the creature definitions while building quads.
         // Keep them out of the model's reset/mutation interval.
-        connect(store, &QAbstractItemModel::modelAboutToBeReset, this,
-                [this] { m_dataMutex.lock(); });
-        connect(store, &QAbstractItemModel::modelReset, this,
-                [this] { m_dataMutex.unlock(); });
+        connect(store, &QAbstractItemModel::modelAboutToBeReset, this, [this] { m_dataMutex.lock(); });
+        connect(store, &QAbstractItemModel::modelReset, this, [this] { m_dataMutex.unlock(); });
         // Emitted after imports, edits, removals and profile loads, even when
         // only an outfit changed and the number of creatures stayed the same.
-        connect(store, &CreatureStore::countChanged,
-                this, &MapView::refreshCreatures);
+        connect(store, &CreatureStore::countChanged, this, &MapView::refreshCreatures);
         connect(store, &QObject::destroyed, this, [this] {
             m_creatureStore = nullptr;
             refreshCreatures();
@@ -532,11 +534,10 @@ void MapView::refreshCreatures()
     std::lock_guard<std::recursive_mutex> lock(m_dataMutex);
     clearChunkQuadCache();
     ++m_dataVersion;
-    if (m_creatureStore && m_otbm && m_otbm->isLoaded() && !m_otbm->isLoading()
-        && m_otb && m_otb->isLoaded() && m_dat && m_dat->isLoaded()
-        && m_spr && m_spr->isLoaded()) {
-        queueAtlasSprites(MapAtlasService::collectSpriteIds(
-            QVector<uint16_t>{}, m_otb, m_dat, m_creatureStore, 0));
+    if (m_creatureStore && m_otbm && m_otbm->isLoaded() && !m_otbm->isLoading() && m_otb && m_otb->isLoaded()
+        && m_dat && m_dat->isLoaded() && m_spr && m_spr->isLoaded()) {
+        queueAtlasSprites(
+            MapAtlasService::collectSpriteIds(QVector<uint16_t>{}, m_otb, m_dat, m_creatureStore, 0));
     }
     // Chunks built before new sprites arrive must be refreshed again. Keep
     // this pending across atlas jobs when further edits queue more sprites.
@@ -553,10 +554,12 @@ void MapView::setFloor(int floor)
     cancelLasso();
     m_navigationController.floor() = floor;
     if (m_selectionController.moving())
-        m_selectionController.moveChanged() = m_selectionController.moveChanged() || m_navigationController.floor() != m_selectionController.moveSourceZ();
+        m_selectionController.moveChanged() = m_selectionController.moveChanged()
+            || m_navigationController.floor() != m_selectionController.moveSourceZ();
     emit floorChanged();
 
-    emit contentUpdated(); update();
+    emit contentUpdated();
+    update();
 }
 
 void MapView::setTileSize(int size)
@@ -565,7 +568,8 @@ void MapView::setTileSize(int size)
     if (m_navigationController.tileSize() == size) return;
     m_navigationController.tileSize() = size;
     emit tileSizeChanged();
-    emit contentUpdated(); update();
+    emit contentUpdated();
+    update();
 }
 
 QString MapView::doodadPreviewSource(int serverId) const
@@ -581,11 +585,13 @@ QString MapView::doodadPreviewSourceForName(const QString &name) const
     const QVector<BrushStore::DoodadTile> tiles = m_brushController.store()->doodadPreviewTiles(name);
     if (tiles.isEmpty()) return QString();
 
-    const auto result = DoodadImage::compose(tiles,
+    const auto result = DoodadImage::compose(
+        tiles,
         [this](int id) -> const ClientItem * {
             const int clientId = m_otb->clientIdForServerId(static_cast<uint16_t>(id));
             return clientId > 0 ? m_dat->itemByClientId(static_cast<uint16_t>(clientId)) : nullptr;
-        }, [this](quint32 id) {
+        },
+        [this](quint32 id) {
             const auto sprite = m_spr->loadSprite(id);
             return sprite ? sprite->image : QImage();
         });
@@ -653,9 +659,12 @@ void MapView::setEraseMode(bool on)
     if (on && m_groundClusterStampActive) cancelGroundClusterStamp();
     if (m_editController.eraseMode() == on) return;
     m_editController.eraseMode() = on;
-    setCursor((on || m_brushController.serverId() > 0 || m_editController.activeZone() != 0) ? Qt::CrossCursor : Qt::ArrowCursor);
+    setCursor((on || m_brushController.serverId() > 0 || m_editController.activeZone() != 0)
+            ? Qt::CrossCursor
+            : Qt::ArrowCursor);
     emit eraseModeChanged();
-    emit contentUpdated(); update();
+    emit contentUpdated();
+    update();
 }
 
 void MapView::setDoodadRotation(int quarterTurns)
@@ -729,12 +738,16 @@ void MapView::setActiveZone(int zone)
             m_brushController.doorBrushId() = 0;
             emit brushChanged();
         }
-        if (m_editController.selectionMode()) { m_editController.selectionMode() = false; emit selectionModeChanged(); }
+        if (m_editController.selectionMode()) {
+            m_editController.selectionMode() = false;
+            emit selectionModeChanged();
+        }
     }
     setCursor(z != 0 ? Qt::CrossCursor : Qt::ArrowCursor);
     emit activeZoneChanged();
     ++m_metadataOverlayVersion;
-    emit contentUpdated(); update();
+    emit contentUpdated();
+    update();
 }
 
 void MapView::setSelectionMode(bool on)
@@ -756,12 +769,12 @@ void MapView::setSelectionMode(bool on)
     }
 
     setCursor(on && m_selectionController.lassoMode()
-                  ? Qt::CrossCursor
-                  : (on ? Qt::ArrowCursor
-                        : (m_brushController.serverId() > 0
-                               ? Qt::CrossCursor : Qt::ArrowCursor)));
+            ? Qt::CrossCursor
+            : (on ? Qt::ArrowCursor
+                  : (m_brushController.serverId() > 0 ? Qt::CrossCursor : Qt::ArrowCursor)));
     emit selectionModeChanged();
-    emit contentUpdated(); update();
+    emit contentUpdated();
+    update();
 }
 
 void MapView::setBrushStore(BrushStore *store)
@@ -772,12 +785,12 @@ void MapView::setBrushStore(BrushStore *store)
     m_brushController.store() = store;
     if (store) {
         connect(store, &BrushStore::advancedBrushRenamed, this,
-                [this](const QString &kind, const QString &oldName, const QString &newName) {
-            if (!m_brushController.renameBrush(kind, oldName, newName)) return;
-            emit brushChanged();
-            emit contentUpdated();
-            update();
-        });
+            [this](const QString &kind, const QString &oldName, const QString &newName) {
+                if (!m_brushController.renameBrush(kind, oldName, newName)) return;
+                emit brushChanged();
+                emit contentUpdated();
+                update();
+            });
     }
 }
 
@@ -788,34 +801,40 @@ void MapView::applyBrushServerId(int serverId, bool asBrush)
     if (serverId > 0 && m_pathBuilder.active()) cancelPathBuilder();
 
     if (serverId > 0) {
-        if (m_editController.selectionMode()) { m_editController.selectionMode() = false; emit selectionModeChanged(); }
-        if (m_editController.activeZone() != 0) { m_editController.activeZone() = 0; emit activeZoneChanged(); }
+        if (m_editController.selectionMode()) {
+            m_editController.selectionMode() = false;
+            emit selectionModeChanged();
+        }
+        if (m_editController.activeZone() != 0) {
+            m_editController.activeZone() = 0;
+            emit activeZoneChanged();
+        }
         m_brushController.creatureBrush().clear();
         m_brushController.spawnBrush() = false;
     }
     m_brushController.serverId() = serverId;
 
     m_brushController.groundBrush() = (asBrush && m_brushController.store() && serverId > 0)
-                              ? m_brushController.store()->groundBrushForServerId(serverId)
-                              : QString();
+        ? m_brushController.store()->groundBrushForServerId(serverId)
+        : QString();
 
     m_brushController.wallBrush() = (asBrush && m_brushController.store() && serverId > 0)
-                            ? m_brushController.store()->wallBrushForServerId(serverId)
-                            : QString();
+        ? m_brushController.store()->wallBrushForServerId(serverId)
+        : QString();
 
     const QString prevDoodad = m_brushController.doodadBrush();
     m_brushController.doodadBrush() = (asBrush && m_brushController.store() && serverId > 0)
-                              ? m_brushController.store()->doodadBrushForServerId(serverId)
-                              : QString();
+        ? m_brushController.store()->doodadBrushForServerId(serverId)
+        : QString();
     m_brushController.carpetBrush() = (asBrush && m_brushController.store() && serverId > 0)
-                              ? m_brushController.store()->carpetBrushForServerId(serverId)
-                              : QString();
+        ? m_brushController.store()->carpetBrushForServerId(serverId)
+        : QString();
     m_brushController.tableBrush() = (asBrush && m_brushController.store() && serverId > 0)
-                             ? m_brushController.store()->tableBrushForServerId(serverId)
-                             : QString();
-    m_brushController.doorBrushId() = (asBrush && m_brushController.store()
-                           && m_brushController.store()->isDoorItem(serverId))
-                              ? serverId : 0;
+        ? m_brushController.store()->tableBrushForServerId(serverId)
+        : QString();
+    m_brushController.doorBrushId()
+        = (asBrush && m_brushController.store() && m_brushController.store()->isDoorItem(serverId)) ? serverId
+                                                                                                    : 0;
     if (m_brushController.doorBrushId() > 0) m_brushController.wallBrush().clear();
 
     if (m_brushController.doodadBrush() != prevDoodad) {
@@ -836,7 +855,8 @@ void MapView::applyBrushServerId(int serverId, bool asBrush)
                 ensureItemSprites(id);
     }
     emit brushChanged();
-    emit contentUpdated(); update();
+    emit contentUpdated();
+    update();
 }
 
 void MapView::setLassoMode(bool on)
@@ -844,11 +864,8 @@ void MapView::setLassoMode(bool on)
     if (m_selectionController.lassoMode() == on) return;
     cancelLasso();
     m_selectionController.lassoMode() = on;
-    if (on && !m_editController.selectionMode())
-        setSelectionMode(true);
-    setCursor(on ? Qt::CrossCursor
-                 : (m_editController.selectionMode() ? Qt::ArrowCursor
-                                                     : cursor().shape()));
+    if (on && !m_editController.selectionMode()) setSelectionMode(true);
+    setCursor(on ? Qt::CrossCursor : (m_editController.selectionMode() ? Qt::ArrowCursor : cursor().shape()));
     emit lassoModeChanged();
     emit contentUpdated();
     update();
@@ -898,8 +915,8 @@ void MapView::onMapLoaded()
         rebuildFloorIndex();
     }
     if (reportProgress)
-        m_otbm->reportLoadingProgress(preparedAsyncIndex ? 78 : 75,
-                                      QStringLiteral("Preparing map canvas..."));
+        m_otbm->reportLoadingProgress(
+            preparedAsyncIndex ? 78 : 75, QStringLiteral("Preparing map canvas..."));
     {
         std::lock_guard<std::recursive_mutex> dlk(m_dataMutex);
         // The controller finalizes the atlas after map adoption. Defer this
@@ -913,8 +930,8 @@ void MapView::onMapLoaded()
                 m_atlasBuilding = false;
                 emit atlasBuildingChanged();
             }
-        }
-        else buildAtlasImage();
+        } else
+            buildAtlasImage();
     }
     clearChunkQuadCache();
     m_floorDirty = true;
@@ -926,13 +943,15 @@ void MapView::onMapLoaded()
         if (!restoreViewPosition()) centerOnContent();
         m_viewPositionReady = true;
     }
-    emit contentUpdated(); update();
+    emit contentUpdated();
+    update();
 }
 
 void MapView::geometryChange(const QRectF &newGeometry, const QRectF &oldGeometry)
 {
     QQuickItem::geometryChange(newGeometry, oldGeometry);
-    emit contentUpdated(); update();
+    emit contentUpdated();
+    update();
 }
 
 void MapView::centerOnContent()
@@ -941,14 +960,16 @@ void MapView::centerOnContent()
     if (m_chunkStore.tiles().isEmpty()) {
         m_navigationController.originX() = 0;
         m_navigationController.originY() = 0;
-        emit contentUpdated(); update();
+        emit contentUpdated();
+        update();
         return;
     }
     const qreal viewTilesW = width() / std::max(1, m_navigationController.tileSize());
     const qreal viewTilesH = height() / std::max(1, m_navigationController.tileSize());
     m_navigationController.originX() = (m_minTileX + m_maxTileX + 1) / 2.0 - viewTilesW / 2.0;
     m_navigationController.originY() = (m_minTileY + m_maxTileY + 1) / 2.0 - viewTilesH / 2.0;
-    emit contentUpdated(); update();
+    emit contentUpdated();
+    update();
 }
 
 void MapView::centerOnTile(int x, int y, int z)
@@ -958,5 +979,6 @@ void MapView::centerOnTile(int x, int y, int z)
     const qreal viewTilesH = height() / std::max(1, m_navigationController.tileSize());
     m_navigationController.originX() = x + 0.5 - viewTilesW / 2.0;
     m_navigationController.originY() = y + 0.5 - viewTilesH / 2.0;
-    emit contentUpdated(); update();
+    emit contentUpdated();
+    update();
 }

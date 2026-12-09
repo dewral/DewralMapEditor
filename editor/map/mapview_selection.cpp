@@ -57,7 +57,10 @@ void MapView::deleteSelectedTop()
             } else if (m_otbm->removeTopItem(x, y, z)) {
                 removedHere = true;
             }
-            if (removedHere) { any = true; onTileEdited(x, y, z); }
+            if (removedHere) {
+                any = true;
+                onTileEdited(x, y, z);
+            }
         }
         m_otbm->endUndoGroup();
         flushEditedChunksLocked();
@@ -76,8 +79,14 @@ void MapView::copySelection()
     int minX = 0, minY = 0;
     for (quint64 key : m_selectionController.selected()) {
         const int x = selX(key), y = selY(key);
-        if (first) { minX = x; minY = y; first = false; }
-        else { minX = std::min(minX, x); minY = std::min(minY, y); }
+        if (first) {
+            minX = x;
+            minY = y;
+            first = false;
+        } else {
+            minX = std::min(minX, x);
+            minY = std::min(minY, y);
+        }
     }
 
     std::lock_guard<std::recursive_mutex> dlk(m_dataMutex);
@@ -95,29 +104,31 @@ void MapView::copySelection()
         if (m_selectionController.wholeStack()) {
             ct.items.assign(t->items.begin(), t->items.end());
             ct.creature = t->creature_name;
-            ct.monsterChoices = m_otbm->monsterChoicesAt(t->x,t->y,t->z);
+            ct.monsterChoices = m_otbm->monsterChoicesAt(t->x, t->y, t->z);
             ct.spawntime = t->creature_spawntime;
             ct.npc = t->creature_is_npc;
             ct.direction = t->creature_direction;
             ct.spawnRadius = t->spawn_radius;
-            ct.npcRadius = m_otbm->npcSpawnRadiusAt(t->x,t->y,t->z);
+            ct.npcRadius = m_otbm->npcSpawnRadiusAt(t->x, t->y, t->z);
             ct.zoneIds = t->zone_ids;
         } else if (m_selectionController.entity(key) >= 0) {
             const int index = m_selectionController.entity(key);
             if (size_t(index) < t->items.size()) ct.items.push_back(t->items[size_t(index)]);
         } else if (m_selectionController.entity(key) == -3) {
             ct.spawnRadius = t->spawn_radius;
-            ct.npcRadius = m_otbm->npcSpawnRadiusAt(t->x,t->y,t->z);
+            ct.npcRadius = m_otbm->npcSpawnRadiusAt(t->x, t->y, t->z);
         } else if (!t->creature_name.isEmpty() && m_selectionController.entity(key) != -3) {
             ct.creature = t->creature_name;
-            ct.monsterChoices = m_otbm->monsterChoicesAt(t->x,t->y,t->z);
+            ct.monsterChoices = m_otbm->monsterChoicesAt(t->x, t->y, t->z);
             ct.spawntime = t->creature_spawntime;
             ct.npc = t->creature_is_npc;
             ct.direction = t->creature_direction;
         } else if (!t->items.empty()) {
             ct.items.push_back(t->items.back());
         }
-        if (ct.items.empty() && ct.creature.isEmpty() && ct.spawnRadius == 0 && ct.npcRadius == 0 && ct.zoneIds.empty()) continue;
+        if (ct.items.empty() && ct.creature.isEmpty() && ct.spawnRadius == 0 && ct.npcRadius == 0
+            && ct.zoneIds.empty())
+            continue;
         m_selectionController.clipboard().push_back(std::move(ct));
     }
     emit clipboardChanged();
@@ -145,10 +156,8 @@ QVariantList MapView::selectionItemIds()
 QVariantMap MapView::brushSelectionSnapshot(bool includeGround)
 {
     const auto &selection = m_selectionController.selected();
-    if (!m_otbm || selection.isEmpty())
-        return {{"error", "Select some map tiles first."}};
-    if (selection.size() > 4096)
-        return {{"error", "Select at most 4096 tiles for brush learning."}};
+    if (!m_otbm || selection.isEmpty()) return {{"error", "Select some map tiles first."}};
+    if (selection.size() > 4096) return {{"error", "Select at most 4096 tiles for brush learning."}};
     int minX = 65535, minY = 65535, minZ = 15;
     for (quint64 key : selection) {
         minX = std::min(minX, selX(key));
@@ -165,20 +174,22 @@ QVariantMap MapView::brushSelectionSnapshot(bool includeGround)
         QVariantList ids;
         for (const auto &item : tile->items) {
             if (!item.server_id) continue;
-            if (!includeGround && ((m_otb && m_otb->isClientGroundForServerId(item.server_id))
-                || (m_brushController.store()
-                    && m_brushController.store()->isGroundBrushItem(item.server_id)))) continue;
+            if (!includeGround
+                && ((m_otb && m_otb->isClientGroundForServerId(item.server_id))
+                    || (m_brushController.store()
+                        && m_brushController.store()->isGroundBrushItem(item.server_id))))
+                continue;
             ids.append(int(item.server_id));
         }
-        if (!ids.isEmpty()) tiles.append(QVariantMap{{"dx", selX(key) - minX},
-            {"dy", selY(key) - minY}, {"dz", selZ(key) - minZ}, {"items", ids}});
+        if (!ids.isEmpty())
+            tiles.append(QVariantMap{{"dx", selX(key) - minX}, {"dy", selY(key) - minY},
+                {"dz", selZ(key) - minZ}, {"items", ids}});
     }
     if (tiles.isEmpty()) return {{"error", "No items remain (try Include ground)."}};
     return {{"tiles", tiles}};
 }
 
-QVariantMap MapView::saveSelectionAsPrefab(const QString &name,
-                                           const QString &palette)
+QVariantMap MapView::saveSelectionAsPrefab(const QString &name, const QString &palette)
 {
     QVariantMap result;
     result.insert(QStringLiteral("success"), false);
@@ -195,7 +206,8 @@ QVariantMap MapView::saveSelectionAsPrefab(const QString &name,
         return result;
     }
     if (m_brushController.store()->isDoodadBrush(name.trimmed())) {
-        result.insert(QStringLiteral("error"), QStringLiteral("A brush or prefab with this name already exists."));
+        result.insert(
+            QStringLiteral("error"), QStringLiteral("A brush or prefab with this name already exists."));
         return result;
     }
 
@@ -253,19 +265,36 @@ void MapView::cutSelection()
         bool removedHere = false;
         if (m_selectionController.wholeStack()) {
 
-            while (m_otbm->removeTopItem(x, y, z)) { removedHere = true; any = true; }
-            if (m_otbm->clearCreatureAt(x, y, z)) { removedHere = true; any = true; }
-            if (m_otbm->clearSpawnAt(x, y, z)) { removedHere = true; any = true; invalidateSpawnIndex(); }
+            while (m_otbm->removeTopItem(x, y, z)) {
+                removedHere = true;
+                any = true;
+            }
+            if (m_otbm->clearCreatureAt(x, y, z)) {
+                removedHere = true;
+                any = true;
+            }
+            if (m_otbm->clearSpawnAt(x, y, z)) {
+                removedHere = true;
+                any = true;
+                invalidateSpawnIndex();
+            }
         } else {
 
             const int entity = m_selectionController.entity(key);
-            if (entity >= 0) { removedHere = m_otbm->removeItemAt(x, y, z, entity); any |= removedHere; }
-            else if (entity == -3) {
-                removedHere = m_otbm->clearSpawnAt(x, y, z); any |= removedHere;
+            if (entity >= 0) {
+                removedHere = m_otbm->removeItemAt(x, y, z, entity);
+                any |= removedHere;
+            } else if (entity == -3) {
+                removedHere = m_otbm->clearSpawnAt(x, y, z);
+                any |= removedHere;
                 if (removedHere) invalidateSpawnIndex();
+            } else if (m_otbm->clearCreatureAt(x, y, z)) {
+                removedHere = true;
+                any = true;
+            } else if (m_otbm->removeTopItem(x, y, z)) {
+                removedHere = true;
+                any = true;
             }
-            else if (m_otbm->clearCreatureAt(x, y, z)) { removedHere = true; any = true; }
-            else if (m_otbm->removeTopItem(x, y, z)) { removedHere = true; any = true; }
         }
         if (removedHere) onTileEdited(x, y, z);
     }
@@ -290,18 +319,24 @@ void MapView::rotateSelection(int quarterTurns)
 void MapView::transformSelection(int dx, int dy, int dz, int quarterTurns)
 {
     if (!m_otbm || m_selectionController.selected().isEmpty()
-        || (dx == 0 && dy == 0 && dz == 0 && quarterTurns == 0)) return;
+        || (dx == 0 && dy == 0 && dz == 0 && quarterTurns == 0))
+        return;
     std::lock_guard<std::recursive_mutex> dlk(m_dataMutex);
     int minX = 65535, minY = 65535, maxX = 0, maxY = 0;
     for (quint64 key : m_selectionController.selected()) {
-        minX = std::min(minX, selX(key)); maxX = std::max(maxX, selX(key));
-        minY = std::min(minY, selY(key)); maxY = std::max(maxY, selY(key));
+        minX = std::min(minX, selX(key));
+        maxX = std::max(maxX, selX(key));
+        minY = std::min(minY, selY(key));
+        maxY = std::max(maxY, selY(key));
     }
 
     struct Snap {
         int x, y, z, nx, ny;
         std::vector<OtbmMapItem> items;
-        QString creature; int spawntime = 60; bool npc = false; uint8_t direction = 0;
+        QString creature;
+        int spawntime = 60;
+        bool npc = false;
+        uint8_t direction = 0;
         int spawnRadius = 0;
         int npcRadius = 0;
         QVector<OtbmSpawnAlternative> monsterChoices;
@@ -309,40 +344,48 @@ void MapView::transformSelection(int dx, int dy, int dz, int quarterTurns)
         int targetEntity = -1;
         TileZoneIds zoneIds;
     };
+
     std::vector<Snap> snap;
     for (quint64 key : m_selectionController.selected()) {
         const int x = selX(key), y = selY(key), z = selZ(key);
         const OtbmTile *t = m_otbm->tileAt(x, y, z);
         if (!t) continue;
-        Snap s; s.x = x; s.y = y; s.z = z;
+        Snap s;
+        s.x = x;
+        s.y = y;
+        s.z = z;
         s.entity = m_selectionController.wholeStack() ? -1 : m_selectionController.entity(key);
-        s.nx = x + dx; s.ny = y + dy;
+        s.nx = x + dx;
+        s.ny = y + dy;
         if (quarterTurns != 0) {
-            const QPoint target = rotatedSelectionPosition(QPoint(x, y),
-                QRect(QPoint(minX, minY), QPoint(maxX, maxY)), quarterTurns);
-            s.nx = target.x(); s.ny = target.y();
+            const QPoint target = rotatedSelectionPosition(
+                QPoint(x, y), QRect(QPoint(minX, minY), QPoint(maxX, maxY)), quarterTurns);
+            s.nx = target.x();
+            s.ny = target.y();
         }
         if (m_selectionController.wholeStack()) {
             s.items.assign(t->items.begin(), t->items.end());
             s.creature = t->creature_name;
-            s.monsterChoices = m_otbm->monsterChoicesAt(t->x,t->y,t->z);
-            for (auto &choice : s.monsterChoices) choice.direction = (choice.direction + quarterTurns + 4) % 4;
+            s.monsterChoices = m_otbm->monsterChoicesAt(t->x, t->y, t->z);
+            for (auto &choice : s.monsterChoices)
+                choice.direction = (choice.direction + quarterTurns + 4) % 4;
             s.spawntime = t->creature_spawntime;
             s.npc = t->creature_is_npc;
             s.direction = static_cast<uint8_t>((t->creature_direction + quarterTurns + 4) % 4);
             s.spawnRadius = t->spawn_radius;
-            s.npcRadius = m_otbm->npcSpawnRadiusAt(t->x,t->y,t->z);
+            s.npcRadius = m_otbm->npcSpawnRadiusAt(t->x, t->y, t->z);
             if (m_selectionController.wholeStack()) s.zoneIds = t->zone_ids;
         } else if (s.entity >= 0) {
             if (size_t(s.entity) < t->items.size()) s.items.push_back(t->items[size_t(s.entity)]);
         } else if (s.entity == -3) {
             s.spawnRadius = t->spawn_radius;
-            s.npcRadius = m_otbm->npcSpawnRadiusAt(t->x,t->y,t->z);
+            s.npcRadius = m_otbm->npcSpawnRadiusAt(t->x, t->y, t->z);
         } else if (!t->creature_name.isEmpty()) {
 
             s.creature = t->creature_name;
-            s.monsterChoices = m_otbm->monsterChoicesAt(t->x,t->y,t->z);
-            for (auto &choice : s.monsterChoices) choice.direction = (choice.direction + quarterTurns + 4) % 4;
+            s.monsterChoices = m_otbm->monsterChoicesAt(t->x, t->y, t->z);
+            for (auto &choice : s.monsterChoices)
+                choice.direction = (choice.direction + quarterTurns + 4) % 4;
             s.spawntime = t->creature_spawntime;
             s.npc = t->creature_is_npc;
             s.direction = static_cast<uint8_t>((t->creature_direction + quarterTurns + 4) % 4);
@@ -350,10 +393,12 @@ void MapView::transformSelection(int dx, int dy, int dz, int quarterTurns)
             s.items.push_back(t->items.back());
         } else if (t->spawn_radius > 0) {
             s.spawnRadius = t->spawn_radius;
-            s.npcRadius = m_otbm->npcSpawnRadiusAt(t->x,t->y,t->z);
+            s.npcRadius = m_otbm->npcSpawnRadiusAt(t->x, t->y, t->z);
             if (m_selectionController.wholeStack()) s.zoneIds = t->zone_ids;
         }
-        if (s.items.empty() && s.creature.isEmpty() && s.spawnRadius == 0 && s.npcRadius == 0 && s.zoneIds.empty()) continue;
+        if (s.items.empty() && s.creature.isEmpty() && s.spawnRadius == 0 && s.npcRadius == 0
+            && s.zoneIds.empty())
+            continue;
         snap.push_back(std::move(s));
     }
     if (snap.empty()) return;
@@ -361,16 +406,16 @@ void MapView::transformSelection(int dx, int dy, int dz, int quarterTurns)
         const int targetX = s.nx;
         const int targetY = s.ny;
         const int targetZ = s.z + dz;
-        if (targetX < 0 || targetX > 65535
-            || targetY < 0 || targetY > 65535
-            || targetZ < 0 || targetZ > 15) return;
+        if (targetX < 0 || targetX > 65535 || targetY < 0 || targetY > 65535 || targetZ < 0 || targetZ > 15)
+            return;
     }
 
     QSet<quint64> newSel;
     if (quarterTurns != 0) {
         const QRect bounds(QPoint(minX, minY), QPoint(maxX, maxY));
         for (quint64 key : m_selectionController.selected()) {
-            const QPoint target = rotatedSelectionPosition(QPoint(selX(key), selY(key)), bounds, quarterTurns);
+            const QPoint target
+                = rotatedSelectionPosition(QPoint(selX(key), selY(key)), bounds, quarterTurns);
             if (target.x() < 0 || target.x() > 65535 || target.y() < 0 || target.y() > 65535) return;
             newSel.insert(selKey(target.x(), target.y(), selZ(key)));
         }
@@ -385,12 +430,17 @@ void MapView::transformSelection(int dx, int dy, int dz, int quarterTurns)
 
     bool movedSpawn = false;
     for (const Snap &s : snap) {
-        if (s.entity >= 0) m_otbm->removeItemAt(s.x, s.y, s.z, s.entity);
-        else for (size_t i = 0; i < s.items.size(); ++i) m_otbm->removeTopItem(s.x, s.y, s.z);
+        if (s.entity >= 0)
+            m_otbm->removeItemAt(s.x, s.y, s.z, s.entity);
+        else
+            for (size_t i = 0; i < s.items.size(); ++i) m_otbm->removeTopItem(s.x, s.y, s.z);
         if (!s.creature.isEmpty()) m_otbm->clearCreatureAt(s.x, s.y, s.z);
         if (!s.zoneIds.empty()) m_otbm->setTileZoneIds(s.x, s.y, s.z, TileZoneIds());
-        if (s.npcRadius > 0) m_otbm->setNpcSpawnAt(s.x,s.y,s.z,0);
-        if (s.spawnRadius > 0) { m_otbm->clearSpawnAt(s.x, s.y, s.z); movedSpawn = true; }
+        if (s.npcRadius > 0) m_otbm->setNpcSpawnAt(s.x, s.y, s.z, 0);
+        if (s.spawnRadius > 0) {
+            m_otbm->clearSpawnAt(s.x, s.y, s.z);
+            movedSpawn = true;
+        }
         onTileEdited(s.x, s.y, s.z);
     }
     for (Snap &s : snap) {
@@ -405,10 +455,8 @@ void MapView::transformSelection(int dx, int dy, int dz, int quarterTurns)
                     rotated = store->rotatedSelectionBorderItem(it.server_id, quarterTurns);
                 else if (store && store->isWallBrushItem(it.server_id))
                     rotated = store->rotatedSelectionWallItem(it.server_id, quarterTurns);
-                if (rotated == it.server_id)
-                    rotated = rotatedPathItemId(it.server_id, quarterTurns);
-                if (rotated > 0 && rotated <= 65535
-                    && (!m_otb || m_otb->rowForServerId(rotated) >= 0))
+                if (rotated == it.server_id) rotated = rotatedPathItemId(it.server_id, quarterTurns);
+                if (rotated > 0 && rotated <= 65535 && (!m_otb || m_otb->rowForServerId(rotated) >= 0))
                     it.server_id = static_cast<uint16_t>(rotated);
             }
             placeItemOnFloor(nx, ny, nz, it);
@@ -424,11 +472,11 @@ void MapView::transformSelection(int dx, int dy, int dz, int quarterTurns)
         }
         if (!s.creature.isEmpty()) {
             m_otbm->setCreatureAt(nx, ny, nz, s.creature, s.spawntime, s.npc, s.direction);
-            if (!s.npc) m_otbm->setMonsterChoicesAt(nx,ny,nz,s.monsterChoices);
+            if (!s.npc) m_otbm->setMonsterChoicesAt(nx, ny, nz, s.monsterChoices);
             onTileEdited(nx, ny, nz);
         }
         if (!s.zoneIds.empty() && m_otbm->setTileZoneIds(nx, ny, nz, s.zoneIds)) onTileEdited(nx, ny, nz);
-        if (s.npcRadius > 0) m_otbm->setNpcSpawnAt(nx,ny,nz,s.npcRadius);
+        if (s.npcRadius > 0) m_otbm->setNpcSpawnAt(nx, ny, nz, s.npcRadius);
         if (s.spawnRadius > 0) {
             m_otbm->setSpawnAt(nx, ny, nz, s.spawnRadius);
             onTileEdited(nx, ny, nz);
@@ -451,8 +499,8 @@ void MapView::transformSelection(int dx, int dy, int dz, int quarterTurns)
                         if (store->wallBrushForServerId(item.server_id) == brush) return true;
                     return false;
                 };
-                int target = store->computeWallItem(brush, hasWall(s.nx, s.ny - 1),
-                    hasWall(s.nx - 1, s.ny), hasWall(s.nx + 1, s.ny), hasWall(s.nx, s.ny + 1));
+                int target = store->computeWallItem(brush, hasWall(s.nx, s.ny - 1), hasWall(s.nx - 1, s.ny),
+                    hasWall(s.nx + 1, s.ny), hasWall(s.nx, s.ny + 1));
                 if (target <= 0 || target > 65535 || (m_otb && m_otb->rowForServerId(target) < 0)) continue;
                 const auto *tile = m_otbm->tileAt(s.nx, s.ny, z);
                 if (!tile) continue;
@@ -465,8 +513,9 @@ void MapView::transformSelection(int dx, int dy, int dz, int quarterTurns)
                         if (replacement <= 0) continue;
                     }
                     ensureItemSprites(replacement);
-                    if (m_otbm->setItemServerIdAt(s.nx, s.ny, z, static_cast<int>(i),
-                        static_cast<uint16_t>(replacement))) onTileEdited(s.nx, s.ny, z);
+                    if (m_otbm->setItemServerIdAt(
+                            s.nx, s.ny, z, static_cast<int>(i), static_cast<uint16_t>(replacement)))
+                        onTileEdited(s.nx, s.ny, z);
                 }
             }
         }
@@ -492,7 +541,9 @@ void MapView::transformSelection(int dx, int dy, int dz, int quarterTurns)
 
 void MapView::borderizeSelection()
 {
-    if (!m_otbm || !m_brushController.store() || !m_brushController.store()->hasData() || m_selectionController.selected().isEmpty()) return;
+    if (!m_otbm || !m_brushController.store() || !m_brushController.store()->hasData()
+        || m_selectionController.selected().isEmpty())
+        return;
 
     std::lock_guard<std::recursive_mutex> dlk(m_dataMutex);
     beginEditBatch();
@@ -520,7 +571,7 @@ void MapView::borderizeMap()
     std::vector<std::pair<int, int>> positions;
     positions.reserve(m_otbm->tiles().size());
     for (const OtbmTile &t : m_otbm->tiles())
-        if (t.z == m_navigationController.floor()) positions.push_back({ t.x, t.y });
+        if (t.z == m_navigationController.floor()) positions.push_back({t.x, t.y});
 
     std::lock_guard<std::recursive_mutex> dlk(m_dataMutex);
     beginEditBatch();
@@ -544,7 +595,7 @@ void MapView::randomizeMap()
     std::vector<std::pair<int, int>> positions;
     positions.reserve(m_otbm->tiles().size());
     for (const OtbmTile &t : m_otbm->tiles())
-        if (t.z == m_navigationController.floor()) positions.push_back({ t.x, t.y });
+        if (t.z == m_navigationController.floor()) positions.push_back({t.x, t.y});
 
     std::lock_guard<std::recursive_mutex> dlk(m_dataMutex);
     beginEditBatch();
@@ -596,8 +647,10 @@ int MapView::removeItemsOnMap(int serverId)
 void MapView::centerOnPosition(int x, int y, int z)
 {
 
-    m_navigationController.previousCenterX() = static_cast<int>(m_navigationController.originX() + width() / (2.0 * std::max(1, m_navigationController.tileSize())));
-    m_navigationController.previousCenterY() = static_cast<int>(m_navigationController.originY() + height() / (2.0 * std::max(1, m_navigationController.tileSize())));
+    m_navigationController.previousCenterX() = static_cast<int>(
+        m_navigationController.originX() + width() / (2.0 * std::max(1, m_navigationController.tileSize())));
+    m_navigationController.previousCenterY() = static_cast<int>(
+        m_navigationController.originY() + height() / (2.0 * std::max(1, m_navigationController.tileSize())));
     m_navigationController.previousCenterZ() = m_navigationController.floor();
     m_navigationController.previousCenterValid() = true;
 
@@ -605,13 +658,15 @@ void MapView::centerOnPosition(int x, int y, int z)
     const double ts = std::max(1, m_navigationController.tileSize());
     m_navigationController.originX() = x - width() / (2.0 * ts);
     m_navigationController.originY() = y - height() / (2.0 * ts);
-    emit contentUpdated(); update();
+    emit contentUpdated();
+    update();
 }
 
 bool MapView::goToPreviousPosition()
 {
     if (!m_navigationController.previousCenterValid()) return false;
-    const int x = m_navigationController.previousCenterX(), y = m_navigationController.previousCenterY(), z = m_navigationController.previousCenterZ();
+    const int x = m_navigationController.previousCenterX(), y = m_navigationController.previousCenterY(),
+              z = m_navigationController.previousCenterZ();
     centerOnPosition(x, y, z);
     return true;
 }
@@ -621,15 +676,16 @@ bool MapView::jumpToItemOnMap(int serverId)
     if (!m_otbm || serverId <= 0) return false;
     const QVariantMap pos = m_otbm->findFirstItemOnMap(serverId);
     if (pos.isEmpty()) return false;
-    centerOnPosition(pos.value(QStringLiteral("x")).toInt(),
-                     pos.value(QStringLiteral("y")).toInt(),
-                     pos.value(QStringLiteral("z")).toInt());
+    centerOnPosition(pos.value(QStringLiteral("x")).toInt(), pos.value(QStringLiteral("y")).toInt(),
+        pos.value(QStringLiteral("z")).toInt());
     return true;
 }
 
 void MapView::randomizeSelection()
 {
-    if (!m_otbm || !m_brushController.store() || !m_brushController.store()->hasData() || m_selectionController.selected().isEmpty()) return;
+    if (!m_otbm || !m_brushController.store() || !m_brushController.store()->hasData()
+        || m_selectionController.selected().isEmpty())
+        return;
 
     std::lock_guard<std::recursive_mutex> dlk(m_dataMutex);
     beginEditBatch();
@@ -673,7 +729,7 @@ QVariantMap MapView::aiSelectionContext() const
     }
     if (m_selectionController.selected().size() > 1024) {
         result.insert(QStringLiteral("error"),
-                      QStringLiteral("The AI assistant supports at most 1024 selected tiles."));
+            QStringLiteral("The AI assistant supports at most 1024 selected tiles."));
         return result;
     }
 
@@ -685,8 +741,7 @@ QVariantMap MapView::aiSelectionContext() const
     for (quint64 key : m_selectionController.selected()) {
         if (selectedFloor < 0) selectedFloor = selZ(key);
         if (selZ(key) != selectedFloor) {
-            result.insert(QStringLiteral("error"),
-                          QStringLiteral("Select tiles on one floor only."));
+            result.insert(QStringLiteral("error"), QStringLiteral("Select tiles on one floor only."));
             return result;
         }
         minX = std::min(minX, selX(key));
@@ -695,8 +750,7 @@ QVariantMap MapView::aiSelectionContext() const
         maxY = std::max(maxY, selY(key));
     }
     if (selectedFloor != m_navigationController.floor()) {
-        result.insert(QStringLiteral("error"),
-                      QStringLiteral("The selection must be on the current floor."));
+        result.insert(QStringLiteral("error"), QStringLiteral("The selection must be on the current floor."));
         return result;
     }
 
@@ -719,13 +773,11 @@ QVariantMap MapView::aiSelectionContext() const
     result.insert(QStringLiteral("width"), maxX - minX + 1);
     result.insert(QStringLiteral("height"), maxY - minY + 1);
     result.insert(QStringLiteral("selected_tiles"), tiles);
-    result.insert(QStringLiteral("available_brushes"),
-                  m_brushController.store()->groundBrushNames());
+    result.insert(QStringLiteral("available_brushes"), m_brushController.store()->groundBrushNames());
     return result;
 }
 
-QVariantMap MapView::applyAiGroundPlan(const QVariantMap &plan,
-                                       const QVariantMap &context)
+QVariantMap MapView::applyAiGroundPlan(const QVariantMap &plan, const QVariantMap &context)
 {
     QVariantMap result;
     result.insert(QStringLiteral("success"), false);
@@ -751,7 +803,12 @@ QVariantMap MapView::applyAiGroundPlan(const QVariantMap &plan,
         return result;
     }
 
-    struct Paint { int x; int y; QString brush; };
+    struct Paint {
+        int x;
+        int y;
+        QString brush;
+    };
+
     std::vector<Paint> paints;
     paints.reserve(static_cast<size_t>(operations.size()));
     QSet<quint64> changed;
@@ -762,12 +819,11 @@ QVariantMap MapView::applyAiGroundPlan(const QVariantMap &plan,
         const QString brush = operation.value(QStringLiteral("brush")).toString();
         if (!m_selectionController.selected().contains(selKey(x, y, floor))) {
             result.insert(QStringLiteral("error"),
-                          QStringLiteral("The AI plan tried to edit a tile outside the selection."));
+                QStringLiteral("The AI plan tried to edit a tile outside the selection."));
             return result;
         }
         if (!m_brushController.store()->isGroundBrush(brush)) {
-            result.insert(QStringLiteral("error"),
-                          QStringLiteral("Unknown ground brush: %1").arg(brush));
+            result.insert(QStringLiteral("error"), QStringLiteral("Unknown ground brush: %1").arg(brush));
             return result;
         }
         paints.push_back({x, y, brush});
@@ -790,8 +846,7 @@ QVariantMap MapView::applyAiGroundPlan(const QVariantMap &plan,
     m_brushController.automagic() = true;
     for (quint64 key : changed) {
         for (int dy = -1; dy <= 1; ++dy)
-            for (int dx = -1; dx <= 1; ++dx)
-                recomputeBordersAt(selX(key) + dx, selY(key) + dy);
+            for (int dx = -1; dx <= 1; ++dx) recomputeBordersAt(selX(key) + dx, selY(key) + dy);
     }
     m_otbm->endUndoGroup();
     m_placeEffect = savedFx;
@@ -823,12 +878,15 @@ int MapView::removeItemOnSelection(int serverId)
     std::lock_guard<std::recursive_mutex> dlk(m_dataMutex);
     beginEditBatch();
     m_otbm->beginUndoGroup();
-    const std::vector<uint16_t> ids{ static_cast<uint16_t>(serverId) };
+    const std::vector<uint16_t> ids{static_cast<uint16_t>(serverId)};
     int n = 0;
     for (quint64 key : m_selectionController.selected()) {
         const int x = selX(key), y = selY(key), z = selZ(key);
         const int c = m_otbm->removeItemsById(x, y, z, ids, /*deep=*/true);
-        if (c > 0) { n += c; onTileEdited(x, y, z); }
+        if (c > 0) {
+            n += c;
+            onTileEdited(x, y, z);
+        }
     }
     m_otbm->endUndoGroup();
     endEditBatch();
@@ -838,7 +896,8 @@ int MapView::removeItemOnSelection(int serverId)
 
 int MapView::replaceItemsOnSelection(int fromId, int toId)
 {
-    if (!m_otbm || m_selectionController.selected().isEmpty() || fromId <= 0 || toId <= 0 || fromId == toId) return 0;
+    if (!m_otbm || m_selectionController.selected().isEmpty() || fromId <= 0 || toId <= 0 || fromId == toId)
+        return 0;
 
     std::lock_guard<std::recursive_mutex> dlk(m_dataMutex);
     ensureItemSprites(static_cast<uint16_t>(toId));
@@ -847,9 +906,12 @@ int MapView::replaceItemsOnSelection(int fromId, int toId)
     int n = 0;
     for (quint64 key : m_selectionController.selected()) {
         const int x = selX(key), y = selY(key), z = selZ(key);
-        const int c = m_otbm->replaceItemsById(x, y, z, static_cast<uint16_t>(fromId),
-                                               static_cast<uint16_t>(toId));
-        if (c > 0) { n += c; onTileEdited(x, y, z); }
+        const int c
+            = m_otbm->replaceItemsById(x, y, z, static_cast<uint16_t>(fromId), static_cast<uint16_t>(toId));
+        if (c > 0) {
+            n += c;
+            onTileEdited(x, y, z);
+        }
     }
     m_otbm->endUndoGroup();
     endEditBatch();
@@ -869,17 +931,21 @@ void MapView::startPasting()
     m_selectionController.pasting() = true;
     setCursor(Qt::CrossCursor);
     emit pastingChanged();
-    emit contentUpdated(); update();
+    emit contentUpdated();
+    update();
 }
 
 void MapView::cancelPasting()
 {
     if (!m_selectionController.pasting()) return;
     m_selectionController.pasting() = false;
-    setCursor((m_brushController.serverId() > 0 || m_editController.activeZone() != 0 || m_editController.eraseMode()) ? Qt::CrossCursor
-                                                                        : Qt::ArrowCursor);
+    setCursor((m_brushController.serverId() > 0 || m_editController.activeZone() != 0
+                  || m_editController.eraseMode())
+            ? Qt::CrossCursor
+            : Qt::ArrowCursor);
     emit pastingChanged();
-    emit contentUpdated(); update();
+    emit contentUpdated();
+    update();
 }
 
 void MapView::commitPasteAt(int px, int py)
@@ -889,8 +955,8 @@ void MapView::commitPasteAt(int px, int py)
     for (const ClipTile &ct : m_selectionController.clipboard()) {
         const int targetZ = m_navigationController.floor() + ct.dz;
         if (targetZ < 0 || targetZ > 15) {
-            emit operationWarning(QStringLiteral(
-                "Cannot paste: the multi-floor selection would extend outside floors 0-15."));
+            emit operationWarning(
+                QStringLiteral("Cannot paste: the multi-floor selection would extend outside floors 0-15."));
             return;
         }
     }
@@ -908,15 +974,14 @@ void MapView::commitPasteAt(int px, int py)
 
         const int tz = m_navigationController.floor() + ct.dz;
 
-        for (const OtbmMapItem &ci : ct.items)
-            placeItemOnFloor(tx, ty, tz, ci);
+        for (const OtbmMapItem &ci : ct.items) placeItemOnFloor(tx, ty, tz, ci);
         if (!ct.creature.isEmpty()) {
             m_otbm->setCreatureAt(tx, ty, tz, ct.creature, ct.spawntime, ct.npc, ct.direction);
-            if (!ct.npc) m_otbm->setMonsterChoicesAt(tx,ty,tz,ct.monsterChoices);
+            if (!ct.npc) m_otbm->setMonsterChoicesAt(tx, ty, tz, ct.monsterChoices);
             onTileEdited(tx, ty, tz);
         }
         if (!ct.zoneIds.empty() && m_otbm->setTileZoneIds(tx, ty, tz, ct.zoneIds)) onTileEdited(tx, ty, tz);
-        if (ct.npcRadius > 0) m_otbm->setNpcSpawnAt(tx,ty,tz,ct.npcRadius);
+        if (ct.npcRadius > 0) m_otbm->setNpcSpawnAt(tx, ty, tz, ct.npcRadius);
         if (ct.spawnRadius > 0) {
             m_otbm->setSpawnAt(tx, ty, tz, ct.spawnRadius);
             onTileEdited(tx, ty, tz);

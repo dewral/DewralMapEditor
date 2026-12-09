@@ -12,7 +12,10 @@ Item {
         property var names: ({})
         function canNameZones() { return true; }
         function zoneName(id) { return names[id] || ""; }
-        function setZoneName(id, name) { names[id] = name.trim(); return true; }
+        function setZoneName(id, name) {
+            names[id] = name.trim();
+            return true;
+        }
     }
     QtObject {
         id: map
@@ -35,22 +38,38 @@ Item {
     TestCase {
         name: "NumberedZones"; when: windowShown
         function locate(name) { return findChild(dialog.contentItem,name); }
-        function initTestCase() { scene.Window.window.width=900; scene.Window.window.height=800; }
+        function initTestCase() {
+            scene.Window.window.width = 900;
+            scene.Window.window.height = 800;
+        }
         function init() {
-            Backend.uiTheme.style="fluent-dark";
-            reader.numberedZonesEnabled=false; reader.names={};
-            map.numberedZoneId=42; map.activeZone=0; map.calls=[]; map.position=null;
-            dialog.open(); tryCompare(dialog,"visible",true); wait(40);
+            Backend.uiTheme.style = "fluent-dark";
+            reader.numberedZonesEnabled = false;
+            reader.names = {};
+            map.numberedZoneId = 42;
+            map.activeZone = 0;
+            map.calls = [];
+            map.position = null;
+            dialog.open();
+            tryCompare(dialog, "visible", true);
+            wait(40);
             if (!locate("allZoneIds").checked) locate("allZoneIds").clicked();
             if (locate("zonesSelectionOnly").checked) locate("zonesSelectionOnly").clicked();
         }
-        function cleanup() { dialog.close(); tryCompare(dialog,"visible",false); }
+        function cleanup() {
+            dialog.close();
+            tryCompare(dialog, "visible", false);
+        }
         function test_optInAndPaint() {
-            compare(locate("paintZone").enabled,false);
-            locate("zonesEnabled").clicked(); compare(reader.numberedZonesEnabled,true);
-            compare(locate("paintZone").enabled,true);
+            compare(locate("paintZone").enabled, false);
+            locate("zonesEnabled").clicked();
+            compare(reader.numberedZonesEnabled, true);
+            compare(locate("paintZone").enabled, true);
             locate("paintZone").clicked();
-            compare(map.numberedZoneId,42); compare(map.activeZone,64); compare(map.eraseMode,false); compare(dialog.visible,false);
+            compare(map.numberedZoneId, 42);
+            compare(map.activeZone, 64);
+            compare(map.eraseMode, false);
+            compare(dialog.visible, false);
         }
         function test_nameAndNavigate() {
             compare(dialog.results.length,2);
@@ -82,9 +101,10 @@ Item {
         }
         function test_themes_data() { return [{tag:"Fluent",style:"fluent-dark"},{tag:"Tibia",style:"tibia-ui"}]; }
         function test_themes(data) {
-            Backend.uiTheme.style=data.style; wait(30);
-            verify(dialog.contentItem.width<=dialog.width);
-            verify(dialog.contentItem.height>400);
+            Backend.uiTheme.style = data.style;
+            wait(30);
+            verify(dialog.contentItem.width <= dialog.width);
+            verify(dialog.contentItem.height > 400);
             verify(locate("zoneId").visible);
         }
     }

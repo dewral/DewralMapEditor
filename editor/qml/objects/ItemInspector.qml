@@ -17,6 +17,16 @@ Item {
     readonly property bool editable: Backend.objectEditor.loaded && inspector.isItem && Backend.objectEditor.selected>=0
     readonly property int spriteSize: Number(String(Backend.objectEditor.info.spriteDimension || "32x32").split("x")[0]) || 32
     function showProperties() { tabIndex=0; forceActiveFocus() }
+    readonly property bool clientChangesPending: (editable && Object.keys(changes).length>0) || Backend.objectEditor.textureEditPending
+    readonly property bool serverChangesPending: Backend.objectEditor.serverId>=0 && Object.keys(serverChanges).length>0
+    readonly property bool hasPendingChanges: clientChangesPending || serverChangesPending
+    /** Applies the selected object's unapplied client and server edits; false when one was rejected. */
+    function applyPending() {
+        if (clientChangesPending) saveDraft()
+        if (saveError.length) return false
+        if (serverChangesPending) saveServer()
+        return saveError.length===0
+    }
     function syncSelection() {
         if (tabIndex === 1 && (!isItem || !Boolean(Backend.objectEditor.info.otb))) tabIndex = 0
         let folder=String(Backend.objectEditor.info.folder||"")

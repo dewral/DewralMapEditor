@@ -452,6 +452,24 @@ void ClientLoadService::complete(quint64 id, const std::shared_ptr<ClientPrepare
     emit progressChanged();
     emit finished(id, state->key, state->fingerprint, error.isEmpty(), error);
 }
+bool ClientLoadService::releaseSpriteFile()
+{
+    if (m_busy) return false;
+    std::unique_lock<std::recursive_mutex> lock;
+    if (m_view) {
+        lock = std::unique_lock<std::recursive_mutex>(m_view->m_dataMutex);
+        m_view->m_atlasBuildGeneration.fetch_add(1);
+    }
+    auto &spr = m_backend->m_sprReader;
+    if (spr.m_mappedData) spr.m_file->unmap(spr.m_mappedData);
+    spr.m_mappedData = nullptr;
+    spr.m_bulkAccessDepth = 0;
+    spr.m_fileSize = 0;
+    spr.m_file->close();
+    m_fingerprint.clear();
+    return true;
+}
+
 void ClientLoadService::publish(quint64 id, const std::shared_ptr<ClientPreparedState> &state)
 {
     if (id != m_generation || !m_busy) return;

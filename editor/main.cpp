@@ -13,6 +13,8 @@
 #include <QSettings>
 #include <QSurfaceFormat>
 #include <QTimer>
+#include <QUrl>
+#include <QDebug>
 
 #include <cstdio>
 
@@ -236,9 +238,11 @@ int main(int argc, char *argv[])
                 const int category = option(QStringLiteral("--profile-object-category")).toInt();
                 const QString select = option(QStringLiteral("--profile-object-select"));
                 const QString tab = option(QStringLiteral("--profile-object-tab"));
+                const QString compileFlag = option(QStringLiteral("--profile-object-compile"));
+                const QString compileSprite = option(QStringLiteral("--profile-object-sprite"));
                 if (auto *view = root->findChild<MapView *>())
                     QObject::connect(view, &MapView::initialViewReady, &app,
-                        [&app, &backend, view, objectShot, category, select, tab] {
+                        [&app, &backend, view, objectShot, category, select, tab, compileFlag, compileSprite] {
                         QObject *scene = view->window();
                         QMetaObject::invokeMethod(scene, "setObjectMode", Q_ARG(QVariant, true));
                         auto *editor = static_cast<ObjectEditor::EditorBackend *>(backend.objectEditor());
@@ -247,7 +251,19 @@ int main(int argc, char *argv[])
                         if (!tab.isEmpty())
                             if (auto *inspector = scene->findChild<QObject *>(QStringLiteral("objectInspector")))
                                 inspector->setProperty("tabIndex", tab.toInt());
-                        QTimer::singleShot(2000, &app, [&app, scene, objectShot] {
+                        if (!compileSprite.isEmpty())
+                            editor->replaceSprite(1, QUrl::fromLocalFile(compileSprite).toString());
+                        QObject *workspace = scene->findChild<QObject *>(QStringLiteral("objectWorkspace"));
+                        if (!compileFlag.isEmpty() && workspace)
+                            if (auto *inspector = scene->findChild<QObject *>(QStringLiteral("objectInspector"))) {
+                                const bool current = inspector->property("draft").toMap().value(compileFlag).toBool();
+                                QMetaObject::invokeMethod(inspector, "edit", Q_ARG(QVariant, compileFlag), Q_ARG(QVariant, !current));
+                                QVariant compiled;
+                                QMetaObject::invokeMethod(workspace, "compileClient", Q_RETURN_ARG(QVariant, compiled));
+                                qInfo().noquote() << "profile object compile:" << compiled.toBool() << editor->status();
+                            }
+                        QTimer::singleShot(compileFlag.isEmpty() ? 2000 : 8000, &app, [&app, scene, objectShot, workspace] {
+                            if (workspace) qInfo().noquote() << "profile object reload:" << workspace->property("reloadStatus").toString();
                             auto *window = qobject_cast<QQuickWindow *>(scene);
                             app.exit(window && window->grabWindow().save(objectShot) ? 0 : 9);
                         });

@@ -906,6 +906,21 @@ DmeWindow {
         anchors.bottomMargin: fluentStatusBar.height + 2 + root.editorFrameInset
         sourceComponent: ObjectWorkspace {}
     }
+    Connections {
+        target: objectWorkspaceLoader.item
+        function onClientCompiled(success) { root.reloadCompiledClient(success) }
+    }
+    /** Reloads the active profile after the object editor wrote its files, so maps use the new objects. */
+    function reloadCompiledClient(compiled) {
+        const workspace = objectWorkspaceLoader.item
+        const profiles = root.applicationSession ? root.applicationSession.profiles : null
+        if (!workspace || !profiles || !profiles.activeConfiguration || !profiles.activeConfiguration.id) return
+        workspace.reloadStatus = "Reloading client for maps…"
+        profiles.prepareConfiguration(profiles.activeConfiguration, function(success, error) {
+            workspace.reloadStatus = !success ? "Reload failed: " + error
+                : compiled ? "Client compiled and reloaded" : "Client reloaded without changes"
+        })
+    }
 
     DmeStatusBar {
         workTimerPopupHost: sharedWorkTimerPopup

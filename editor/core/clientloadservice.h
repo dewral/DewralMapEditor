@@ -30,6 +30,9 @@ public:
     Q_INVOKABLE quint64 validateProfile(const QVariantMap &profile);
     Q_INVOKABLE QString newProfileId() const;
     Q_INVOKABLE void cancel();
+    /** Closes the published SPR so the object editor can replace it on Windows.
+     *  Sprites read as empty until the next profile request, which reloads every file. */
+    Q_INVOKABLE bool releaseSpriteFile();
     /** Resolved files and format flags of the last published client:
      *  {paths: {dat, spr, otb, xml, otfi}, version, alpha, appearance}. */
     Q_INVOKABLE QVariantMap activeClient() const { return m_activeClient; }

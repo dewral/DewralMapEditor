@@ -12,8 +12,8 @@ import "../style"
  * properties on the right. The sprite library opens on demand.
  *
  * The editor works on its own copy of the loaded profile's DAT/SPR and
- * items.otb/items.xml. Maps and the renderer keep the published client until
- * the profile is reloaded after compiling.
+ * items.otb/items.xml. Compiling writes them back and emits clientCompiled so
+ * the window reloads the profile for maps and the renderer.
  *
  * The ported OTEditor panels expect an "owner" holding shared view state;
  * this item fills that role.
@@ -24,6 +24,19 @@ Control {
 
     readonly property var backend: Backend.objectEditor
     property string openError: ""
+    /** Emitted after a compile attempt; the map side reloads the profile, which also reopens the released SPR. */
+    signal clientCompiled(bool success)
+    /** Set by the window while the map side reloads the compiled client. */
+    property string reloadStatus: ""
+    readonly property bool compileAvailable: backend.loaded && !backend.compiling && (backend.dirty || inspector.hasPendingChanges)
+    /** Applies the selected object's pending edits, writes the client files and asks for a reload. */
+    function compileClient() {
+        if (!compileAvailable || !inspector.applyPending()) return false
+        Backend.clientLoader.releaseSpriteFile()
+        const success = backend.compile()
+        clientCompiled(success)
+        return success
+    }
 
     property var d: backend.details
     property int frame: 0
@@ -109,8 +122,8 @@ Control {
     }
     Shortcut {
         sequence: "Ctrl+S"
-        enabled: root.visible && root.backend.loaded
-        onActivated: root.backend.compile()
+        enabled: root.visible && root.compileAvailable
+        onActivated: root.compileClient()
     }
     Shortcut {
         sequence: "Ctrl+F"
@@ -172,19 +185,19 @@ Control {
                         spacing: 6
                         Text {
                             Layout.fillWidth: true
-                            text: root.openError.length ? root.openError : root.backend.dirty ? "Unsaved object changes" : "Client files unchanged"
-                            color: root.openError.length ? "#e06c6c" : root.backend.dirty ? "#f0c070" : Colors.c("muted")
+                            text: root.openError.length ? root.openError : inspector.hasPendingChanges ? "Unapplied changes" : root.backend.dirty ? "Unsaved object changes" : root.reloadStatus.length ? root.reloadStatus : "Client files unchanged"
+                            color: root.openError.length ? "#e06c6c" : (root.backend.dirty || inspector.hasPendingChanges) ? "#f0c070" : Colors.c("muted")
                             font.family: Colors.family()
                             font.pixelSize: Colors.size(12)
-                            font.bold: root.backend.dirty
+                            font.bold: root.backend.dirty || inspector.hasPendingChanges
                             elide: Text.ElideRight
                         }
                         DmeButton {
                             objectName: "objectCompile"
                             text: "Compile client"
                             variant: "primary"
-                            enabled: root.backend.loaded && root.backend.dirty
-                            onClicked: root.backend.compile()
+                            enabled: root.compileAvailable
+                            onClicked: root.compileClient()
                         }
                     }
                     Text {

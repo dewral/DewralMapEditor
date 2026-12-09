@@ -240,9 +240,10 @@ int main(int argc, char *argv[])
                 const QString tab = option(QStringLiteral("--profile-object-tab"));
                 const QString compileFlag = option(QStringLiteral("--profile-object-compile"));
                 const QString compileSprite = option(QStringLiteral("--profile-object-sprite"));
+                const bool createObject = app.arguments().contains(QStringLiteral("--profile-object-new"));
                 if (auto *view = root->findChild<MapView *>())
                     QObject::connect(view, &MapView::initialViewReady, &app,
-                        [&app, &backend, view, objectShot, category, select, tab, compileFlag, compileSprite] {
+                        [&app, &backend, view, objectShot, category, select, tab, compileFlag, compileSprite, createObject] {
                         QObject *scene = view->window();
                         QMetaObject::invokeMethod(scene, "setObjectMode", Q_ARG(QVariant, true));
                         auto *editor = static_cast<ObjectEditor::EditorBackend *>(backend.objectEditor());
@@ -251,6 +252,10 @@ int main(int argc, char *argv[])
                         if (!tab.isEmpty())
                             if (auto *inspector = scene->findChild<QObject *>(QStringLiteral("objectInspector")))
                                 inspector->setProperty("tabIndex", tab.toInt());
+                        if (createObject) {
+                            editor->create(true);
+                            qInfo().noquote() << "profile object new:" << editor->status();
+                        }
                         if (!compileSprite.isEmpty())
                             editor->replaceSprite(1, QUrl::fromLocalFile(compileSprite).toString());
                         QObject *workspace = scene->findChild<QObject *>(QStringLiteral("objectWorkspace"));
@@ -262,10 +267,30 @@ int main(int argc, char *argv[])
                                 QMetaObject::invokeMethod(workspace, "compileClient", Q_RETURN_ARG(QVariant, compiled));
                                 qInfo().noquote() << "profile object compile:" << compiled.toBool() << editor->status();
                             }
-                        QTimer::singleShot(compileFlag.isEmpty() ? 2000 : 8000, &app, [&app, scene, objectShot, workspace] {
+                        QTimer::singleShot(compileFlag.isEmpty() ? 2000 : 8000, &app, [&app, &backend, scene, objectShot, workspace, createObject] {
                             if (workspace) qInfo().noquote() << "profile object reload:" << workspace->property("reloadStatus").toString();
-                            auto *window = qobject_cast<QQuickWindow *>(scene);
-                            app.exit(window && window->grabWindow().save(objectShot) ? 0 : 9);
+                            const QVariantList raw = backend.tilesetStore()->itemsFor(QStringLiteral("raw"), QStringLiteral("Others"));
+                            qInfo().noquote() << "profile object raw others:" << raw.size() << (raw.isEmpty() ? QVariant() : raw.last()) << "otb items:" << backend.otbReader()->rowCount();
+                            if (createObject) {
+                                QMetaObject::invokeMethod(scene, "setObjectMode", Q_ARG(QVariant, false));
+                                if (auto *kind = scene->findChild<QObject *>(QStringLiteral("paletteKindCombo")))
+                                    QMetaObject::invokeMethod(kind, "activated", Q_ARG(int, 7));
+                            }
+                            QTimer::singleShot(createObject ? 1500 : 0, &app, [&app, scene, objectShot, createObject] {
+                                if (createObject) {
+                                    if (auto *tileset = scene->findChild<QObject *>(QStringLiteral("paletteTilesetCombo")))
+                                        QMetaObject::invokeMethod(tileset, "activated", Q_ARG(int, tileset->property("count").toInt() - 1));
+                                }
+                                QTimer::singleShot(createObject ? 1500 : 0, &app, [&app, scene, objectShot, createObject] {
+                                    if (createObject)
+                                        if (auto *grid = scene->findChild<QObject *>(QStringLiteral("paletteGrid")))
+                                            QMetaObject::invokeMethod(grid, "positionViewAtEnd");
+                                    QTimer::singleShot(createObject ? 1500 : 0, &app, [&app, scene, objectShot] {
+                                        auto *window = qobject_cast<QQuickWindow *>(scene);
+                                        app.exit(window && window->grabWindow().save(objectShot) ? 0 : 9);
+                                    });
+                                });
+                            });
                         });
                     }, Qt::SingleShotConnection);
             }

@@ -193,6 +193,8 @@ public:
     QImage image(const QString &id);
     void message(const QString &text);
 private:
+    /** Adds an items.otb entry for an item row that has none; false when there is no OTB or it exists. */
+    bool createServerItemForRow(int datRow);
     bool createNamedAssetFiles(const QString &folderUrl, int version, bool extended,
                                bool transparency, bool durations, bool groups, int spriteSize,
                                const QString &baseName);

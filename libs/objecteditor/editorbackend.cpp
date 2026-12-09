@@ -542,8 +542,9 @@ void EditorBackend::create(bool duplicate){
     commitTextureEdits();
     const int row=m_project.dat()->createObject(m_category,duplicate?m_selected:-1);
     if(row<0){message("Cannot create object");return;}
+    const bool serverItem = createServerItemForRow(row);
     m_selected=row;m_selectedRows={row};m_selectionAnchor=row;notifySelection();m_undo.clear();m_redo.clear();refresh();
-    message(QString("Created object %1").arg(row+(m_category==0?100:1)));
+    message(QString("Created object %1%2").arg(row+(m_category==0?100:1)).arg(serverItem?QStringLiteral(" with a server item"):QString()));
 }
 void EditorBackend::clearObject(){
     if(!loaded()||m_category!=0||m_selected<0)return;auto before=*m_project.dat()->objectAt(0,m_selected);ClientItem empty;empty.id=before.id;empty.sprite_ids={0};empty.modified=true;m_project.dat()->restoreItem(m_selected,empty);remember(before);message("Object cleared; its ID is preserved.");
@@ -656,13 +657,18 @@ bool EditorBackend::pasteServerAttributes() {
     if (ok) message("Pasted server attributes");
     return ok;
 }
-bool EditorBackend::createServerItem() {
-    if (!loaded() || m_category != 0 || m_selected < 0 || !m_project.otbLoaded()) return false;
-    const auto *item=m_project.dat()->objectAt(0,m_selected);
+bool EditorBackend::createServerItemForRow(int datRow) {
+    if (m_category != 0 || !m_project.otbLoaded()) return false;
+    const auto *item=m_project.dat()->objectAt(0,datRow);
     if (!item || item->id>65535 || m_project.otb()->rowForClientId(item->id)>=0) return false;
     const int row=m_project.otb()->createItem(item->id);
     if (row<0) return false;
     m_project.otb()->reloadItem(row);
+    return true;
+}
+bool EditorBackend::createServerItem() {
+    if (!loaded() || m_selected < 0 || !createServerItemForRow(m_selected)) return false;
+    const auto *item=m_project.dat()->objectAt(0,m_selected);
     ++m_revision; emit changed(); message(QString("Created server item for client ID %1").arg(item->id));
     return true;
 }

@@ -1135,6 +1135,7 @@ Item {
                                 NumberField {
                                     caption: "level"
                                     field: "lightLevel"
+                                    maximum: 255
                                     labelWidth: -1
                                     fieldWidth: 84
                                     available: Boolean(inspector.draft.hasLight)
@@ -1142,6 +1143,7 @@ Item {
                                 NumberField {
                                     caption: "color"
                                     field: "lightColor"
+                                    maximum: 215
                                     labelWidth: -1
                                     fieldWidth: 84
                                     available: Boolean(inspector.draft.hasLight)

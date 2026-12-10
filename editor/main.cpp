@@ -42,6 +42,7 @@ struct ObjectEditorProfile {
     QString search;
     bool keyboard = false;
     QSize windowSize;
+    int placeServerId = 0;
 };
 
 /**
@@ -54,6 +55,19 @@ void profileObjectEditor(
     if (auto *window = qobject_cast<QWindow *>(scene); window && options.windowSize.isValid()) {
         window->showNormal();
         window->resize(options.windowSize);
+    }
+    auto *mapView = scene->findChild<MapView *>();
+    QVector<int> placedAt;
+    if (options.placeServerId > 0 && mapView && backend->otbmReader()->isLoaded()) {
+        const auto &tiles = backend->otbmReader()->tiles();
+        const OtbmTile &tile = tiles[tiles.size() / 2];
+        const auto itemsBefore = tile.items.size();
+        mapView->centerOnTile(tile.x, tile.y, tile.z);
+        mapView->placeItemAt(tile.x, tile.y, options.placeServerId);
+        placedAt = {tile.x, tile.y, tile.z};
+        const OtbmTile *placed = backend->otbmReader()->tileAt(tile.x, tile.y, tile.z);
+        qInfo().noquote() << "profile map place:" << options.placeServerId << "at" << tile.x << tile.y << tile.z
+                          << "items" << itemsBefore << "->" << (placed ? placed->items.size() : 0);
     }
     QMetaObject::invokeMethod(scene, "setObjectMode", Q_ARG(QVariant, true));
     auto *editor = static_cast<ObjectEditor::EditorBackend *>(backend->objectEditor());
@@ -75,7 +89,7 @@ void profileObjectEditor(
     }
     if (!options.search.isEmpty()) {
         editor->filter(options.search, false);
-        qInfo().noquote() << "profile object search:" << options.search << editor->rowCount();
+        qInfo().noquote() << "profile object search:" << options.search << editor->rowCount() << "first server id:" << editor->serverId();
     }
     if (options.keyboard)
         QTimer::singleShot(1000, app, [scene, editor] {
@@ -103,7 +117,11 @@ void profileObjectEditor(
                           << "pending:" << inspector->property("pendingObjectCount").toInt();
     }
     const int settleMs = compile ? 8000 : 2000;
-    QTimer::singleShot(settleMs, app, [app, backend, scene, workspace, screenshot = options.screenshot] {
+    QTimer::singleShot(settleMs, app, [app, backend, scene, workspace, mapView, placedAt, screenshot = options.screenshot] {
+        if (mapView && placedAt.size() == 3) {
+            QMetaObject::invokeMethod(scene, "setObjectMode", Q_ARG(QVariant, false));
+            mapView->centerOnTile(placedAt[0], placedAt[1], placedAt[2]);
+        }
         if (workspace)
             qInfo().noquote() << "profile object reload:" << workspace->property("reloadStatus").toString();
         const QVariantList raw
@@ -112,8 +130,10 @@ void profileObjectEditor(
                           << (raw.isEmpty() ? QVariant() : raw.last())
                           << "otb items:" << backend->otbReader()->rowCount();
         auto *window = qobject_cast<QQuickWindow *>(scene);
-        const bool saved = window && window->grabWindow().save(screenshot);
-        app->exit(saved ? 0 : 9);
+        QTimer::singleShot(placedAt.isEmpty() ? 0 : 2000, app, [app, window, screenshot] {
+            const bool saved = window && window->grabWindow().save(screenshot);
+            app->exit(saved ? 0 : 9);
+        });
     });
 }
 
@@ -335,6 +355,7 @@ int main(int argc, char *argv[])
                 objectProfile.pendingFlag = option(QStringLiteral("--profile-object-pending"));
                 objectProfile.search = option(QStringLiteral("--profile-object-search"));
                 objectProfile.keyboard = args.contains(QStringLiteral("--profile-object-keyboard"));
+                objectProfile.placeServerId = option(QStringLiteral("--profile-map-place")).toInt();
                 const QStringList size = option(QStringLiteral("--profile-window-size")).split(QLatin1Char('x'));
                 if (size.size() == 2) objectProfile.windowSize = QSize(size[0].toInt(), size[1].toInt());
                 if (auto *view = root->findChild<MapView *>())

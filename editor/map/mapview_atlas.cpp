@@ -14,6 +14,9 @@ void MapView::setClientAtlasIdentity(const QString &identity)
     std::lock_guard<std::recursive_mutex> lock(m_dataMutex);
     if (identity == m_clientAtlasIdentity) return;
     m_clientAtlasIdentity = identity;
+    // The load-time server ID snapshot misses items placed since; rebuild from the live tiles.
+    m_loadedMapServerIdsReady = false;
+    m_loadedMapServerIds.clear();
     m_atlasBuildGeneration.fetch_add(1, std::memory_order_acq_rel);
     m_pendingAtlasSpriteIds.clear();
     if (m_atlasBuilding) {

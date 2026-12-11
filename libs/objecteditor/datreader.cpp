@@ -751,6 +751,14 @@ QVariantMap DatReader::detailsAt(int row) const
     details.insert(QStringLiteral("isTranslucent"), item.is_translucent);
     details.insert(QStringLiteral("hasOffset"), item.has_offset);
     details.insert(QStringLiteral("hasBones"), item.has_bones);
+    QVariantList boneX;
+    QVariantList boneY;
+    for (size_t direction = 0; direction < item.bone_offset_x.size(); ++direction) {
+        boneX.append(item.bone_offset_x[direction]);
+        boneY.append(item.bone_offset_y[direction]);
+    }
+    details.insert(QStringLiteral("boneOffsetX"), boneX);
+    details.insert(QStringLiteral("boneOffsetY"), boneY);
     details.insert(QStringLiteral("offsetX"), item.offset_x);
     details.insert(QStringLiteral("offsetY"), item.offset_y);
     details.insert(QStringLiteral("hasElevation"), item.has_elevation);
@@ -1413,34 +1421,39 @@ bool DatReader::setAnimationSettings(
     return true;
 }
 
-bool DatReader::setOutfitBones(int row, bool enabled, int direction, int x, int y)
+bool DatReader::setObjectBones(int category, int row, bool enabled, int direction, int x, int y)
 {
-    if (!m_loaded || m_clientVersion < 780 || row < 0 || row >= int(m_outfits.size()) || direction < 0
+    if (category < 0 || category > 3) return false;
+    auto &objects = category == 1 ? m_outfits
+        : category == 2           ? m_effects
+        : category == 3           ? m_missiles
+                                  : m_items;
+    if (!m_loaded || m_clientVersion < 780 || row < 0 || row >= int(objects.size()) || direction < 0
         || direction >= 4 || x < -32768 || x > 32767 || y < -32768 || y > 32767)
         return false;
-    auto &outfit = m_outfits[size_t(row)];
-    outfit.has_bones = enabled;
+    auto &object = objects[size_t(row)];
+    object.has_bones = enabled;
     if (enabled) {
-        outfit.bone_offset_x[size_t(direction)] = int16_t(x);
-        outfit.bone_offset_y[size_t(direction)] = int16_t(y);
+        object.bone_offset_x[size_t(direction)] = int16_t(x);
+        object.bone_offset_y[size_t(direction)] = int16_t(y);
     }
-    if (!outfit.raw_flags.isEmpty()) {
-        const int old = outfit.bone_flag_offset;
-        if (old >= 0 && old + 17 <= outfit.raw_flags.size()) outfit.raw_flags.remove(old, 17);
-        outfit.bone_flag_offset = -1;
-        if (enabled && outfit.raw_flags.endsWith(char(LAST))) {
+    if (!object.raw_flags.isEmpty()) {
+        const int old = object.bone_flag_offset;
+        if (old >= 0 && old + 17 <= object.raw_flags.size()) object.raw_flags.remove(old, 17);
+        object.bone_flag_offset = -1;
+        if (enabled && object.raw_flags.endsWith(char(LAST))) {
             QByteArray encoded;
             QDataStream output(&encoded, QIODevice::WriteOnly);
             output.setByteOrder(QDataStream::LittleEndian);
             output << quint8(encodeFlag(HAS_BONES));
             for (int index = 0; index < 4; ++index)
-                output << quint16(outfit.bone_offset_x[size_t(index)])
-                       << quint16(outfit.bone_offset_y[size_t(index)]);
-            outfit.bone_flag_offset = int(outfit.raw_flags.size()) - 1;
-            outfit.raw_flags.insert(outfit.bone_flag_offset, encoded);
+                output << quint16(object.bone_offset_x[size_t(index)])
+                       << quint16(object.bone_offset_y[size_t(index)]);
+            object.bone_flag_offset = int(object.raw_flags.size()) - 1;
+            object.raw_flags.insert(object.bone_flag_offset, encoded);
         }
     }
-    outfit.modified = true;
+    object.modified = true;
     if (!m_dirty) {
         m_dirty = true;
         emit dirtyChanged();

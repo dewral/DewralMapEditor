@@ -202,7 +202,8 @@ public:
     bool setFrameDuration(int category, int row, int group, int frame, quint32 minimum, quint32 maximum);
     bool duplicateFrame(int category, int row, int group, int frame);
     bool setAnimationSettings(int category, int row, int group, int mode, int loopCount, int startFrame);
-    bool setOutfitBones(int row, bool enabled, int direction, int x, int y);
+    /** Sets the bones flag of any object, and for an enabled flag the offset of one direction (DAT order N, S, E, W). */
+    bool setObjectBones(int category, int row, bool enabled, int direction, int x, int y);
     bool deleteFrame(int category, int row, int group, int frame);
     int optimizeFrameDurations(bool items, bool outfits, bool effects, quint32 minimum, quint32 maximum);
     int convertFrameDurations(bool enabled, quint32 minimum, quint32 maximum);

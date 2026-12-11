@@ -191,7 +191,8 @@ public:
     /** Writes values to the object with this ID in a category without changing the selection; undoable like setValues. */
     Q_INVOKABLE bool setValuesForObject(int category, int objectId, const QVariantMap &values);
     Q_INVOKABLE bool setTextureValue(int group, const QString &key, int value);
-    Q_INVOKABLE bool setOutfitBones(bool enabled, int direction, int x, int y);
+    /** Bones of the selected object of any category, as in Object Builder; OTCv8 reads them to attach wings. */
+    Q_INVOKABLE bool setObjectBones(bool enabled, int direction, int x, int y);
     Q_INVOKABLE bool beginPixelEdit(int group, int frame, int pattern, int layer, int x, int y);
     Q_INVOKABLE bool paintPixel(int x, int y, const QColor &color);
     Q_INVOKABLE void resetPixelEdit();

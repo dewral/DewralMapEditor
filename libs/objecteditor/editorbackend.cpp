@@ -970,11 +970,11 @@ bool EditorBackend::setTextureValue(int groupIndex, const QString &key, int valu
     return true;
 }
 
-bool EditorBackend::setOutfitBones(bool enabled, int direction, int x, int y)
+bool EditorBackend::setObjectBones(bool enabled, int direction, int x, int y)
 {
-    if (!loaded() || m_category != 1 || m_selected < 0) return false;
-    const ClientItem before = *m_project.dat()->objectAt(1, m_selected);
-    if (!m_project.dat()->setOutfitBones(m_selected, enabled, direction, x, y)) return false;
+    if (!loaded() || m_selected < 0 || !m_project.dat()->objectAt(m_category, m_selected)) return false;
+    const ClientItem before = *m_project.dat()->objectAt(m_category, m_selected);
+    if (!m_project.dat()->setObjectBones(m_category, m_selected, enabled, direction, x, y)) return false;
     stageTextureEdit(before);
     return true;
 }

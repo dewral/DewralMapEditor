@@ -272,11 +272,11 @@ private slots:
     backend.setCategory(1);
     QVERIFY(backend.details().value("hasBones").toBool());
     QCOMPARE(backend.details().value("boneOffsetX").toList().at(2).toInt(),3);
-    QVERIFY(backend.setOutfitBones(true,2,-12,34));
+    QVERIFY(backend.setObjectBones(true,2,-12,34));
     QVERIFY(backend.textureEditPending());
     QVERIFY(backend.resetTextureEdit());
     QCOMPARE(backend.details().value("boneOffsetX").toList().at(2).toInt(),3);
-    QVERIFY(backend.setOutfitBones(true,2,-12,34));
+    QVERIFY(backend.setObjectBones(true,2,-12,34));
     QVERIFY(backend.saveTextureEdit());
     QVERIFY2(backend.compile(),qPrintable(backend.status()));
     EditorBackend reopened; QVERIFY2(reopened.openFolder(dir.path(),860),qPrintable(reopened.status()));
@@ -294,11 +294,29 @@ private slots:
     QCOMPARE(withOffset.details().value("lightLevel").toInt(),255);
     QCOMPARE(withOffset.details().value("lightColor").toInt(),210);
     QCOMPARE(withOffset.details().value("boneOffsetX").toList().at(2).toInt(),-12);
-    QVERIFY(reopened.setOutfitBones(false,0,0,0));
+    QVERIFY(reopened.setObjectBones(false,0,0,0));
     QVERIFY(reopened.compile());
     EditorBackend withoutBones; QVERIFY(withoutBones.openFolder(dir.path(),860));
     withoutBones.setCategory(1);
     QVERIFY(!withoutBones.details().value("hasBones").toBool());
+ }
+ void itemBonesRoundTrip() {
+    QTemporaryDir dir; QVERIFY(dir.isValid()); fixture(dir.path());
+    QFile dat(dir.path()+"/Tibia.dat"); QVERIFY(dat.open(QIODevice::WriteOnly));
+    QDataStream out(&dat); out.setByteOrder(QDataStream::LittleEndian);
+    out<<quint32(0x12345678)<<quint16(100)<<quint16(0)<<quint16(0)<<quint16(0);
+    out<<quint8(255);
+    for(int index=0;index<7;++index)out<<quint8(1);
+    out<<quint16(1);dat.close();
+    EditorBackend backend; QVERIFY2(backend.openFolder(dir.path(),860),qPrintable(backend.status()));
+    QVERIFY(!backend.details().value("hasBones").toBool());
+    QVERIFY(backend.setObjectBones(true,1,7,-9));
+    QVERIFY(backend.saveTextureEdit());
+    QVERIFY2(backend.compile(),qPrintable(backend.status()));
+    EditorBackend reopened; QVERIFY2(reopened.openFolder(dir.path(),860),qPrintable(reopened.status()));
+    QVERIFY(reopened.details().value("hasBones").toBool());
+    QCOMPARE(reopened.details().value("boneOffsetX").toList().at(1).toInt(),7);
+    QCOMPARE(reopened.details().value("boneOffsetY").toList().at(1).toInt(),-9);
  }
  void frameGroupsConverterSplitsAndRejoinsFrames() {
     QTemporaryDir dir; QVERIFY(dir.isValid()); fixture(dir.path());

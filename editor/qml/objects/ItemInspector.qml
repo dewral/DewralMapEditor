@@ -162,7 +162,7 @@ Item {
     property int outfitGroup: 0
     property int outfitLayer: 0
     property int outfitDirection: 2
-    /** DAT stores bones as North, South, East, West; the preview arrows run North, East, South, West, as in Object Builder. */
+    /** DAT stores bones as North, South, East, West; the direction arrows run North, East, South, West, as in Object Builder. */
     readonly property int boneSlot: [0, 2, 1, 3][outfitDirection]
     readonly property var activeFrameGroup: frameGroupOf(inspector.draft)
     readonly property var savedFrameGroup: frameGroupOf(Backend.objectEditor.details)
@@ -1144,7 +1144,7 @@ Item {
                                 NumberField {
                                     caption: "level"
                                     field: "lightLevel"
-                                    maximum: 255
+                                    maximum: 10
                                     labelWidth: -1
                                     fieldWidth: 84
                                     available: Boolean(inspector.draft.hasLight)
@@ -1164,8 +1164,8 @@ Item {
                                 NumberField {
                                     caption: "X"
                                     field: "offsetX"
-                                    minimum: -32768
-                                    maximum: 32767
+                                    minimum: -256
+                                    maximum: 256
                                     labelWidth: -1
                                     fieldWidth: 112
                                     available: Boolean(inspector.draft.hasOffset)
@@ -1173,8 +1173,8 @@ Item {
                                 NumberField {
                                     caption: "Y"
                                     field: "offsetY"
-                                    minimum: -32768
-                                    maximum: 32767
+                                    minimum: -256
+                                    maximum: 256
                                     labelWidth: -1
                                     fieldWidth: 112
                                     available: Boolean(inspector.draft.hasOffset)
@@ -1330,10 +1330,10 @@ Item {
                             }
                             SectionTitle {
                                 text: "Bones"
-                                visible: inspector.isOutfit && inspector.clientVersion >= 780
+                                visible: inspector.clientVersion >= 780
                             }
                             GridLayout {
-                                visible: inspector.isOutfit && inspector.clientVersion >= 780
+                                visible: inspector.clientVersion >= 780
                                 Layout.fillWidth: true
                                 columns: 2
                                 columnSpacing: 10
@@ -1342,19 +1342,30 @@ Item {
                                     text: "Has bones"
                                     Layout.columnSpan: 2
                                     checked: Boolean(Backend.objectEditor.details.hasBones)
-                                    onClicked: Backend.objectEditor.setOutfitBones(!checked, inspector.boneSlot, boneX.value, boneY.value)
+                                    onClicked: Backend.objectEditor.setObjectBones(!checked, inspector.boneSlot, boneX.value, boneY.value)
                                 }
                                 Label {
                                     text: "Direction"
                                     color: Colors.c("muted")
                                     Layout.preferredWidth: 110
                                 }
-                                Label {
-                                    objectName: "boneDirectionLabel"
-                                    text: ["North", "East", "South", "West"][inspector.outfitDirection] + " (preview arrows)"
-                                    color: Colors.c("text")
-                                    Layout.fillWidth: true
-                                    elide: Text.ElideRight
+                                Row {
+                                    objectName: "boneDirection"
+                                    spacing: 4
+                                    Repeater {
+                                        model: [["↑", "North"], ["→", "East"], ["↓", "South"], ["←", "West"]]
+                                        Tool {
+                                            required property int index
+                                            required property var modelData
+                                            text: modelData[0]
+                                            tip: modelData[1]
+                                            checked: inspector.outfitDirection === index
+                                            implicitWidth: 25
+                                            implicitHeight: 25
+                                            padding: 2
+                                            onClicked: inspector.outfitDirection = index
+                                        }
+                                    }
                                 }
                                 Label {
                                     text: "Offset X"
@@ -1367,7 +1378,7 @@ Item {
                                     to: 1000
                                     value: Number((Backend.objectEditor.details.boneOffsetX || [0, 0, 0, 0])[inspector.boneSlot] || 0)
                                     onValueModified: {
-                                        Backend.objectEditor.setOutfitBones(true, inspector.boneSlot, boneX.value, boneY.value);
+                                        Backend.objectEditor.setObjectBones(true, inspector.boneSlot, boneX.value, boneY.value);
                                         boneX.value = Qt.binding(() => Number((Backend.objectEditor.details.boneOffsetX || [0, 0, 0, 0])[inspector.boneSlot] || 0));
                                     }
                                 }
@@ -1382,7 +1393,7 @@ Item {
                                     to: 1000
                                     value: Number((Backend.objectEditor.details.boneOffsetY || [0, 0, 0, 0])[inspector.boneSlot] || 0)
                                     onValueModified: {
-                                        Backend.objectEditor.setOutfitBones(true, inspector.boneSlot, boneX.value, boneY.value);
+                                        Backend.objectEditor.setObjectBones(true, inspector.boneSlot, boneX.value, boneY.value);
                                         boneY.value = Qt.binding(() => Number((Backend.objectEditor.details.boneOffsetY || [0, 0, 0, 0])[inspector.boneSlot] || 0));
                                     }
                                 }

@@ -3354,6 +3354,7 @@ void OtbmReader::restoreSnapshots(const std::vector<TileSnapshot> &snapshots)
         for (const OtbmMapItem &item : tile.items) m_itemCount -= countItems(item);
         tile.items = snap.items;
         tile.flags = snap.flags;
+        applyZoneIndexChange(snap.x, snap.y, snap.z, tile.zone_ids, snap.zone_ids);
         tile.zone_ids = snap.zone_ids;
         tile.spawn_radius = snap.spawn_radius;
         const auto spawnKey = posKey3d(snap.x,snap.y,snap.z);
@@ -3388,6 +3389,7 @@ void OtbmReader::restoreSnapshots(const std::vector<TileSnapshot> &snapshots)
                 if (tile.spawn_radius > 0 || !tile.creature_name.isEmpty())
                     m_spawnsModified = true;
                 if (tile.is_house) m_housesModified = true;
+                applyZoneIndexChange(snap.x, snap.y, snap.z, tile.zone_ids, {});
                 removals.push_back(index);
                 m_lastUndoStructural = true;
             }
@@ -3401,6 +3403,7 @@ void OtbmReader::restoreSnapshots(const std::vector<TileSnapshot> &snapshots)
         tile.y = static_cast<uint16_t>(snap.y);
         tile.z = static_cast<uint8_t>(snap.z);
         tile.flags = snap.flags;
+        applyZoneIndexChange(snap.x, snap.y, snap.z, {}, snap.zone_ids);
         tile.zone_ids = snap.zone_ids;
         tile.items = snap.items;
         tile.spawn_radius = snap.spawn_radius;
@@ -3447,7 +3450,6 @@ void OtbmReader::restoreSnapshots(const std::vector<TileSnapshot> &snapshots)
 
 bool OtbmReader::undo()
 {
-    invalidateZoneIndex();
     if (m_undoStack.empty()) return false;
     UndoAction action = std::move(m_undoStack.back());
     m_undoStack.pop_back();
@@ -3480,7 +3482,6 @@ bool OtbmReader::undo()
 
 bool OtbmReader::redo()
 {
-    invalidateZoneIndex();
     if (m_redoStack.empty()) return false;
     UndoAction action = std::move(m_redoStack.back());
     m_redoStack.pop_back();
@@ -4748,13 +4749,52 @@ void OtbmReader::invalidateZoneIndex()
 }
 void OtbmReader::ensureZoneIndex() const
 {
-    if(!m_zoneIndexDirty)return;
-    m_zoneGeometry.clear();m_zoneAreas.clear();
-    for(const auto &tile:m_tiles)for(auto id:tile.zone_ids.values())m_zoneGeometry[id][tile.z]|=QRect(tile.x,tile.y,1,1);
-    m_zoneIndexDirty=false;
+    if (!m_zoneIndexDirty) return;
+    m_zoneGeometry.clear();
+    m_zoneAreas.clear();
+    // Uniting one cell at a time costs O(rectangles) per cell, which made the
+    // rebuild quadratic on large ragged zones. Sorted row runs are merged
+    // pairwise instead, so each level of the merge is linear.
+    QHash<quint32, std::vector<quint32>> cellsByZoneFloor;
+    for (const auto &tile : m_tiles)
+        for (auto id : tile.zone_ids.values())
+            cellsByZoneFloor[(quint32(id) << 4) | tile.z].push_back((quint32(tile.y) << 16) | tile.x);
+    for (auto entry = cellsByZoneFloor.begin(); entry != cellsByZoneFloor.end(); ++entry) {
+        auto &cells = entry.value();
+        std::sort(cells.begin(), cells.end());
+        cells.erase(std::unique(cells.begin(), cells.end()), cells.end());
+        std::vector<QRegion> regions;
+        for (size_t first = 0; first < cells.size();) {
+            size_t last = first + 1;
+            while (last < cells.size() && cells[last] == cells[last - 1] + 1
+                && (cells[last] >> 16) == (cells[first] >> 16))
+                ++last;
+            regions.emplace_back(int(cells[first] & 0xFFFF), int(cells[first] >> 16), int(last - first), 1);
+            first = last;
+        }
+        while (regions.size() > 1) {
+            const size_t merged = (regions.size() + 1) / 2;
+            for (size_t index = 0; index < merged; ++index) {
+                const size_t left = index * 2;
+                regions[index]
+                    = left + 1 < regions.size() ? regions[left].united(regions[left + 1]) : regions[left];
+            }
+            regions.resize(merged);
+        }
+        m_zoneGeometry[int(entry.key() >> 4)][int(entry.key() & 0xF)] = regions.front();
+    }
+    m_zoneIndexDirty = false;
 }
 void OtbmReader::updateZoneIndex(int x,int y,int z,const TileZoneIds &before,const TileZoneIds &after)
 {
+    applyZoneIndexChange(x, y, z, before, after);
+    if (!m_undoGrouping) emit zonesChanged();
+}
+
+void OtbmReader::applyZoneIndexChange(
+    int x, int y, int z, const TileZoneIds &before, const TileZoneIds &after)
+{
+    if (before.values() == after.values()) return;
     if(!m_zoneIndexDirty){
         const QRegion cell(QRect(x,y,1,1));
         for(auto id:before.values())if(!after.contains(id)){m_zoneGeometry[id][z]-=cell;if(m_zoneGeometry[id][z].isEmpty())m_zoneGeometry[id].remove(z);if(m_zoneGeometry[id].isEmpty())m_zoneGeometry.remove(id);}
@@ -4762,7 +4802,6 @@ void OtbmReader::updateZoneIndex(int x,int y,int z,const TileZoneIds &before,con
     }
     for(auto id:before.values())m_zoneAreas.remove(id);for(auto id:after.values())m_zoneAreas.remove(id);
     ++m_zoneRevision;
-    if(!m_undoGrouping)emit zonesChanged();
 }
 QRegion OtbmReader::zoneGeometry(int id,int floor) const {ensureZoneIndex();return m_zoneGeometry.value(id).value(floor);}
 QVariantList OtbmReader::zoneIds() const

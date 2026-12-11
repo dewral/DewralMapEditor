@@ -3,6 +3,8 @@
 #include <QCoreApplication>
 #include <QDebug>
 #include <QFile>
+#include <QRandomGenerator>
+#include <QRegion>
 #include <QTemporaryDir>
 #define CHECK(expr)                                                                                          \
     do {                                                                                                     \
@@ -195,9 +197,64 @@ bool tests(const QTemporaryDir &dir)
 }
 }
 
+// Builds the expected index one cell at a time, the slow but obvious way.
+bool zoneIndexMatchesTiles(const OtbmReader &map)
+{
+    QMap<int, QMap<int, QRegion>> expected;
+    for (const OtbmTile &tile : map.tiles())
+        for (auto id : tile.zone_ids.values()) expected[id][tile.z] |= QRect(tile.x, tile.y, 1, 1);
+    QVariantList expectedIds;
+    for (auto id = expected.cbegin(); id != expected.cend(); ++id) expectedIds.append(id.key());
+    CHECK(map.zoneIds() == expectedIds);
+    for (int id = 1; id <= 6; ++id)
+        for (int floor = 0; floor <= 15; ++floor)
+            CHECK(map.zoneGeometry(id, floor).xored(expected.value(id).value(floor)).isEmpty());
+    return true;
+}
+
+bool zoneIndexAcrossUndo()
+{
+    QRandomGenerator random(7);
+    const auto paint = [&random](OtbmReader &map, int firstId) {
+        map.beginUndoGroup();
+        for (int y = 0; y < 120; ++y)
+            for (int x = 0; x < 120; ++x) {
+                if (random.bounded(100) < 55) continue;
+                TileZoneIds ids;
+                ids.add(uint16_t(firstId + random.bounded(3)));
+                if (random.bounded(10) == 0) ids.add(uint16_t(firstId + 3));
+                map.setTileZoneIds(x, y, random.bounded(10) == 0 ? 6 : 7, ids);
+            }
+        map.endUndoGroup();
+    };
+
+    OtbmReader incremental;
+    CHECK(incremental.newMap(512, 512, 1098, 3, 57));
+    for (int y = 0; y < 60; ++y)
+        for (int x = 0; x < 60; ++x) CHECK(incremental.addItem(x, y, 7, 100));
+    CHECK(zoneIndexMatchesTiles(incremental));
+    paint(incremental, 1);
+    CHECK(zoneIndexMatchesTiles(incremental));
+    paint(incremental, 2);
+    CHECK(zoneIndexMatchesTiles(incremental));
+    CHECK(incremental.undo() && zoneIndexMatchesTiles(incremental));
+    CHECK(incremental.undo() && zoneIndexMatchesTiles(incremental));
+    CHECK(incremental.zoneIds().isEmpty());
+    CHECK(incremental.redo() && zoneIndexMatchesTiles(incremental));
+    CHECK(incremental.redo() && zoneIndexMatchesTiles(incremental));
+
+    // Edits made before the first query leave the index dirty; the rebuild must agree.
+    OtbmReader rebuilt;
+    CHECK(rebuilt.newMap(512, 512, 1098, 3, 57));
+    paint(rebuilt, 1);
+    paint(rebuilt, 2);
+    CHECK(rebuilt.undo() && zoneIndexMatchesTiles(rebuilt));
+    return true;
+}
+
 int main(int argc, char **argv)
 {
     QCoreApplication app(argc, argv);
     QTemporaryDir dir;
-    return dir.isValid() && tests(dir) && namedZones(dir) ? 0 : 1;
+    return dir.isValid() && tests(dir) && namedZones(dir) && zoneIndexAcrossUndo() ? 0 : 1;
 }

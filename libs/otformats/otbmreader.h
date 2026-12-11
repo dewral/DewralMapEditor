@@ -729,6 +729,7 @@ private:
     void ensureZoneIndex() const;
     void invalidateZoneIndex();
     void updateZoneIndex(int x,int y,int z,const TileZoneIds &before,const TileZoneIds &after);
+    void applyZoneIndexChange(int x, int y, int z, const TileZoneIds &before, const TileZoneIds &after);
     bool m_loaded = false;
     bool m_loading = false;
     int m_loadingProgress = 0;

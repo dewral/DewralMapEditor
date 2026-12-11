@@ -3,6 +3,7 @@
 #include <QtGlobal>
 #include <QRandomGenerator>
 #include <algorithm>
+#include <atomic>
 #include <memory>
 #include <mutex>
 #include <random>
@@ -25,19 +26,42 @@ private:
         quint32 completedLoops = 0;
         quint64 origin = 0, boundary = 0, lastTime = 0;
     };
-    mutable std::shared_ptr<Playback> playback;
+    // Copies share the playback state. std::atomic is not copyable, so the
+    // copy and move operations load it explicitly instead of racing frameAt().
+    mutable std::atomic<std::shared_ptr<Playback>> playback;
 public:
+    ClientAnimation() = default;
+    ClientAnimation(const ClientAnimation &other)
+        : asynchronous(other.asynchronous), loops(other.loops), start(other.start),
+          durations(other.durations), playback(other.playback.load()) {}
+    ClientAnimation(ClientAnimation &&other) noexcept
+        : asynchronous(other.asynchronous), loops(other.loops), start(other.start),
+          durations(std::move(other.durations)), playback(other.playback.load()) {}
+    ClientAnimation &operator=(const ClientAnimation &other) {
+        if (this == &other) return *this;
+        asynchronous = other.asynchronous;
+        loops = other.loops;
+        start = other.start;
+        durations = other.durations;
+        playback.store(other.playback.load());
+        return *this;
+    }
+    ClientAnimation &operator=(ClientAnimation &&other) noexcept {
+        if (this == &other) return *this;
+        asynchronous = other.asynchronous;
+        loops = other.loops;
+        start = other.start;
+        durations = std::move(other.durations);
+        playback.store(other.playback.load());
+        return *this;
+    }
+
     int frameAt(int frames, quint64 time) const {
         if (frames <= 1 || durations.size() != size_t(frames)) return 0;
-        auto state = std::atomic_load(&playback);
+        auto state = playback.load();
         if (!state) {
-            static std::mutex initializationMutex;
-            std::lock_guard<std::mutex> initialize(initializationMutex);
-            state = std::atomic_load(&playback);
-            if (!state) {
-                state = std::make_shared<Playback>();
-                std::atomic_store(&playback, state);
-            }
+            auto created = std::make_shared<Playback>();
+            if (playback.compare_exchange_strong(state, created)) state = std::move(created);
         }
         auto &p = *state;
         std::lock_guard<std::mutex> lock(p.mutex);

@@ -30,8 +30,8 @@ struct ClientSpriteGroup {
     std::vector<uint32_t> frame_durations;
     ClientAnimation animation;
 
-    uint32_t totalSprites() const {
-        return static_cast<uint32_t>(width) * height * layers
+    uint64_t totalSprites() const {
+        return static_cast<uint64_t>(width) * height * layers
              * pattern_x * pattern_y * pattern_z * frames;
     }
 };

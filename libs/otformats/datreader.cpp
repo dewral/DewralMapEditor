@@ -277,10 +277,15 @@ void DatReader::readSpriteData(ClientItem &item, BinaryReader &reader, bool outf
             }
         }
 
-        const uint32_t spriteCount = group.totalSprites();
-        group.sprite_ids.reserve(spriteCount);
-        for (uint32_t i = 0; i < spriteCount; ++i) {
-            const uint32_t sid = extendedSprites() ? reader.readU32() : reader.readU16();
+        // One bounds-checked block read: a wrong client version or a truncated
+        // file can declare billions of ids past the end of the file.
+        const size_t idBytes = extendedSprites() ? 4 : 2;
+        const auto ids = reader.readBytes(static_cast<size_t>(group.totalSprites()) * idBytes);
+        if (!reader.good()) return;
+        group.sprite_ids.reserve(ids.size() / idBytes);
+        for (size_t offset = 0; offset + idBytes <= ids.size(); offset += idBytes) {
+            uint32_t sid = uint32_t(ids[offset]) | (uint32_t(ids[offset + 1]) << 8);
+            if (idBytes == 4) sid |= (uint32_t(ids[offset + 2]) << 16) | (uint32_t(ids[offset + 3]) << 24);
             group.sprite_ids.push_back(sid);
         }
 

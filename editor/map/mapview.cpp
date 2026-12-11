@@ -228,6 +228,10 @@ bool MapView::loadMap(const QString &path)
     QPointer<MapView> guard(this);
     QPointer<OtbmReader> targetGuard(target);
     QThread *guiThread = thread();
+    // QPointer may only be tested on the GUI thread; the worker checks the
+    // lifetime token and posts to the application object instead.
+    const std::weak_ptr<int> lifetime = m_lifetimeToken;
+    QObject *const dispatcher = QCoreApplication::instance();
 
     struct LoadResult {
         std::unique_ptr<OtbmReader> reader;
@@ -242,13 +246,15 @@ bool MapView::loadMap(const QString &path)
     auto result = std::make_shared<LoadResult>();
 
     // Qt-managed workers also own Qt thread-local state during teardown.
-    (void)QtConcurrent::run([guard, targetGuard, guiThread, generation, path, result, cancel, itemTypes] {
+    (void)QtConcurrent::run([guard, targetGuard, lifetime, dispatcher, guiThread, generation, path, result,
+                                cancel, itemTypes]() mutable {
         result->reader = std::make_unique<OtbmReader>();
         result->reader->setItemTypes(itemTypes);
-        const auto publishProgress = [guard, targetGuard, generation](int value, const QString &stage) {
-            if (!guard || !targetGuard) return;
+        const auto publishProgress = [guard, targetGuard, lifetime, dispatcher, generation](
+                                         int value, const QString &stage) {
+            if (lifetime.expired()) return;
             QMetaObject::invokeMethod(
-                guard,
+                dispatcher,
                 [guard, targetGuard, generation, value, stage] {
                     if (!guard || !targetGuard
                         || guard->m_mapLoadGeneration.load(std::memory_order_acquire) != generation)
@@ -329,11 +335,13 @@ bool MapView::loadMap(const QString &path)
             publishProgress(77, QStringLiteral("Attaching map document..."));
         }
 
-        if (!guard) return;
+        if (lifetime.expired()) return;
         result->reader->moveToThread(guiThread);
+        // The GUI-thread handler owns the last reference, so the reader, now
+        // GUI-affine, is never destroyed on this worker.
         QMetaObject::invokeMethod(
-            guard,
-            [guard, targetGuard, generation, path, result] {
+            dispatcher,
+            [guard, targetGuard, generation, path, result = std::move(result)] {
                 if (!guard || !targetGuard
                     || guard->m_mapLoadGeneration.load(std::memory_order_acquire) != generation)
                     return;

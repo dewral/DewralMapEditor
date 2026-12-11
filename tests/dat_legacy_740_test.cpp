@@ -2,6 +2,7 @@
 #include "mapview_p.h"
 #include <QCoreApplication>
 #include <QDebug>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QTemporaryDir>
 
@@ -111,6 +112,27 @@ int main(int argc, char **argv)
     fluid.properties = 0;
     fluid.enable(ClientProperty::Fluid);
     CHECK(cellSpriteId(&fluid, 0, 0, 0, 1, 1, 10, 10, 7) == 101); // A new splash is water.
+
+    // Every sprite dimension at 255 overflowed a 32-bit count and read ~585M ids past EOF.
+    QByteArray truncated;
+    u32(truncated, 0x12345678);
+    u16(truncated, 100);
+    u16(truncated, 0);
+    u16(truncated, 0);
+    u16(truncated, 0);
+    truncated.append(char(255)); // Attribute terminator.
+    truncated.append(QByteArray(8, char(255))); // Width ... frames.
+    const QString truncatedPath = directory.filePath(QStringLiteral("truncated.dat"));
+    QFile truncatedFile(truncatedPath);
+    CHECK(truncatedFile.open(QIODevice::WriteOnly) && truncatedFile.write(truncated) == truncated.size());
+    truncatedFile.close();
+    QElapsedTimer elapsed;
+    elapsed.start();
+    DatReader corrupt;
+    corrupt.setClientVersion(860);
+    CHECK(!corrupt.loadFile(truncatedPath));
+    CHECK(!corrupt.errorString().isEmpty());
+    CHECK(elapsed.elapsed() < 5000);
     qInfo() << "Legacy DAT layouts and hook patterns passed";
     return 0;
 }

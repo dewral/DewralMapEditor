@@ -798,16 +798,48 @@ QImage EditorBackend::image(const QString &id)
     return m_project.sprites() ? m_project.sprites()->imageForProviderId(clean) : QImage();
 }
 
-bool EditorBackend::setValuesForClientId(int clientId, const QVariantMap &values)
+bool EditorBackend::applyObjectValues(int category, int row, const QVariantMap &values)
 {
-    const int row = clientId - 100;
-    if (!loaded() || values.isEmpty() || !m_project.dat()->objectAt(0, row)) return false;
-    const auto before = *m_project.dat()->objectAt(0, row);
-    if (!m_project.dat()->setValues(row, values)) {
-        message(QStringLiteral("Cannot save the properties of item %1 for this DAT version.").arg(clientId));
+    auto *dat = m_project.dat();
+    const ClientItem *object = dat->objectAt(category, row);
+    if (!object) return false;
+    if (category == 0) return dat->setValues(row, values);
+    ClientItem changed = *object;
+    for (auto it = values.cbegin(); it != values.cend(); ++it) {
+        const int number = it.value().toInt();
+        if (it.key() == QStringLiteral("hasLight"))
+            changed.has_light = it.value().toBool();
+        else if (it.key() == QStringLiteral("lightLevel"))
+            changed.light_level = static_cast<uint16_t>(qBound(0, number, 255));
+        else if (it.key() == QStringLiteral("lightColor"))
+            changed.light_color = static_cast<uint16_t>(qBound(0, number, 215));
+        else if (it.key() == QStringLiteral("hasOffset"))
+            changed.has_offset = it.value().toBool();
+        else if (it.key() == QStringLiteral("offsetX"))
+            changed.offset_x = static_cast<int16_t>(qBound(-32768, number, 32767));
+        else if (it.key() == QStringLiteral("offsetY"))
+            changed.offset_y = static_cast<int16_t>(qBound(-32768, number, 32767));
+        else
+            return false;
+    }
+    // Outfits, effects and missiles write their raw flags unless modified; re-encode them from the edited fields.
+    changed.modified = true;
+    changed.raw_flags.clear();
+    dat->restoreObject(category, row, changed);
+    return true;
+}
+
+bool EditorBackend::setValuesForObject(int category, int objectId, const QVariantMap &values)
+{
+    const int row = objectId - (category == 0 ? 100 : 1);
+    if (!loaded() || values.isEmpty() || !m_project.dat()->objectAt(category, row)) return false;
+    const auto before = *m_project.dat()->objectAt(category, row);
+    if (!applyObjectValues(category, row, values)) {
+        message(
+            QStringLiteral("Cannot save the properties of object %1 for this DAT version.").arg(objectId));
         return false;
     }
-    m_undo.push_back({0, row, before, *m_project.dat()->objectAt(0, row)});
+    m_undo.push_back({category, row, before, *m_project.dat()->objectAt(category, row)});
     if (m_undo.size() > 100) m_undo.erase(m_undo.begin());
     m_redo.clear();
     refresh();
@@ -851,9 +883,9 @@ bool EditorBackend::setValue(const QString &key, const QVariant &value)
 
 bool EditorBackend::setValues(const QVariantMap &values)
 {
-    if (!loaded() || m_category != 0 || m_selected < 0) return false;
-    const auto before = *m_project.dat()->objectAt(0, m_selected);
-    if (!m_project.dat()->setValues(m_selected, values)) {
+    if (!loaded() || m_selected < 0 || !m_project.dat()->objectAt(m_category, m_selected)) return false;
+    const auto before = *m_project.dat()->objectAt(m_category, m_selected);
+    if (!applyObjectValues(m_category, m_selected, values)) {
         message("Cannot save object properties for this DAT version.");
         return false;
     }

@@ -20,7 +20,14 @@ Item {
         tabIndex = 0;
         forceActiveFocus();
     }
-    readonly property bool clientChangesPending: (editable && Object.keys(changes).length > 0) || Backend.objectEditor.textureEditPending
+    /** Light and offset are DAT attributes of every object category; the other properties exist only on items. */
+    readonly property var sharedAttributeFields: ["hasLight", "lightLevel", "lightColor", "hasOffset", "offsetX", "offsetY"]
+    function fieldEditable(field) {
+        if (editable)
+            return true;
+        return Backend.objectEditor.loaded && Backend.objectEditor.selected >= 0 && sharedAttributeFields.indexOf(field) >= 0;
+    }
+    readonly property bool clientChangesPending: (Backend.objectEditor.loaded && Backend.objectEditor.selected >= 0 && Object.keys(changes).length > 0) || Backend.objectEditor.textureEditPending
     readonly property bool serverChangesPending: Backend.objectEditor.serverId >= 0 && Object.keys(serverChanges).length > 0
     readonly property bool hasPendingChanges: clientChangesPending || serverChangesPending
     /** Keys ("category:clientId") of every object with unapplied edits, the selected one included. */
@@ -45,9 +52,9 @@ Item {
             return false;
         let remaining = Object.assign({}, pendingDrafts);
         for (const key in pendingDrafts) {
-            const clientId = Number(key.split(":")[1]);
-            if (!Backend.objectEditor.setValuesForClientId(clientId, pendingDrafts[key])) {
-                saveError = "Could not save the values of item " + clientId + ".";
+            const [category, objectId] = key.split(":").map(Number);
+            if (!Backend.objectEditor.setValuesForObject(category, objectId, pendingDrafts[key])) {
+                saveError = "Could not save the values of object " + objectId + ".";
                 break;
             }
             delete remaining[key];
@@ -269,7 +276,7 @@ Item {
         return n <= 0 || n >= 216 ? "#000000" : Qt.rgba(Math.floor(n / 36) % 6 / 5, Math.floor(n / 6) % 6 / 5, n % 6 / 5, 1);
     }
     function openColorPicker(field) {
-        if (!inspector.editable || (field !== "lightColor" && field !== "minimapColor"))
+        if (!inspector.fieldEditable(field) || (field !== "lightColor" && field !== "minimapColor"))
             return;
         colorPicker.field = field;
         colorPicker.selectedIndex = Math.max(0, Math.min(215, Number(inspector.draft[field] || 0)));
@@ -344,7 +351,7 @@ Item {
             from: minimum
             to: maximum
             value: dataSource[field] ?? minimum
-            enabled: available && (inspector.editable || (textureField && Backend.objectEditor.loaded && Backend.objectEditor.selected >= 0))
+            enabled: available && (inspector.fieldEditable(numberField.field) || (textureField && Backend.objectEditor.loaded && Backend.objectEditor.selected >= 0))
             Layout.preferredWidth: numberField.fieldWidth
             onValueModified: {
                 const value = numberSpin.value;
@@ -374,7 +381,7 @@ Item {
             opacity: numberField.available ? 1 : 0.4
             MouseArea {
                 anchors.fill: parent
-                enabled: inspector.editable && numberField.available
+                enabled: inspector.fieldEditable(numberField.field) && numberField.available
                 cursorShape: Qt.PointingHandCursor
                 onClicked: inspector.openColorPicker(numberField.field)
             }
@@ -414,7 +421,7 @@ Item {
     component FlagBox: DmeCheckBox {
         property string field: ""
         implicitHeight: 22
-        enabled: field.length === 0 || inspector.editable
+        enabled: field.length === 0 || inspector.fieldEditable(field)
         checked: field.length > 0 && Boolean(inspector.draft[field])
         onClicked: if (field.length > 0)
             inspector.edit(field, !checked)

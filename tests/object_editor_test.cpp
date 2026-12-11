@@ -283,6 +283,17 @@ private slots:
     reopened.setCategory(1);
     QCOMPARE(reopened.details().value("boneOffsetX").toList().at(2).toInt(),-12);
     QCOMPARE(reopened.details().value("boneOffsetY").toList().at(2).toInt(),34);
+    QVERIFY(reopened.setValues({{"hasOffset",true},{"offsetX",-8},{"offsetY",5},{"hasLight",true},{"lightLevel",300},{"lightColor",210}}));
+    QVERIFY(!reopened.setValues({{"isGround",true}}));
+    QVERIFY(reopened.compile());
+    EditorBackend withOffset; QVERIFY(withOffset.openFolder(dir.path(),860));
+    withOffset.setCategory(1);
+    QVERIFY(withOffset.details().value("hasOffset").toBool());
+    QCOMPARE(withOffset.details().value("offsetX").toInt(),-8);
+    QCOMPARE(withOffset.details().value("offsetY").toInt(),5);
+    QCOMPARE(withOffset.details().value("lightLevel").toInt(),255);
+    QCOMPARE(withOffset.details().value("lightColor").toInt(),210);
+    QCOMPARE(withOffset.details().value("boneOffsetX").toList().at(2).toInt(),-12);
     QVERIFY(reopened.setOutfitBones(false,0,0,0));
     QVERIFY(reopened.compile());
     EditorBackend withoutBones; QVERIFY(withoutBones.openFolder(dir.path(),860));

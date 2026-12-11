@@ -162,6 +162,8 @@ Item {
     property int outfitGroup: 0
     property int outfitLayer: 0
     property int outfitDirection: 2
+    /** DAT stores bones as North, South, East, West; the preview arrows run North, East, South, West, as in Object Builder. */
+    readonly property int boneSlot: [0, 2, 1, 3][outfitDirection]
     readonly property var activeFrameGroup: frameGroupOf(inspector.draft)
     readonly property var savedFrameGroup: frameGroupOf(Backend.objectEditor.details)
     readonly property int patternColumns: Math.max(1, Number(inspector.activeFrameGroup.patternX || 1))
@@ -1340,18 +1342,19 @@ Item {
                                     text: "Has bones"
                                     Layout.columnSpan: 2
                                     checked: Boolean(Backend.objectEditor.details.hasBones)
-                                    onClicked: Backend.objectEditor.setOutfitBones(!checked, boneDirection.currentIndex, boneX.value, boneY.value)
+                                    onClicked: Backend.objectEditor.setOutfitBones(!checked, inspector.boneSlot, boneX.value, boneY.value)
                                 }
                                 Label {
                                     text: "Direction"
                                     color: Colors.c("muted")
                                     Layout.preferredWidth: 110
                                 }
-                                DmeComboBox {
-                                    id: boneDirection
-                                    model: ["North", "South", "East", "West"]
-                                    currentIndex: 0
+                                Label {
+                                    objectName: "boneDirectionLabel"
+                                    text: ["North", "East", "South", "West"][inspector.outfitDirection] + " (preview arrows)"
+                                    color: Colors.c("text")
                                     Layout.fillWidth: true
+                                    elide: Text.ElideRight
                                 }
                                 Label {
                                     text: "Offset X"
@@ -1360,12 +1363,12 @@ Item {
                                 DmeSpinBox {
                                     id: boneX
                                     enabled: Boolean(Backend.objectEditor.details.hasBones)
-                                    from: -32768
-                                    to: 32767
-                                    value: Number((Backend.objectEditor.details.boneOffsetX || [0, 0, 0, 0])[boneDirection.currentIndex] || 0)
+                                    from: -1000
+                                    to: 1000
+                                    value: Number((Backend.objectEditor.details.boneOffsetX || [0, 0, 0, 0])[inspector.boneSlot] || 0)
                                     onValueModified: {
-                                        Backend.objectEditor.setOutfitBones(true, boneDirection.currentIndex, boneX.value, boneY.value);
-                                        boneX.value = Qt.binding(() => Number((Backend.objectEditor.details.boneOffsetX || [0, 0, 0, 0])[boneDirection.currentIndex] || 0));
+                                        Backend.objectEditor.setOutfitBones(true, inspector.boneSlot, boneX.value, boneY.value);
+                                        boneX.value = Qt.binding(() => Number((Backend.objectEditor.details.boneOffsetX || [0, 0, 0, 0])[inspector.boneSlot] || 0));
                                     }
                                 }
                                 Label {
@@ -1375,12 +1378,12 @@ Item {
                                 DmeSpinBox {
                                     id: boneY
                                     enabled: Boolean(Backend.objectEditor.details.hasBones)
-                                    from: -32768
-                                    to: 32767
-                                    value: Number((Backend.objectEditor.details.boneOffsetY || [0, 0, 0, 0])[boneDirection.currentIndex] || 0)
+                                    from: -1000
+                                    to: 1000
+                                    value: Number((Backend.objectEditor.details.boneOffsetY || [0, 0, 0, 0])[inspector.boneSlot] || 0)
                                     onValueModified: {
-                                        Backend.objectEditor.setOutfitBones(true, boneDirection.currentIndex, boneX.value, boneY.value);
-                                        boneY.value = Qt.binding(() => Number((Backend.objectEditor.details.boneOffsetY || [0, 0, 0, 0])[boneDirection.currentIndex] || 0));
+                                        Backend.objectEditor.setOutfitBones(true, inspector.boneSlot, boneX.value, boneY.value);
+                                        boneY.value = Qt.binding(() => Number((Backend.objectEditor.details.boneOffsetY || [0, 0, 0, 0])[inspector.boneSlot] || 0));
                                     }
                                 }
                             }

@@ -89,6 +89,59 @@ private slots:
     QCOMPARE(reopened.details().value("itemHeight").toInt(),2);
     QCOMPARE(reopened.details().value("spriteIds").toList().first().toInt(),1);
  }
+ void droppedHorizontalFrameStripImportsEffectFrames() {
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    fixture(dir.path());
+    EditorBackend backend;
+    QVERIFY2(backend.openFolder(dir.path(), 860), qPrintable(backend.status()));
+    backend.setCategory(2);
+    backend.create();
+    QVERIFY(backend.setTextureValue(0, QStringLiteral("itemWidth"), 2));
+    QVERIFY(backend.setTextureValue(0, QStringLiteral("itemHeight"), 2));
+    QVERIFY(backend.setTextureValue(0, QStringLiteral("frames"), 3));
+    const int originalSprites = backend.spriteCount();
+
+    QImage strip(192, 64, QImage::Format_ARGB32);
+    strip.fill(Qt::transparent);
+    QPainter painter(&strip);
+    const QColor frameColors[3] = {Qt::red, Qt::green, Qt::blue};
+    for (int f = 0; f < 3; ++f) {
+        const int baseX = f * 64;
+        painter.fillRect(baseX, 0, 32, 32, frameColors[f]);
+        painter.fillRect(baseX + 32, 0, 32, 32, Qt::yellow);
+        painter.fillRect(baseX, 32, 32, 32, Qt::cyan);
+        painter.fillRect(baseX + 32, 32, 32, 32, Qt::white);
+    }
+    painter.end();
+
+    const QString stripPath = dir.path() + "/effect-strip.png";
+    QVERIFY(strip.save(stripPath));
+    QVERIFY2(backend.importObjectImage(stripPath, 0, 0, 0, 0, 0, 0), qPrintable(backend.status()));
+    QCOMPARE(backend.spriteCount(), originalSprites + 12);
+
+    const QVariantList ids = backend.details().value("spriteIds").toList();
+    QCOMPARE(ids.size(), 12);
+    for (int f = 0; f < 3; ++f) {
+        // Bottom-right (w=0,h=0), bottom-left (w=1,h=0), top-right (w=0,h=1), top-left (w=1,h=1)
+        const int topLeftId = ids.at(f * 4 + 3).toInt();
+        const int topRightId = ids.at(f * 4 + 2).toInt();
+        const int bottomLeftId = ids.at(f * 4 + 1).toInt();
+        const int bottomRightId = ids.at(f * 4 + 0).toInt();
+        QCOMPARE(backend.image(backend.spriteSource(topLeftId).mid(QStringLiteral("image://itempreview/").size()))
+                     .pixelColor(8, 8),
+            frameColors[f]);
+        QCOMPARE(backend.image(backend.spriteSource(topRightId).mid(QStringLiteral("image://itempreview/").size()))
+                     .pixelColor(8, 8),
+            QColor(Qt::yellow));
+        QCOMPARE(backend.image(backend.spriteSource(bottomLeftId).mid(QStringLiteral("image://itempreview/").size()))
+                     .pixelColor(8, 8),
+            QColor(Qt::cyan));
+        QCOMPARE(backend.image(backend.spriteSource(bottomRightId).mid(QStringLiteral("image://itempreview/").size()))
+                     .pixelColor(8, 8),
+            QColor(Qt::white));
+    }
+ }
  void pixelEditorPaintsAndSavesSprite() {
     QTemporaryDir dir; QVERIFY(dir.isValid()); fixture(dir.path());
     EditorBackend backend; QVERIFY(backend.openFolder(dir.path(),860));

@@ -1314,8 +1314,46 @@ Item {
                                     available: Boolean(inspector.draft.hasMarket)
                                     choices: ["All", "Armors", "Amulets", "Boots", "Containers", "Decoration", "Food", "Helmets and Hats", "Legs", "Others", "Potions", "Rings", "Runes", "Shields", "Tools", "Valuables", "Ammunition", "Axes", "Clubs", "Distance Weapons", "Swords", "Wands and Rods", "Premium Scrolls", "Tibia Coins", "Creature Products"]
                                 }
+                                RowLayout {
+                                    Layout.columnSpan: 2
+                                    Layout.alignment: Qt.AlignLeft
+                                    spacing: 8
+                                    ColumnLayout {
+                                        spacing: 4
+                                        NumberField {
+                                            objectName: "marketTradeAsField"
+                                            caption: "Trade as"
+                                            field: "marketTradeAs"
+                                            labelWidth: 110
+                                            fieldWidth: 110
+                                            available: Boolean(inspector.draft.hasMarket)
+                                        }
+                                        NumberField {
+                                            objectName: "marketShowAsField"
+                                            caption: "Show as"
+                                            field: "marketShowAs"
+                                            labelWidth: 110
+                                            fieldWidth: 110
+                                            available: Boolean(inspector.draft.hasMarket)
+                                        }
+                                    }
+                                    Tool {
+                                        objectName: "marketUseClientIdButton"
+                                        text: "Use client ID"
+                                        tip: "Set Trade as and Show as to this item's client ID"
+                                        Layout.alignment: Qt.AlignVCenter
+                                        enabled: inspector.editable && Boolean(inspector.draft.hasMarket) && Number(inspector.draft.itemId || 0) > 0 && Number(inspector.draft.itemId || 0) <= 65535
+                                        onClicked: {
+                                            const clientId = Number(inspector.draft.itemId || 0);
+                                            if (clientId > 0 && clientId <= 65535) {
+                                                inspector.edit("marketTradeAs", clientId);
+                                                inspector.edit("marketShowAs", clientId);
+                                            }
+                                        }
+                                    }
+                                }
                                 Repeater {
-                                    model: [["Trade as", "marketTradeAs"], ["Show as", "marketShowAs"], ["Vocation", "marketVocation"], ["Level", "marketLevel"]]
+                                    model: [["Vocation", "marketVocation"], ["Level", "marketLevel"]]
                                     delegate: NumberField {
                                         required property var modelData
                                         Layout.columnSpan: 2

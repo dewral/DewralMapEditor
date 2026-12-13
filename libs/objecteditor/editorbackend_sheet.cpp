@@ -57,6 +57,15 @@ QSize groupSheetSize(const SheetGeometry &g, int tileSize)
     return QSize(int(width), int(height));
 }
 
+QSize horizontalFrameStripSize(const SheetGeometry &g, int tileSize)
+{
+    if (g.layers != 1 || g.patternX != 1 || g.patternY != 1 || g.patternZ != 1 || g.frames <= 1) return {};
+    const qint64 width = qint64(g.frames) * g.width * tileSize;
+    const qint64 height = qint64(g.height) * tileSize;
+    if (width > INT_MAX || height > INT_MAX) return {};
+    return QSize(int(width), int(height));
+}
+
 void syncDefaultGroup(ClientItem &item)
 {
     if (item.frame_groups.empty()) return;
@@ -264,15 +273,23 @@ bool EditorBackend::importObjectImage(
             detectedSize = true;
         }
     }
-    if (!combined && image.size() != groupSheetSize(active, tileSize)) {
+    const QSize horizontalSize = horizontalFrameStripSize(active, tileSize);
+    const bool horizontalStrip
+        = !combined && image.size() != activeSize && horizontalSize.isValid() && image.size() == horizontalSize;
+    if (!combined && !horizontalStrip && image.size() != groupSheetSize(active, tileSize)) {
+        QString extra;
+        if (combinedWidth > 0)
+            extra = QStringLiteral(" or %1×%2 for all groups").arg(combinedWidth).arg(combinedHeight);
+        else if (horizontalSize.isValid())
+            extra = QStringLiteral(" or %1×%2 horizontal strip")
+                        .arg(horizontalSize.width())
+                        .arg(horizontalSize.height());
         message(QStringLiteral("Image is %1×%2; expected %3×%4 for this group%5.")
                 .arg(image.width())
                 .arg(image.height())
                 .arg(activeSize.width())
                 .arg(activeSize.height())
-                .arg(combinedWidth > 0
-                        ? QStringLiteral(" or %1×%2 for all groups").arg(combinedWidth).arg(combinedHeight)
-                        : QString()));
+                .arg(extra));
         return false;
     }
 
@@ -294,7 +311,9 @@ bool EditorBackend::importObjectImage(
     for (int g = firstGroup; g < lastGroup; ++g) {
         SheetGeometry part;
         geometryFor(edited, m_category, g, part);
-        const int columns = combined ? totalX : part.patternZ * part.patternX * part.layers;
+        const int columns = combined
+            ? totalX
+            : (horizontalStrip ? part.frames : part.patternZ * part.patternX * part.layers);
         const int cellWidth = (combined ? maxWidth : part.width) * tileSize;
         const int cellHeight = (combined ? maxHeight : part.height) * tileSize;
         for (int f = 0; f < part.frames; ++f)

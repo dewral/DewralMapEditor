@@ -262,4 +262,38 @@ QtObject {
         function itemImageSourceForClientId(clientId) { return generatorPreviewSprites ? Qt.resolvedUrl("../../../../editor/ui/app-icon.png") : "" }
         function itemImageSource(spriteIds, width, height, layers) { return generatorPreviewSprites ? Qt.resolvedUrl("../../../../editor/ui/app-icon.png") : "" }
     }
+    property QtObject objectEditor: QtObject {
+        signal changed()
+        property bool loaded: true
+        property int category: 0
+        property int selected: 0
+        property int serverId: -1
+        property int revision: 1
+        property bool textureEditPending: false
+        property var info: ({folder: "test", version: 10.98, spriteDimension: "32x32", otb: false, durations: false})
+        property var details: ({itemId: 3274, title: "Sword", itemWidth: 1, itemHeight: 1, layers: 1, frames: 1, patternX: 1, patternY: 1, patternZ: 1, spriteIds: [1], hasMarket: false, marketName: "", marketCategory: 0, marketTradeAs: 0, marketShowAs: 0, marketVocation: 0, marketLevel: 0})
+        property var serverAttributes: ({})
+        property var savedValuesCalls: []
+        function frameDuration(category, objectId, group, frame) { return {minimum: 100, maximum: 100}; }
+        function setFrameDuration(category, objectId, group, frame, minimum, maximum) { return true; }
+        function setValues(values) {
+            savedValuesCalls = savedValuesCalls.concat([Object.assign({}, values)]);
+            details = Object.assign({}, details, values);
+            changed();
+            return true;
+        }
+        function setValuesForObject(category, objectId, values) { return true; }
+        function setServerAttributes(values) { return true; }
+        function setTextureValue(group, field, value) { return true; }
+        function setObjectBones(enabled, slot, x, y) {}
+        function resetTextureEdit() {}
+        function saveTextureEdit() { return true; }
+        function createOtbFile() {}
+        function createServerItem() {}
+        function assignSpriteToCell(group, cell, spriteId) {}
+        function beginPixelEdit(group, cell) {}
+        function importObjectImage(url) {}
+        function preview(category, objectId, frame, pattern, group, layer) { return ""; }
+        function spriteSource(spriteId) { return ""; }
+    }
 }

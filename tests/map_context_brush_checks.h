@@ -144,10 +144,14 @@ static bool testContextBrushes()
     if (!require(view.selectionCount() == 2 && !view.contextInfo().value("singleTile").toBool()
                  && view.contextInfo().value("brushes").toMap().isEmpty(),
                  "Right-click discarded multiple selection or offered ambiguous brushes")) return false;
+    if (!require(view.selectedPositionsText() == QStringLiteral("100, 100, 7,\n101, 100, 7,"),
+                 "Selected positions text did not format all selected tiles")) return false;
 
     pointer(QEvent::MouseButtonPress, Qt::RightButton, 100, Qt::ShiftModifier);
     pointer(QEvent::MouseButtonRelease, Qt::RightButton, 102, Qt::ShiftModifier);
     if (!require(view.selectionCount() == 3, "Shift-right drag did not select the rectangle")) return false;
+    if (!require(view.selectedPositionsText() == QStringLiteral("100, 100, 7,\n101, 100, 7,\n102, 100, 7,"),
+                 "Selected positions text did not include all tiles in rectangle selection")) return false;
     if (!require(view.selectionItemIds() == QVariantList{100, 101, 200, 202, 300, 400, 500},
                  "Collection snapshot must include all stacks, deduplicate and sort item IDs")) return false;
     const auto collectionIds = view.selectionItemIds();
@@ -160,8 +164,8 @@ static bool testContextBrushes()
     click(Qt::RightButton, 102, Qt::ControlModifier | Qt::ShiftModifier);
     if (!require(view.selectionCount() == 3, "Ctrl-Shift-right did not add the tile back")) return false;
     click(Qt::RightButton, 110);
-    if (!require(view.selectionItemIds().isEmpty(),
-                 "Empty selection retained collection items")) return false;
+    if (!require(view.selectionItemIds().isEmpty() && view.selectedPositionsText().isEmpty(),
+                 "Empty selection retained collection items or selected positions")) return false;
     if (!require(view.selectionCount() == 0 && view.contextInfo().value("brushes").toMap().isEmpty(),
                  "Empty tile retained the previous context brushes")) return false;
     click(Qt::RightButton, 100);

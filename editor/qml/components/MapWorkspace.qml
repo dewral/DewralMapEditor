@@ -52,6 +52,12 @@ Item {
         Backend.fileTools.setClipboard(positionText(format));
     }
 
+    function copySelectedPositions() {
+        const text = mapView.selectedPositionsText();
+        if (text.length > 0)
+            Backend.fileTools.setClipboard(text);
+    }
+
     Loader {
         objectName: "mapChatBackground"
         anchors.fill: parent
@@ -339,6 +345,13 @@ Item {
             Action {
                 text: "Copy Position"
                 onTriggered: workspace.copyPosition("plain")
+            }
+            DmeMenuItem {
+                objectName: "copyPositionsAction"
+                text: "Copy Positions"
+                visible: mapView.selectionCount > 1
+                height: visible ? implicitHeight : 0
+                onTriggered: workspace.copySelectedPositions()
             }
             DmeMenu {
                 title: "Copy Position As"

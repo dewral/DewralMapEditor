@@ -685,6 +685,7 @@ public:
 
     Q_INVOKABLE void copySelection();
     Q_INVOKABLE QVariantList selectionItemIds();
+    Q_INVOKABLE QString selectedPositionsText() const;
     Q_INVOKABLE void rotateSelection(int quarterTurns = 1);
     QVariantList generationMask() const;
     QVariantList generationPaths() const;

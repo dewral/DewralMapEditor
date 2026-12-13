@@ -153,6 +153,23 @@ QVariantList MapView::selectionItemIds()
     return result;
 }
 
+QString MapView::selectedPositionsText() const
+{
+    const auto &selection = m_selectionController.selected();
+    if (selection.isEmpty()) return {};
+    auto keys = selection.values();
+    std::sort(keys.begin(), keys.end());
+    QStringList lines;
+    lines.reserve(keys.size());
+    for (quint64 key : keys) {
+        lines.append(QStringLiteral("%1, %2, %3,")
+                         .arg(selX(key))
+                         .arg(selY(key))
+                         .arg(selZ(key)));
+    }
+    return lines.join(QLatin1Char('\n'));
+}
+
 QVariantMap MapView::brushSelectionSnapshot(bool includeGround)
 {
     const auto &selection = m_selectionController.selected();

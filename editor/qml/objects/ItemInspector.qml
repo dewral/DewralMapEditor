@@ -846,7 +846,8 @@ Item {
                         onClicked: inspector.animate = !inspector.animate
                     }
                     RowLayout {
-                        visible: (inspector.isItem || Backend.objectEditor.category === 2) && Boolean(Backend.objectEditor.info.durations) && Number(inspector.activeFrameGroup.frames || 1) > 1
+                        objectName: "frameDurationControls"
+                        visible: Boolean(Backend.objectEditor.info.durations) && Number(inspector.activeFrameGroup.frames || 1) > 1
                         spacing: 4
                         Label {
                             text: "ms"

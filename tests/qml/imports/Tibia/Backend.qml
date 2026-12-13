@@ -274,8 +274,22 @@ QtObject {
         property var details: ({itemId: 3274, title: "Sword", itemWidth: 1, itemHeight: 1, layers: 1, frames: 1, patternX: 1, patternY: 1, patternZ: 1, spriteIds: [1], hasMarket: false, marketName: "", marketCategory: 0, marketTradeAs: 0, marketShowAs: 0, marketVocation: 0, marketLevel: 0})
         property var serverAttributes: ({})
         property var savedValuesCalls: []
-        function frameDuration(category, objectId, group, frame) { return {minimum: 100, maximum: 100}; }
-        function setFrameDuration(category, objectId, group, frame, minimum, maximum) { return true; }
+        property var frameDurationData: ({})
+        property var frameDurationCalls: []
+        function frameDuration(category, objectId, group, frame) {
+            const key = category + ":" + objectId + ":" + group + ":" + frame;
+            return frameDurationData[key] || {minimum: 100, maximum: 100};
+        }
+        function setFrameDuration(category, objectId, group, frame, minimum, maximum) {
+            const key = category + ":" + objectId + ":" + group + ":" + frame;
+            let next = Object.assign({}, frameDurationData);
+            next[key] = {minimum: minimum, maximum: maximum};
+            frameDurationData = next;
+            frameDurationCalls = frameDurationCalls.concat([{category: category, objectId: objectId, group: group, frame: frame, minimum: minimum, maximum: maximum}]);
+            revision += 1;
+            changed();
+            return true;
+        }
         function setValues(values) {
             savedValuesCalls = savedValuesCalls.concat([Object.assign({}, values)]);
             details = Object.assign({}, details, values);

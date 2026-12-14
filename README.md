@@ -134,6 +134,16 @@ The API key is read from the `OPENAI_API_KEY` environment variable. The model is
 taken from `OPENAI_MODEL`, or `gpt-5.6-luna` if that is not set. Nothing is sent
 unless you run the assistant.
 
+### AI Sprite Studio (experimental)
+
+In Objects mode, **Object tools → Generate sprite with AI…** asks
+[AI Sprite Studio](https://aispritestudio.com/) for new sprites for the selected
+object. The description is prefilled from the item name, flags and sprite
+colours, because the service accepts text only. Each option is a paid
+generation; the chosen one replaces the sprite as a normal, undoable texture
+edit. The API key is read from `AISPRITESTUDIO_API_KEY` or saved in Windows
+Credential Manager. See [AI Sprite Studio](docs/ai-sprite-studio.md).
+
 ### Interface
 
 - Two themes: **Fluent Dark** and **Tibia-UI** (**File → Preferences… →

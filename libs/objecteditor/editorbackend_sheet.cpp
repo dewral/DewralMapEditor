@@ -362,6 +362,59 @@ bool EditorBackend::importObjectImage(
     return true;
 }
 
+bool EditorBackend::importObjectFrameImage(const QString &fileUrl, int groupIndex, int frame, int pattern, int layer)
+{
+    if (!loaded() || m_selected < 0) {
+        message(QStringLiteral("Select an object before importing an image."));
+        return false;
+    }
+    const auto *current = m_project.dat()->objectAt(m_category, m_selected);
+    if (!current) return false;
+    const ClientItem before = *current;
+    ClientItem edited = before;
+    SheetGeometry active;
+    if (!geometryFor(edited, m_category, groupIndex, active)) return false;
+    if (spriteIndex(active, frame, pattern, layer, 0, 0) < 0) return false;
+
+    QImage image(path(fileUrl));
+    const int tileSize = m_project.spriteSize();
+    const QSize frameSize(active.width * tileSize, active.height * tileSize);
+    if (image.isNull() || image.size() != frameSize) {
+        message(QStringLiteral("Image must be %1×%2 to replace one frame of this object.")
+                .arg(frameSize.width())
+                .arg(frameSize.height()));
+        return false;
+    }
+    image = image.convertToFormat(QImage::Format_ARGB32);
+    removeMagenta(image);
+
+    // Tiles are stored from the bottom-right corner, matching importObjectImage().
+    QVector<QImage> tiles;
+    for (int h = 0; h < active.height; ++h)
+        for (int w = 0; w < active.width; ++w)
+            tiles.append(image.copy(
+                (active.width - w - 1) * tileSize, (active.height - h - 1) * tileSize, tileSize, tileSize));
+    const int firstId = m_project.sprites()->addSprites(tiles);
+    if (firstId < 1) {
+        message(m_project.sprites()->errorString());
+        return false;
+    }
+    if (qint64(active.spriteIds->size()) < sheetSpriteCount(active))
+        active.spriteIds->resize(size_t(sheetSpriteCount(active)));
+    int offset = 0;
+    for (int h = 0; h < active.height; ++h)
+        for (int w = 0; w < active.width; ++w)
+            (*active.spriteIds)[size_t(spriteIndex(active, frame, pattern, layer, w, h))] = uint32_t(firstId + offset++);
+    if (m_category == 1 && groupIndex == 0) syncDefaultGroup(edited);
+    edited.modified = true;
+    m_project.dat()->restoreObject(m_category, m_selected, edited);
+    stageTextureEdit(before);
+    auto &imported = m_textureImportedSprites[textureEditKey()];
+    for (int id = firstId; id < firstId + tiles.size(); ++id) imported.insert(quint32(id));
+    message(QStringLiteral("Imported frame %1 of object %2 (%3 sprites).").arg(frame + 1).arg(edited.id).arg(tiles.size()));
+    return true;
+}
+
 bool EditorBackend::beginPixelEdit(int group, int frame, int pattern, int layer, int x, int y)
 {
     if (!loaded() || m_selected < 0) return false;

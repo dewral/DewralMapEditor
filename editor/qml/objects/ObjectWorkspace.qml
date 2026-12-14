@@ -222,6 +222,13 @@ Control {
                             onClicked: root.openObjectExport()
                         }
                     }
+                    DmeButton {
+                        objectName: "objectAiSprite"
+                        text: "✦ Generate sprite with AI…"
+                        Layout.fillWidth: true
+                        enabled: root.objectEditable
+                        onClicked: aiSpriteDialog.open()
+                    }
                     RowLayout {
                         Layout.fillWidth: true
                         spacing: 6
@@ -311,6 +318,11 @@ Control {
             enabled: root.backend.selected >= 0
             onTriggered: root.openObjectExport()
         }
+        DmeMenuItem {
+            text: "Generate sprite with AI…"
+            enabled: root.objectEditable
+            onTriggered: aiSpriteDialog.open()
+        }
         MenuSeparator {}
         DmeMenuItem {
             text: "Copy object"
@@ -373,6 +385,11 @@ Control {
 
     ExportObjectsDialog {
         id: exportDialog
+        backend: root.backend
+        owner: root
+    }
+    AiSpriteDialog {
+        id: aiSpriteDialog
         backend: root.backend
         owner: root
     }

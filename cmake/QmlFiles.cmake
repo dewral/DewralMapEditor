@@ -145,6 +145,7 @@ set(DME_QML_FILES
     editor/qml/themes/tibia/TibiaPopupWindow.qml
     editor/qml/themes/tibia/TibiaSeparator.qml
     editor/qml/themes/tibia/TibiaWindowFrame.qml
+    editor/qml/objects/AiSpriteDialog.qml
     editor/qml/objects/Checker.qml
     editor/qml/objects/CompileProgressPopup.qml
     editor/qml/objects/ExportObjectsDialog.qml

@@ -89,6 +89,51 @@ private slots:
     QCOMPARE(reopened.details().value("itemHeight").toInt(),2);
     QCOMPARE(reopened.details().value("spriteIds").toList().first().toInt(),1);
  }
+ void frameImageReplacesOnlyThatFrame() {
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    fixture(dir.path());
+    EditorBackend backend;
+    QVERIFY2(backend.openFolder(dir.path(), 860), qPrintable(backend.status()));
+    backend.setCategory(2);
+    backend.create();
+    QVERIFY(backend.setTextureValue(0, QStringLiteral("itemWidth"), 2));
+    QVERIFY(backend.setTextureValue(0, QStringLiteral("itemHeight"), 2));
+    QVERIFY(backend.setTextureValue(0, QStringLiteral("frames"), 2));
+    const QVariantList before = backend.details().value("spriteIds").toList();
+    const int originalSprites = backend.spriteCount();
+
+    QImage frame(64, 64, QImage::Format_ARGB32);
+    frame.fill(Qt::transparent);
+    QPainter painter(&frame);
+    painter.fillRect(0, 0, 32, 32, Qt::red);
+    painter.fillRect(32, 32, 32, 32, Qt::blue);
+    painter.end();
+    const QString framePath = dir.path() + "/frame.png";
+    QVERIFY(frame.save(framePath));
+
+    QVERIFY2(backend.importObjectFrameImage(QUrl::fromLocalFile(framePath).toString(), 0, 1, 0, 0),
+        qPrintable(backend.status()));
+    QCOMPARE(backend.spriteCount(), originalSprites + 4);
+    QVERIFY(backend.textureEditPending());
+    const QVariantList after = backend.details().value("spriteIds").toList();
+    QCOMPARE(after.size(), 8);
+    for (int index = 0; index < 4; ++index) QCOMPARE(after.at(index), before.value(index));
+    const auto pixel = [&backend](int spriteId) {
+        return backend.image(backend.spriteSource(spriteId).mid(QStringLiteral("image://itempreview/").size()))
+            .pixelColor(8, 8);
+    };
+    QCOMPARE(pixel(after.at(4 + 3).toInt()), QColor(Qt::red));
+    QCOMPARE(pixel(after.at(4 + 0).toInt()), QColor(Qt::blue));
+
+    QImage wrongSize(32, 32, QImage::Format_ARGB32);
+    wrongSize.fill(Qt::green);
+    const QString wrongPath = dir.path() + "/wrong.png";
+    QVERIFY(wrongSize.save(wrongPath));
+    QVERIFY(!backend.importObjectFrameImage(wrongPath, 0, 0, 0, 0));
+    QVERIFY(!backend.importObjectFrameImage(framePath, 0, 5, 0, 0));
+    QCOMPARE(backend.spriteCount(), originalSprites + 4);
+ }
  void droppedHorizontalFrameStripImportsEffectFrames() {
     QTemporaryDir dir;
     QVERIFY(dir.isValid());

@@ -23,6 +23,7 @@ Backend::Backend(QObject *parent)
     s_instance = this;
     m_clientLoader = new ClientLoadService(this);
     m_objectEditor = new ObjectEditor::EditorBackend(this);
+    m_aiSpriteStudio.setImageResolver([this](const QString &id) { return m_objectEditor->image(id); });
     m_otbReader.setDatReader(&m_datReader);
     m_otbReader.setItemsXml(&m_itemsXml);
     m_tilesetStore.setItemSource(&m_otbReader);

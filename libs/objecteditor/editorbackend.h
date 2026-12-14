@@ -203,6 +203,8 @@ public:
         int group, int frame, int pattern, int layer, int tileX, int tileY, int spriteId);
     Q_INVOKABLE bool importObjectImage(
         const QString &fileUrl, int group, int frame, int pattern, int layer, int tileX, int tileY);
+    /** Replaces one frame of the selected object with an image of exactly width × height tiles. */
+    Q_INVOKABLE bool importObjectFrameImage(const QString &fileUrl, int group, int frame, int pattern, int layer);
     Q_INVOKABLE bool saveTextureEdit();
     Q_INVOKABLE bool resetTextureEdit();
     Q_INVOKABLE void create(bool duplicate = false);

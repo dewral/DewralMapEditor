@@ -29,6 +29,11 @@ DmeWindow {
         }
         objectMode = enabled;
     }
+    /** Switches to the object editor on the item with this client id and opens AI Sprite Studio for it. */
+    function openAiSpriteFor(clientId) {
+        setObjectMode(true);
+        objectWorkspaceLoader.item.openAiSpriteFor(clientId);
+    }
 
     function toolEnvironment() {
         return ({activityLoader: activityLoader, aiMapAssistantLoader: aiMapAssistantLoader, app: app, browseFieldLoader: browseFieldLoader, brushEditorLoader: brushEditorLoader, cleanupLoader: cleanupLoader, colorizeLoader: colorizeLoader, containerDialog: containerDialog, containerLoader: containerLoader, creatureManagerLoader: creatureManagerLoader, customMapGeneratorLoader: customMapGeneratorLoader, dungeonGeneratorLoader: dungeonGeneratorLoader, exportMinimapLoader: exportMinimapLoader, findItemLoader: findItemLoader, gotoPosLoader: gotoPosLoader, groundClusterGeneratorLoader: groundClusterGeneratorLoader, importMapLoader: importMapLoader, luaGeneratorLoader: luaGeneratorLoader, mapPropsLoader: mapPropsLoader, newMapLoader: newMapLoader, numberedZonesLoader: numberedZonesLoader, palette: palette, prefs: prefs, propsDialog: propsDialog, propsDialogLoader: propsDialogLoader, searchResultsLoader: searchResultsLoader, selectionItemLoader: selectionItemLoader, statsLoader: statsLoader, terrainGeneratorLoader: terrainGeneratorLoader, themeLoader: themeLoader, tileMapGenDialog: tileMapGenDialog, tileMapGenLoader: tileMapGenLoader, townsLoader: townsLoader, waypointsLoader: waypointsLoader, weatherLoader: weatherLoader, workspace: workspace});
@@ -874,6 +879,7 @@ DmeWindow {
         enabled: !root.clientBusy && !app.saving
         workTimerPopupHost: sharedWorkTimerPopup
         id: workspace
+        onAiSpriteRequested: clientId => root.openAiSpriteFor(clientId)
         proceduralBrushSession: generationLibraryLoader.active ? generationLibraryLoader.item : null
         previewDockHost:previewDockHost
         anchors.top: tabBar.bottom

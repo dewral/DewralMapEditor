@@ -54,6 +54,7 @@ Panel {
             onActivated: index => {
                 owner.hideEmptyObjects = index === 1;
                 owner.refreshFilter();
+                currentIndex = Qt.binding(() => owner.hideEmptyObjects ? 1 : 0);
             }
         }
         DmeTextField {
@@ -70,6 +71,13 @@ Panel {
                 onTriggered: {
                     owner.objectSearchQuery = searchField.text.trim();
                     owner.refreshFilter();
+                }
+            }
+            Connections {
+                target: owner
+                function onObjectSearchQueryChanged() {
+                    if (searchField.text.trim() !== owner.objectSearchQuery)
+                        searchField.text = owner.objectSearchQuery;
                 }
             }
         }

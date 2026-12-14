@@ -167,6 +167,8 @@ add_executable(DewralMapEditor
     editor/core/brushpngexport.h
     editor/core/aimapassistant.cpp
     editor/core/aimapassistant.h
+    editor/core/aispritestudio.cpp
+    editor/core/aispritestudio.h
     editor/core/brushstore.cpp
     editor/core/brushstore.h
     editor/core/tilesetstore.cpp
@@ -281,7 +283,7 @@ endif()
 if(WIN32)
     enable_language(RC)
     target_sources(DewralMapEditor PRIVATE editor/windows/DME.rc)
-    target_link_libraries(DewralMapEditor PRIVATE user32 dwmapi)
+    target_link_libraries(DewralMapEditor PRIVATE user32 dwmapi advapi32)
 endif()
 
 include(cmake/QmlFiles.cmake)
@@ -305,6 +307,7 @@ qt_add_qml_module(DewralMapEditor
         editor/core/tilemapgenbridge.h
         editor/core/tilemapgenprofiles.h
         editor/core/aimapassistant.h
+        editor/core/aispritestudio.h
         editor/map/mapview.h
         editor/map/maprhiview.h
         editor/map/minimapview.h
@@ -406,6 +409,16 @@ if(BUILD_TESTING)
         target_link_libraries(object_editor_test PRIVATE DmeObjectEditor Qt6::Test Qt6::QuickControls2)
         add_test(NAME object_editor COMMAND object_editor_test)
         set_tests_properties(object_editor PROPERTIES
+            ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+        add_executable(ai_sprite_studio_test EXCLUDE_FROM_ALL
+            tests/ai_sprite_studio_test.cpp editor/core/aispritestudio.cpp)
+        target_include_directories(ai_sprite_studio_test PRIVATE editor/core)
+        target_link_libraries(ai_sprite_studio_test PRIVATE Qt6::Gui Qt6::Network Qt6::Qml Qt6::Test)
+        if(WIN32)
+            target_link_libraries(ai_sprite_studio_test PRIVATE advapi32)
+        endif()
+        add_test(NAME ai_sprite_studio COMMAND ai_sprite_studio_test)
+        set_tests_properties(ai_sprite_studio PROPERTIES
             ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
     endif()
     add_executable(animation_preview_test EXCLUDE_FROM_ALL tests/animation_preview_test.cpp)

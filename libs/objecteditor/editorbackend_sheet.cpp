@@ -229,7 +229,44 @@ bool EditorBackend::importObjectImage(
         return true;
     }
 
+    const QSize frameSize(active.width * tileSize, active.height * tileSize);
     const QSize activeSize = groupSheetSize(active, tileSize);
+
+    // A full frame image replaces all tiles of the target frame/pattern/layer without touching other frames.
+    if (image.size() == frameSize && frameSize != activeSize) {
+        const int baseIndex = spriteIndex(active, frame, pattern, layer, 0, 0);
+        const int frameTiles = active.width * active.height;
+        if (baseIndex < 0 || baseIndex + frameTiles > int(active.spriteIds->size())) return false;
+
+        QVector<QImage> tiles;
+        tiles.reserve(frameTiles);
+        for (int h = 0; h < active.height; ++h)
+            for (int w = 0; w < active.width; ++w) {
+                const int px = (active.width - w - 1) * tileSize;
+                const int py = (active.height - h - 1) * tileSize;
+                tiles.append(image.copy(px, py, tileSize, tileSize));
+            }
+
+        const int firstId = m_project.sprites()->addSprites(tiles);
+        if (firstId < 1) {
+            message(m_project.sprites()->errorString());
+            return false;
+        }
+        for (int i = 0; i < frameTiles; ++i)
+            (*active.spriteIds)[size_t(baseIndex + i)] = uint32_t(firstId + i);
+        if (m_category == 1 && groupIndex == 0) syncDefaultGroup(edited);
+        edited.modified = true;
+        m_project.dat()->restoreObject(m_category, m_selected, edited);
+        stageTextureEdit(before);
+        auto &imported = m_textureImportedSprites[textureEditKey()];
+        for (int id = firstId; id < firstId + tiles.size(); ++id) imported.insert(quint32(id));
+        message(QStringLiteral("Imported frame %1 (%2 sprites) into object %3.")
+                .arg(frame + 1)
+                .arg(tiles.size())
+                .arg(edited.id));
+        return true;
+    }
+
     bool combined = false;
     int combinedWidth = 0;
     int combinedHeight = 0;
@@ -278,12 +315,14 @@ bool EditorBackend::importObjectImage(
         = !combined && image.size() != activeSize && horizontalSize.isValid() && image.size() == horizontalSize;
     if (!combined && !horizontalStrip && image.size() != groupSheetSize(active, tileSize)) {
         QString extra;
+        if (frameSize != activeSize && frameSize != QSize(tileSize, tileSize))
+            extra += QStringLiteral(", %1×%2 for one frame").arg(frameSize.width()).arg(frameSize.height());
         if (combinedWidth > 0)
-            extra = QStringLiteral(" or %1×%2 for all groups").arg(combinedWidth).arg(combinedHeight);
+            extra += QStringLiteral(", or %1×%2 for all groups").arg(combinedWidth).arg(combinedHeight);
         else if (horizontalSize.isValid())
-            extra = QStringLiteral(" or %1×%2 horizontal strip")
-                        .arg(horizontalSize.width())
-                        .arg(horizontalSize.height());
+            extra += QStringLiteral(", or %1×%2 horizontal strip")
+                         .arg(horizontalSize.width())
+                         .arg(horizontalSize.height());
         message(QStringLiteral("Image is %1×%2; expected %3×%4 for this group%5.")
                 .arg(image.width())
                 .arg(image.height())

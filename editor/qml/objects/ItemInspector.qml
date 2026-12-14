@@ -752,8 +752,8 @@ Item {
                         width: 62
                         height: 66
                         color: inspector.previewFrame === index ? Colors.c("selected") : Colors.c("cell")
-                        border.color: inspector.previewFrame === index ? Colors.c("selectedBorder") : Colors.c("cellBorder")
-                        border.width: Colors.isTibia() ? 0 : 1
+                        border.color: frameDropArea.containsDrag ? Colors.c("accent") : (inspector.previewFrame === index ? Colors.c("selectedBorder") : Colors.c("cellBorder"))
+                        border.width: frameDropArea.containsDrag ? 2 : (Colors.isTibia() ? 0 : 1)
                         Loader {
                             anchors.fill: parent
                             active: Colors.isTibia()
@@ -785,6 +785,33 @@ Item {
                             onClicked: {
                                 inspector.previewFrame = index;
                                 inspector.animate = false;
+                            }
+                        }
+                        DropArea {
+                            id: frameDropArea
+                            anchors.fill: parent
+                            enabled: Backend.objectEditor.loaded && Backend.objectEditor.selected >= 0
+                            onEntered: function (drag) {
+                                if (drag.hasUrls)
+                                    drag.accept(Qt.CopyAction);
+                                else
+                                    drag.accepted = false;
+                            }
+                            onDropped: function (drop) {
+                                if (!drop.hasUrls || !drop.urls.length) {
+                                    drop.accepted = false;
+                                    return;
+                                }
+                                const group = inspector.isOutfit ? inspector.outfitGroup : 0;
+                                const layer = inspector.isOutfit ? inspector.outfitLayer : 0;
+                                const pattern = inspector.isOutfit ? inspector.outfitPattern : 0;
+                                if (Backend.objectEditor.importObjectImage(String(drop.urls[0]), group, index, pattern, layer, 0, 0)) {
+                                    inspector.previewFrame = index;
+                                    inspector.animate = false;
+                                    drop.accept(Qt.CopyAction);
+                                } else {
+                                    drop.accepted = false;
+                                }
                             }
                         }
                     }

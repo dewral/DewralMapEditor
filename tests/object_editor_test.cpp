@@ -142,6 +142,77 @@ private slots:
             QColor(Qt::white));
     }
  }
+ void droppedSingleFrameReplacesOnlyTargetFrame() {
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    fixture(dir.path());
+    EditorBackend backend;
+    QVERIFY2(backend.openFolder(dir.path(), 860), qPrintable(backend.status()));
+    backend.setCategory(2);
+    backend.create();
+    QVERIFY(backend.setTextureValue(0, QStringLiteral("itemWidth"), 2));
+    QVERIFY(backend.setTextureValue(0, QStringLiteral("itemHeight"), 2));
+    QVERIFY(backend.setTextureValue(0, QStringLiteral("frames"), 3));
+
+    QImage strip(192, 64, QImage::Format_ARGB32);
+    strip.fill(Qt::red);
+    const QString stripPath = dir.path() + "/effect-strip.png";
+    QVERIFY(strip.save(stripPath));
+    QVERIFY2(backend.importObjectImage(stripPath, 0, 0, 0, 0, 0, 0), qPrintable(backend.status()));
+    QVERIFY(backend.saveTextureEdit());
+    const QVariantList idsBefore = backend.details().value("spriteIds").toList();
+    QCOMPARE(idsBefore.size(), 12);
+    const int spritesBefore = backend.spriteCount();
+
+    QImage singleFrame(64, 64, QImage::Format_ARGB32);
+    singleFrame.fill(Qt::transparent);
+    QPainter painter(&singleFrame);
+    painter.fillRect(0, 0, 32, 32, Qt::green);
+    painter.fillRect(32, 0, 32, 32, Qt::blue);
+    painter.fillRect(0, 32, 32, 32, Qt::yellow);
+    painter.fillRect(32, 32, 32, 32, Qt::cyan);
+    painter.end();
+    const QString framePath = dir.path() + "/frame-2.png";
+    QVERIFY(singleFrame.save(framePath));
+
+    QVERIFY2(backend.importObjectImage(framePath, 0, 1, 0, 0, 0, 0), qPrintable(backend.status()));
+    QCOMPARE(backend.spriteCount(), spritesBefore + 4);
+    const QVariantList idsAfter = backend.details().value("spriteIds").toList();
+    QCOMPARE(idsAfter.size(), 12);
+    for (int i = 0; i < 4; ++i) QCOMPARE(idsAfter.at(i), idsBefore.at(i));
+    for (int i = 8; i < 12; ++i) QCOMPARE(idsAfter.at(i), idsBefore.at(i));
+
+    const auto spriteColor = [&](int spriteId) {
+        return backend.image(backend.spriteSource(spriteId).mid(QStringLiteral("image://itempreview/").size()))
+            .pixelColor(8, 8);
+    };
+    QCOMPARE(spriteColor(idsAfter.at(7).toInt()), QColor(Qt::green));
+    QCOMPARE(spriteColor(idsAfter.at(6).toInt()), QColor(Qt::blue));
+    QCOMPARE(spriteColor(idsAfter.at(5).toInt()), QColor(Qt::yellow));
+    QCOMPARE(spriteColor(idsAfter.at(4).toInt()), QColor(Qt::cyan));
+
+    QVERIFY(backend.textureEditPending());
+    QVERIFY(backend.resetTextureEdit());
+    QCOMPARE(backend.spriteCount(), spritesBefore);
+    QCOMPARE(backend.details().value("spriteIds").toList(), idsBefore);
+
+    QVERIFY2(backend.importObjectImage(framePath, 0, 1, 0, 0, 0, 0), qPrintable(backend.status()));
+    QVERIFY(backend.saveTextureEdit());
+    QVERIFY2(backend.compile(), qPrintable(backend.status()));
+    EditorBackend reopened;
+    QVERIFY2(reopened.openFolder(dir.path(), 860), qPrintable(reopened.status()));
+    reopened.setCategory(2);
+    const QVariantList reopenedIds = reopened.details().value("spriteIds").toList();
+    QCOMPARE(reopenedIds.size(), 12);
+    for (int i = 0; i < 4; ++i) QCOMPARE(reopenedIds.at(i), idsBefore.at(i));
+    for (int i = 8; i < 12; ++i) QCOMPARE(reopenedIds.at(i), idsBefore.at(i));
+    QCOMPARE(reopened.image(reopened.spriteSource(reopenedIds.at(7).toInt()).mid(QStringLiteral("image://itempreview/").size()))
+                 .pixelColor(8, 8),
+        QColor(Qt::green));
+    QCOMPARE(reopened.image(reopened.spriteSource(reopenedIds.at(4).toInt()).mid(QStringLiteral("image://itempreview/").size()))
+                 .pixelColor(8, 8),
+        QColor(Qt::cyan));
+ }
  void pixelEditorPaintsAndSavesSprite() {
     QTemporaryDir dir; QVERIFY(dir.isValid()); fixture(dir.path());
     EditorBackend backend; QVERIFY(backend.openFolder(dir.path(),860));

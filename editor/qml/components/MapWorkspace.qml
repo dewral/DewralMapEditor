@@ -24,6 +24,8 @@ Item {
     property alias weatherRegions: weatherRegionLayer
     readonly property alias mapContextMenu: contextMenu
     property alias context: mapArea.ctx
+    /** Asks the window to open AI Sprite Studio for the object with this client id. */
+    signal aiSpriteRequested(int clientId)
 
     MapViewSettings {
         settings: workspace.settings
@@ -396,6 +398,12 @@ Item {
                 text: "Copy Item Name"
                 enabled: mapArea.ctx.hasItem
                 onTriggered: Backend.fileTools.setClipboard(mapArea.ctx.name)
+            }
+            Action {
+                objectName: "generateAiSpriteAction"
+                text: "Generate Sprite with AI..."
+                enabled: mapArea.ctx.hasItem && mapArea.ctx.clientId > 0
+                onTriggered: workspace.aiSpriteRequested(mapArea.ctx.clientId)
             }
             MenuSeparator {}
             DmeMenuItem {

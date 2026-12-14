@@ -136,7 +136,8 @@ unless you run the assistant.
 
 ### AI Sprite Studio (experimental)
 
-In Objects mode, **Object tools → Generate sprite with AI…** asks
+In Objects mode, **Object tools → Generate sprite with AI…** (or **Generate
+Sprite with AI...** in the map context menu) asks
 [AI Sprite Studio](https://aispritestudio.com/) for new sprites for the selected
 object. The description is prefilled from the item name, flags and sprite
 colours, because the service accepts text only. Each option is a paid

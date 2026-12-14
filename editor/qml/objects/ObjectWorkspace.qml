@@ -69,6 +69,20 @@ Control {
         openError = Backend.openObjectEditor();
         return openError.length === 0;
     }
+    /** Selects the item with this client id, showing it even when the browser filter hid it, and opens AI Sprite Studio. */
+    function openAiSpriteFor(clientId) {
+        if (!ensureOpen())
+            return false;
+        backend.category = 0;
+        backend.jump(clientId);
+        if (backend.visibleIndex() < 0) {
+            objectSearchQuery = "";
+            hideEmptyObjects = false;
+            refreshFilter();
+        }
+        aiSpriteDialog.open();
+        return true;
+    }
     function openObjectExport() {
         exportDialog.open();
     }

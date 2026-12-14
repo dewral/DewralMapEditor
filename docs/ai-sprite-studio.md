@@ -2,8 +2,10 @@
 
 Objects mode can ask [AI Sprite Studio](https://aispritestudio.com/docs/) for a
 new sprite for the selected object. Open it with **Object tools → Generate
-sprite with AI…** or **Generate sprite with AI…** in the object context menu.
-Nothing is sent until you press **Generate**.
+sprite with AI…**, **Generate sprite with AI…** in the object context menu, or
+**Generate Sprite with AI...** in the map context menu. The map entry switches to
+Objects mode on the item under the cursor and clears the object search if it
+hid that item. Nothing is sent until you press **Generate**.
 
 ![AI Sprite Studio dialog in Objects mode](screenshots/ai-sprite-studio.png)
 
@@ -61,7 +63,7 @@ Nothing is sent until you press **Generate**.
 - Outfits (creature sheets) can be generated and saved as PNG, but not imported.
 - Cutting Walls and Grounds sheets into wall pieces and ground brushes with
   borders.
-- Entry points on the map and palette, and batch generation for a whole brush.
+- An entry point in the palette, and batch generation for a whole brush.
 
 `AISPRITESTUDIO_API_URL` replaces the API base URL. It exists for tests against a
 local server.

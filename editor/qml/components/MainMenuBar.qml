@@ -167,7 +167,10 @@ DmeMenuBar {
             text: "Undo"
             shortcut: menuBar.commandShortcut("undo")
             enabled: menuBar.mapView.weatherEditing ? menuBar.mapView.weatherDocument.canUndoGeometry : Backend.otbmReader.undoCount > 0
-            onTriggered: { if(menuBar.mapView.weatherEditing)menuBar.mapView.weatherDocument.undoGeometry();else menuBar.mapView.undo(); }
+            onTriggered: {
+                if (menuBar.mapView.weatherEditing) menuBar.mapView.weatherDocument.undoGeometry();
+                else menuBar.mapView.undo();
+            }
         }
         Action {
             id: hotkeyAction_redo
@@ -175,7 +178,10 @@ DmeMenuBar {
             text: "Redo"
             shortcut: menuBar.commandShortcut("redo")
             enabled: menuBar.mapView.weatherEditing ? menuBar.mapView.weatherDocument.canRedoGeometry : Backend.otbmReader.redoCount > 0
-            onTriggered: { if(menuBar.mapView.weatherEditing)menuBar.mapView.weatherDocument.redoGeometry();else menuBar.mapView.redo(); }
+            onTriggered: {
+                if (menuBar.mapView.weatherEditing) menuBar.mapView.weatherDocument.redoGeometry();
+                else menuBar.mapView.redo();
+            }
         }
         MenuSeparator {}
 
@@ -534,7 +540,7 @@ DmeMenuBar {
     DmeMenu {
         title: "Tools"
         Action {
-            text: "Effects & Missiles..."
+            text: "Object Editor..."
             enabled: Backend.datReader.loaded && Backend.sprReader.loaded && !!menuBar.animationPreviewDialog
             onTriggered: menuBar.animationPreviewDialog.open()
         }

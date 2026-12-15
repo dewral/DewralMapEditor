@@ -621,6 +621,7 @@ private:
     bool buildHousesXml(const QString &mapPath, QString &targetPath, QByteArray &data);
 
     bool isCanaryFormat() const { return m_otbmVersion >= static_cast<uint32_t>(OtbmVersion::V5); }
+    bool allSidecarsLoaded() const;
     bool loadNpcXml(const QString &mapPath);
     bool buildNpcXml(const QString &mapPath, QString &targetPath, QByteArray &data);
     bool loadZonesXml(const QString &mapPath);

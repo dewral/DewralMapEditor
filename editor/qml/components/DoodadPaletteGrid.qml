@@ -31,14 +31,19 @@ Item {
         const result = [];
 
         for (let i = 0; i < itemIds.length; ++i) {
-            const sid = Number(itemIds[i]);
+            const entry = itemIds[i];
+            const named = typeof entry === "object";
+            const brushName = named ? entry.brush || "" : "";
+            const kind = named ? entry.kind : "";
+            const sid = Number(named ? entry.id : entry);
             const row = Backend.otbReader.rowForServerId(sid);
             if (row < 0)
                 continue;
-            if (hideInvisible && !filterModel.itemHasVisibleSprite(sid))
+            if (hideInvisible && !(kind === "doodad" ? filterModel.doodadHasVisibleSprite(brushName)
+                                                      : filterModel.itemHasVisibleSprite(sid)))
                 continue;
             const details = Backend.otbReader.detailsAt(row);
-            const name = details.name || "";
+            const name = brushName || details.name || "";
             if (hideNamed && name.trim().length > 0)
                 continue;
             if (query !== "" && name.toLowerCase().indexOf(query) < 0
@@ -46,6 +51,8 @@ Item {
                 continue;
             result.push({
                 prefab: false,
+                brushName: brushName,
+                kind: kind,
                 name: name,
                 serverId: sid,
                 clientId: details.clientId || 0,
@@ -69,6 +76,8 @@ Item {
                 continue;
             result.push({
                 prefab: true,
+                brushName: prefab.name,
+                kind: "doodad",
                 name: prefab.name,
                 serverId: prefab.lookid,
                 spriteIds: [],
@@ -97,11 +106,17 @@ Item {
             clearSelection();
     }
 
-    function rowForServerId(serverId) {
-        for (let i = 0; i < entries.length; ++i)
-            if (!entries[i].prefab && entries[i].serverId === serverId)
+    function rowForServerId(serverId, brushName) {
+        let first = -1;
+        for (let i = 0; i < entries.length; ++i) {
+            if (entries[i].serverId !== serverId)
+                continue;
+            if (brushName && entries[i].brushName === brushName)
                 return i;
-        return -1;
+            if (first < 0 && !entries[i].prefab)
+                first = i;
+        }
+        return first;
     }
 
     function positionViewAtIndex(index, mode) {
@@ -138,13 +153,14 @@ Item {
             required property int index
             required property var modelData
 
-            readonly property bool selected: modelData.prefab
-                    ? (root.selectedServerIds.length === 0 && root.mapCtrl.doodadBrush === modelData.name)
-                    : (root.selectedServerIds.length > 0 ? selection.contains(modelData.serverId)
-                                                        : root.mapCtrl.brushServerId === modelData.serverId)
-            readonly property string doodadSource: modelData.prefab
-                    ? root.mapCtrl.doodadPreviewSourceForName(modelData.name)
-                    : root.mapCtrl.doodadPreviewSource(modelData.serverId)
+            readonly property bool isBrush: root.mapCtrl.brushServerId === modelData.serverId
+                    && ((modelData.brushName !== "" || modelData.kind === "raw")
+                        ? (root.mapCtrl.activeMaterialBrush || root.mapCtrl.doodadBrush || "") === modelData.brushName : true)
+            readonly property bool selected: modelData.brushName === "" && root.selectedServerIds.length > 0
+                    ? selection.contains(modelData.serverId) : isBrush
+            readonly property string doodadSource: modelData.kind === "doodad"
+                    ? root.mapCtrl.doodadPreviewSourceForName(modelData.brushName)
+                    : (modelData.kind === "" ? root.mapCtrl.doodadPreviewSource(modelData.serverId) : "")
 
             width: grid.cellWidth - grid.gap
             height: grid.cellHeight - grid.gap
@@ -250,8 +266,13 @@ Item {
                         root.mapCtrl.useDoodadBrush(cell.modelData.name);
                     } else if ((mouse.modifiers & (Qt.ControlModifier | Qt.ShiftModifier)) !== 0) {
                         return;
-                    } else if (root.mapCtrl.brushServerId === cell.modelData.serverId) {
+                    } else if (cell.isBrush) {
                         root.mapCtrl.brushServerId = 0;
+                    } else if (cell.modelData.brushName !== "") {
+                        selection.clear();
+                        root.mapCtrl.useNamedPaletteBrush(cell.modelData.kind, cell.modelData.brushName, cell.modelData.serverId);
+                    } else if (cell.modelData.kind === "raw") {
+                        root.mapCtrl.brushServerId = cell.modelData.serverId;
                     } else {
                         root.mapCtrl.useGroundBrush(cell.modelData.serverId);
                     }

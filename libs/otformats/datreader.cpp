@@ -448,6 +448,42 @@ QVariantMap DatReader::itemPreview(int clientId) const
     return out;
 }
 
+QVariantMap DatReader::itemAssetPreview(int row, int frame, int patternX,
+                                         int patternY, int patternZ) const
+{
+    if (row < 0 || static_cast<size_t>(row) >= m_items.size())
+        return {};
+    const ClientItem &item = m_items[static_cast<size_t>(row)];
+    if (item.sprite_ids.empty())
+        return {};
+
+    const int width = std::max<int>(1, item.width);
+    const int height = std::max<int>(1, item.height);
+    const int layers = std::max<int>(1, item.layers);
+    const int countX = std::max<int>(1, item.pattern_x);
+    const int countY = std::max<int>(1, item.pattern_y);
+    const int countZ = std::max<int>(1, item.pattern_z);
+    const int frames = std::max<int>(1, item.frames);
+    const int phase = std::clamp(frame, 0, frames - 1);
+    const int x = std::clamp(patternX, 0, countX - 1);
+    const int y = std::clamp(patternY, 0, countY - 1);
+    const int z = std::clamp(patternZ, 0, countZ - 1);
+    const size_t spriteCount = static_cast<size_t>(width) * height * layers;
+    const size_t start = (((static_cast<size_t>(phase) * countZ + z) * countY + y)
+                          * countX + x) * spriteCount;
+    if (start >= item.sprite_ids.size())
+        return {};
+
+    QVariantList ids;
+    const size_t end = std::min(start + spriteCount, item.sprite_ids.size());
+    ids.reserve(static_cast<qsizetype>(end - start));
+    for (size_t i = start; i < end; ++i)
+        ids.append(item.sprite_ids[i]);
+    return {{QStringLiteral("ids"), ids}, {QStringLiteral("width"), width},
+            {QStringLiteral("height"), height}, {QStringLiteral("layers"), layers},
+            {QStringLiteral("frame"), phase}, {QStringLiteral("frames"), frames}};
+}
+
 const ClientItem *DatReader::itemByClientId(uint16_t clientId) const
 {
     if (clientId < 100 || clientId > m_maxItemId) {

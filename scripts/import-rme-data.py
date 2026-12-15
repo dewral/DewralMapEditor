@@ -9,43 +9,19 @@ metadata used by the editor.
 from __future__ import annotations
 
 import argparse
+import copy
 import json
 import os
+import re
 import tempfile
 import xml.etree.ElementTree as ET
 from collections import OrderedDict
 from pathlib import Path
-from typing import Iterable
 
 
-# DME profiles and the closest material directory available in OTAcademy/RME.
-# RME does not ship separate material sets for 7.72, 7.80, or 7.92. The 7.60
-# set is the conservative compatible fallback: it does not introduce 8.00 IDs.
-PROFILE_SOURCES: tuple[tuple[str, str], ...] = (
-    ("760", "760"),
-    ("772", "760"),
-    ("780", "760"),
-    ("792", "760"),
-    ("800", "800"),
-    ("810", "810"),
-    ("820", "820"),
-    ("840", "840"),
-    ("850", "850"),
-    ("854", "854"),
-    ("860", "860"),
-    ("870", "870"),
-    ("910", "910"),
-    ("920", "920"),
-    ("946", "946"),
-    ("954", "954"),
-    ("960", "960"),
-    ("986", "986"),
-    ("1010", "1010"),
-    ("1030", "1030"),
-    ("1041", "1041"),
-    ("1077", "1077"),
-    ("1098", "1098"),
-)
+# The classic RME tree has no separate material sets for 7.72, 7.80, or 7.92.
+PROFILE_FALLBACKS = {"772": "760", "780": "760", "792": "760"}
+
 
 EDGE_INDEX = {
     "n": 1,
@@ -85,6 +61,7 @@ WALL_ALIGNMENT = {
 
 CATEGORY_TARGETS = {
     "terrain": ("terrain",),
+    "terrain_and_raw": ("terrain", "raw"),
     "collections": ("collection",),
     "collections_and_raw": ("collection", "raw"),
     "collections_and_terrain": ("collection", "terrain"),
@@ -105,10 +82,13 @@ def integer(value: str | None, default: int = 0) -> int:
 
 
 def read_xml(path: Path) -> ET.Element:
-    # Several RME XML files contain a trailing NUL byte. PugiXML accepts it,
-    # while Python and Qt's strict XML readers do not.
+    # RME accepts trailing NULs and bare ampersands in material names.
     contents = path.read_bytes().replace(b"\x00", b"")
-    return ET.fromstring(contents)
+    contents = re.sub(rb"&(?![A-Za-z_][\w.:-]*;|#(?:[0-9]+|x[0-9a-fA-F]+);)", b"&amp;", contents)
+    try:
+        return ET.fromstring(contents)
+    except ET.ParseError as error:
+        raise ValueError(f"{path}: {error}") from error
 
 
 def write_bytes_atomic(path: Path, contents: bytes) -> None:
@@ -128,12 +108,41 @@ def write_bytes_atomic(path: Path, contents: bytes) -> None:
         raise
 
 
+def json_bytes(value: object) -> bytes:
+    # Compact JSON keeps the release small.
+    return (json.dumps(value, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8")
+
+
 def write_json_atomic(path: Path, value: object) -> None:
-    # Compact JSON keeps the release small; DME does not depend on formatting.
-    encoded = (
-        json.dumps(value, ensure_ascii=False, separators=(",", ":")) + "\n"
-    ).encode("utf-8")
-    write_bytes_atomic(path, encoded)
+    write_bytes_atomic(path, json_bytes(value))
+
+
+def profile_file_snapshot(destination: Path, names) -> dict[str, bytes | None]:
+    return {name: (destination / name).read_bytes() if (destination / name).exists() else None
+            for name in names}
+
+
+def replace_profile_files(destination: Path, contents: dict[str, bytes],
+                          originals: dict[str, bytes | None]) -> None:
+    written = []
+    try:
+        for name, data in contents.items():
+            path = destination / name
+            current = path.read_bytes() if path.exists() else None
+            if current != originals[name]:
+                raise RuntimeError(f"Profile file changed during import: {name}")
+            write_bytes_atomic(path, data)
+            written.append(name)
+            if path.read_bytes() != data:
+                raise RuntimeError(f"Could not verify imported file: {name}")
+    except BaseException:
+        for name in written:
+            path = destination / name
+            if originals[name] is None:
+                path.unlink()
+            else:
+                write_bytes_atomic(path, originals[name])
+        raise
 
 
 def expanded_ids(node: ET.Element) -> list[int]:
@@ -142,18 +151,10 @@ def expanded_ids(node: ET.Element) -> list[int]:
         return [item_id] if item_id > 0 else []
 
     first = integer(node.get("fromid"))
-    last = integer(node.get("toid"))
-    if first <= 0 or last < first or last - first > 100_000:
+    last = max(first, integer(node.get("toid"), first))
+    if first <= 0 or last - first > 100_000:
         return []
     return list(range(first, last + 1))
-
-
-def append_unique(target: list[int], values: Iterable[int]) -> None:
-    present = set(target)
-    for value in values:
-        if value > 0 and value not in present:
-            target.append(value)
-            present.add(value)
 
 
 def brush_look_id(node: ET.Element, fallback: int = 0) -> int:
@@ -497,7 +498,7 @@ def convert_connected_brushes(
 def convert_tilesets(
     source_directory: Path,
     brushes: dict[str, OrderedDict[str, dict]],
-) -> OrderedDict[str, OrderedDict[str, list[int]]]:
+) -> OrderedDict[str, OrderedDict[str, list[int | dict]]]:
     result = OrderedDict(
         (category, OrderedDict())
         for category in ("terrain", "doodad", "item", "raw", "collection", "door")
@@ -523,8 +524,10 @@ def convert_tilesets(
             if look_id > 0:
                 look_ids[name] = look_id
 
-    for brush_type in ("grounds", "walls", "doodads", "carpets", "tables"):
+    brush_kinds: dict[str, str] = {}
+    for brush_type in BRUSH_KINDS:
         for name, definition in brushes[brush_type].items():
+            brush_kinds[name] = brush_type[:-1]
             look_id = integer(str(definition.get("lookid", 0)))
             if look_id > 0:
                 look_ids[name] = look_id
@@ -540,19 +543,34 @@ def convert_tilesets(
                 if not targets:
                     continue
 
-                values: list[int] = []
+                values: list[int | dict] = []
                 for entry in category_node:
                     if entry.tag == "item":
-                        append_unique(values, expanded_ids(entry))
+                        values.extend(expanded_ids(entry))
                     elif entry.tag == "brush":
-                        if entry.get("item"):
-                            append_unique(values, [integer(entry.get("item"))])
+                        brush_name = entry.get("name", "")
+                        preview_id = integer(entry.get("item")) if entry.get("item") else look_ids.get(brush_name, 0)
+                        if preview_id <= 0:
+                            continue
+                        if brush_name in brush_kinds and not entry.get("item"):
+                            values.append({"id": preview_id, "brush": brush_name, "kind": brush_kinds[brush_name]})
                         else:
-                            append_unique(values, [look_ids.get(entry.get("name") or "", 0)])
+                            values.append(preview_id)
 
                 for category in targets:
                     destination = result[category].setdefault(name, [])
-                    append_unique(destination, values)
+                    seen = {
+                        (value["id"], value.get("brush", "")) if isinstance(value, dict) else (value, "")
+                        for value in destination
+                    }
+                    for value in values:
+                        key = (value["id"], value["brush"]) if isinstance(value, dict) else (value, "")
+                        if key in seen:
+                            continue
+                        seen.add(key)
+                        if isinstance(value, int) and category in ("terrain", "doodad"):
+                            value = {"id": value, "kind": "raw"}
+                        destination.append(value)
 
     # Empty groups are not useful in DME and are ignored by TilesetStore.
     for category in result:
@@ -562,9 +580,11 @@ def convert_tilesets(
             if values
         )
 
-    all_doodads: list[int] = []
-    for definition in brushes["doodads"].values():
-        append_unique(all_doodads, [integer(str(definition.get("lookid", 0)))])
+    all_doodads: list[int | dict] = []
+    for name, definition in brushes["doodads"].items():
+        preview_id = integer(str(definition.get("lookid", 0)))
+        if preview_id > 0:
+            all_doodads.append({"id": preview_id, "brush": name, "kind": "doodad"})
     if all_doodads:
         result["doodad"] = OrderedDict(
             [("All Doodads", all_doodads), *result["doodad"].items()]
@@ -603,73 +623,207 @@ def sanitized_xml(source: Path) -> bytes:
     return contents
 
 
+SIDECARS = ("tilesetsa.xml", "raw_palette.xml", "item_palette.xml", "collections.xml", "walls_extra.xml")
+BRUSH_KINDS = ("grounds", "walls", "doodads", "carpets", "tables")
+
+
+def convert_materials(source: Path, *, lookid_is_item_id: bool = False) -> tuple[dict, dict, list[str]]:
+    """Normalize legacy material types while retaining source placement IDs."""
+    material_files = included_material_files(source)
+    for name in SIDECARS:
+        path = (source / name).resolve()
+        if path.is_file() and path not in material_files:
+            material_files.append(path)
+    roots = [read_xml(path) for path in material_files]
+    metaitems = {integer(node.get("id")) for root in roots for node in root.findall("./metaitem")}
+    definitions = OrderedDict()
+    for root in roots:
+        for node in root.findall("./brush"):
+            name = node.get("name")
+            if name and node.get("type"):
+                definitions[name] = copy.deepcopy(node)
+
+    normalized = {name: ET.Element("materials") for name in (
+        "borders.xml", "grounds.xml", "walls.xml", "doodads.xml", "tilesets.xml", "materials.xml",
+    )}
+    warnings = []
+    for material_file, root in zip(material_files, roots):
+        for border in root.findall("./border"):
+            normalized["borders.xml"].append(copy.deepcopy(border))
+        for tileset in root.iter("tileset"):
+            if not tileset.get("name"):
+                continue
+            # Redux stores one tileset per file, with its category in the path.
+            if root.tag == "tileset":
+                category = next((part for part in material_file.relative_to(source.resolve()).parts[:-1]
+                                 if part in CATEGORY_TARGETS), None)
+                if category is None:
+                    if "creatures" in material_file.parts:
+                        warnings.append("Creature tileset groups are supplied through creatures.xml in DME")
+                        continue
+                    raise ValueError(f"No palette category for Redux tileset: {material_file}")
+                wrapped = ET.Element("tileset", dict(tileset.attrib))
+                group = ET.SubElement(wrapped, category)
+                for entry in tileset:
+                    group.append(copy.deepcopy(entry))
+                normalized["tilesets.xml"].append(wrapped)
+                continue
+            normalized["tilesets.xml"].append(copy.deepcopy(tileset))
+    for name, node in definitions.items():
+        kind = node.get("type")
+        if kind == "border":
+            kind = "ground"
+            node.set("type", kind)
+        if not list(node) and not node.get("server_lookid"):
+            warnings.append(f"Empty brush placeholder omitted: {name}")
+            continue
+        if node.get("lookid") and not node.get("server_lookid") and lookid_is_item_id:
+            # Canary (Tibia 13+): server ids are client ids, so lookid is an item id.
+            node.set("server_lookid", node.get("lookid"))
+        if node.get("lookid") and not node.get("server_lookid"):
+            # XML lookid may be a client sprite ID. DME always wants server IDs.
+            item_id = next((ids[0] for item in node.iter("item")
+                            if (ids := expanded_ids(item))), 0)
+            if not item_id:
+                raise ValueError(f"No server preview ID for {name}")
+            node.set("server_lookid", str(item_id))
+        if kind == "ground":
+            normalized["grounds.xml"].append(node)
+        elif kind == "wall":
+            normalized["walls.xml"].append(node)
+            if node.findall("./friend"):
+                warnings.append(f"DME does not support wall friend/redirect rules: {name}")
+        elif kind in ("doodad", "carpet", "table"):
+            normalized["doodads.xml"].append(node)
+        elif kind == "wall decoration":
+            # Doodad variants place decorations on a wall without replacing it.
+            decoration = ET.Element("brush", {"name": name, "type": "doodad",
+                                               "server_lookid": node.get("server_lookid", "0")})
+            for wall in node.findall("./wall"):
+                alternate = ET.SubElement(decoration, "alternate")
+                for item in wall.findall("./item"):
+                    alternate.append(copy.deepcopy(item))
+                for door in wall.findall("./door"):
+                    window = ET.SubElement(decoration, "alternate")
+                    ET.SubElement(window, "item", {"id": door.get("id", "0"), "chance": "1"})
+            normalized["doodads.xml"].append(decoration)
+            warnings.append(f"Wall decoration offered as doodad orientation variants: {name}")
+        else:
+            raise ValueError(f"Unsupported brush type {kind!r}: {name}")
+        if node.findall(".//specific") or any(b.get("super") or b.get("ground_equivalent") for b in node.findall("./border")):
+            warnings.append(f"DME does not support border-specific actions or super/ground-equivalent rules: {name}")
+
+    for name in normalized:
+        if name != "materials.xml":
+            ET.SubElement(normalized["materials.xml"], "include", {"file": name})
+    with tempfile.TemporaryDirectory(prefix="dme-materials-") as temporary:
+        directory = Path(temporary)
+        for name, root in normalized.items():
+            (directory / name).write_bytes(ET.tostring(root, encoding="utf-8"))
+        borders = convert_borders(directory)
+        brushes = OrderedDict((
+            ("borders", borders),
+            ("grounds", convert_grounds(directory, borders)),
+            ("walls", convert_walls(directory)),
+            ("doors", convert_doors(directory)),
+            ("doodads", convert_doodads(directory)),
+            ("carpets", convert_connected_brushes(directory, "carpet", "carpet")),
+            ("tables", convert_connected_brushes(directory, "table", "table")),
+        ))
+        tilesets = convert_tilesets(directory, brushes)
+
+    # RME metaitems are editor-only placeholders, absent from the server OTB.
+    # DME has no metaitem implementation; never emit them as real map items.
+    for key, border in borders.items():
+        omitted = set(border) & metaitems
+        if omitted:
+            borders[key] = [0 if item_id in metaitems else item_id for item_id in border]
+            warnings.append(f"Editor-only metaitems {sorted(omitted)} omitted from border {key}")
+    for kind in ("grounds", "walls", "carpets", "tables"):
+        for name, brush in brushes[kind].items():
+            groups = {"ground": brush["items"]} if kind == "grounds" else brush["items"]
+            for slot, values in list(groups.items()):
+                omitted = {pair[0] for pair in values} & metaitems
+                if omitted:
+                    groups[slot] = [pair for pair in values if pair[0] not in metaitems]
+                    warnings.append(f"Editor-only metaitems {sorted(omitted)} omitted from {name}/{slot}")
+                    if not groups[slot]:
+                        del groups[slot]
+            if kind == "grounds":
+                brush["items"] = groups.get("ground", [])
+            if not brush["items"]:
+                raise ValueError(f"No server items remain in {name}")
+    for category in tilesets.values():
+        for name, values in category.items():
+            category[name] = [entry for entry in values
+                              if (entry['id'] if isinstance(entry, dict) else entry) not in metaitems]
+
+    for name, ground in brushes["grounds"].items():
+        for border in ground["borders"]:
+            if border["border"] not in borders:
+                warnings.append(f"Missing border {border['border']} referenced by {name}; that border rule was omitted")
+        ground["borders"] = [border for border in ground["borders"] if border["border"] in borders]
+        if ground["optional"] and ground["optional"] not in borders:
+            warnings.append(f"Missing optional border {ground['optional']} referenced by {name}; rule omitted")
+            ground["optional"] = ""
+
+    known = {name for kind in BRUSH_KINDS for name in brushes[kind]}
+    for tileset in normalized["tilesets.xml"].iter("tileset"):
+        name = tileset.get("name")
+        if not name:
+            continue
+        for category in tileset:
+            targets = CATEGORY_TARGETS.get(category.tag, ())
+            for target in targets:
+                tilesets[target].setdefault(name, [])
+            if targets:
+                for entry in category.findall("./brush"):
+                    if not entry.get("item") and entry.get("name") not in known:
+                        warnings.append(f"Missing palette brush {entry.get('name')!r} in {category.tag}/{name}; entry omitted")
+    # Reject unusable results before touching an existing profile.
+    if not any(brushes[kind] for kind in BRUSH_KINDS):
+        raise ValueError("No usable brush definitions found")
+    if not any(tilesets.values()):
+        raise ValueError("No usable tileset categories found")
+    return brushes, tilesets, list(dict.fromkeys(warnings))
+
+
+def keep_local_prefabs(destination: Path, brushes: dict, tilesets: dict) -> None:
+    local_brushes = destination / "brushes.json"
+    if not local_brushes.is_file():
+        return
+    existing = json.loads(local_brushes.read_text(encoding="utf-8-sig"))
+    for name, definition in existing.get("doodads", {}).items():
+        if definition.get("prefab") is True:
+            brushes["doodads"][name] = definition
+            palette = (definition.get("prefab_palette") or "").strip() or "Prefabs"
+            tilesets["doodad"].setdefault(palette, [])
+
+
 def convert_profile(
     rme_data_root: Path,
     output_root: Path,
     profile: str,
     source_version: str,
+    *,
+    materials_only: bool = False,
 ) -> dict[str, int]:
-    source_directory = rme_data_root / source_version
-    required = (
-        "materials.xml",
-        "borders.xml",
-        "grounds.xml",
-        "walls.xml",
-        "doodads.xml",
-        "tilesets.xml",
-        "items.xml",
-        "creatures.xml",
-    )
-    missing = [
-        filename
-        for filename in required
-        if not (source_directory / filename).is_file()
-    ]
-    if missing:
-        raise FileNotFoundError(
-            f"RME {source_version} is missing: {', '.join(missing)}"
-        )
-
-    borders = convert_borders(source_directory)
-    brushes = OrderedDict(
-        (
-            ("borders", borders),
-            ("grounds", convert_grounds(source_directory, borders)),
-            ("walls", convert_walls(source_directory)),
-            ("doors", convert_doors(source_directory)),
-            ("doodads", convert_doodads(source_directory)),
-            (
-                "carpets",
-                convert_connected_brushes(source_directory, "carpet", "carpet"),
-            ),
-            (
-                "tables",
-                convert_connected_brushes(source_directory, "table", "table"),
-            ),
-        )
-    )
-    tilesets = convert_tilesets(source_directory, brushes)
-
+    source = rme_data_root / source_version
     destination = output_root / profile
-    write_json_atomic(destination / "brushes.json", brushes)
-    write_json_atomic(destination / "tilesets.json", tilesets)
-    write_bytes_atomic(
-        destination / "items.xml",
-        sanitized_xml(source_directory / "items.xml"),
-    )
-    write_bytes_atomic(
-        destination / "creatures.xml",
-        sanitized_xml(source_directory / "creatures.xml"),
-    )
+    brushes, tilesets, warnings = convert_materials(source)
 
+    keep_local_prefabs(destination, brushes, tilesets)
+
+    metadata = {} if materials_only else {
+        name: sanitized_xml(source / name) for name in ("items.xml", "creatures.xml")
+    }
+    contents = {"brushes.json": json_bytes(brushes), "tilesets.json": json_bytes(tilesets), **metadata}
+    replace_profile_files(destination, contents, profile_file_snapshot(destination, contents))
+
+    for warning in warnings:
+        print(f"{profile}: {warning}")
     return {
-        "borders": len(brushes["borders"]),
-        "grounds": len(brushes["grounds"]),
-        "walls": len(brushes["walls"]),
-        "doors": len(brushes["doors"]),
-        "doodads": len(brushes["doodads"]),
-        "carpets": len(brushes["carpets"]),
-        "tables": len(brushes["tables"]),
+        **{kind: len(values) for kind, values in brushes.items()},
         "tilesets": sum(len(groups) for groups in tilesets.values()),
     }
 
@@ -690,18 +844,35 @@ def main() -> int:
         default=Path(__file__).resolve().parents[1] / "data",
         help="DME data directory (default: repository data directory).",
     )
+    parser.add_argument(
+        "--materials-only",
+        action="store_true",
+        help="Keep existing items.xml and creatures.xml files.",
+    )
     arguments = parser.parse_args()
 
     rme_data_root = arguments.rme.resolve() / "data"
     if not (rme_data_root / "clients.xml").is_file():
         parser.error(f"Not an OTAcademy/RME checkout: {arguments.rme}")
 
-    for profile, source_version in PROFILE_SOURCES:
+    sources = {
+        directory.name: directory.name
+        for directory in rme_data_root.iterdir()
+        if directory.name.isascii() and directory.name.isdecimal()
+        and (directory / "materials.xml").is_file()
+    }
+    for profile, source_version in PROFILE_FALLBACKS.items():
+        if source_version in sources:
+            sources.setdefault(profile, source_version)
+
+    for profile in sorted(sources, key=lambda key: (10, 100) if key == "10100" else divmod(int(key), 100)):
+        source_version = sources[profile]
         counts = convert_profile(
             rme_data_root,
             arguments.output.resolve(),
             profile,
             source_version,
+            materials_only=arguments.materials_only,
         )
         summary = ", ".join(f"{key}={value}" for key, value in counts.items())
         fallback = (

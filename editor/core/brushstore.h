@@ -126,11 +126,13 @@ public:
 
     QVector<int> doodadItemIds(const QString &name) const;
 
+    bool isCarpetBrush(const QString &name) const { return m_carpets.contains(name); }
     QString carpetBrushForServerId(int serverId) const { return m_carpetByServerId.value(serverId); }
     Q_INVOKABLE bool isCarpetBrushItem(int serverId) const { return m_carpetByServerId.contains(serverId); }
     int computeCarpetItem(const QString &name, bool nw, bool n, bool ne,
                           bool w, bool e, bool sw, bool s, bool se) const;
 
+    bool isTableBrush(const QString &name) const { return m_tables.contains(name); }
     QString tableBrushForServerId(int serverId) const { return m_tableByServerId.value(serverId); }
     Q_INVOKABLE bool isTableBrushItem(int serverId) const { return m_tableByServerId.contains(serverId); }
     int computeTableItem(const QString &name, bool n, bool w, bool e, bool s) const;

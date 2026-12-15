@@ -153,7 +153,11 @@ int main(int argc, char **argv)
                      && otb.loadFile(otbPath), "Could not load fixtures")) return 1;
 
     const QString tilesetPath = directory.filePath(QStringLiteral("tilesets.json"));
-    if (!require(writeFile(tilesetPath, R"({"raw":{"Walls":[1001],"Others":[1001,1002]}})"),
+    if (!require(writeFile(tilesetPath, R"({
+                     "raw":{"Walls":[1001],"Others":[1001,1002]},
+                     "terrain":{"Nature":[{"id":1007,"brush":"sea","kind":"ground"},
+                                         1005,{"id":1007,"brush":"walkable sea","kind":"ground"}]}
+                 })"),
                  "Could not write RAW category fixture")) return 1;
     TilesetStore tilesets;
     tilesets.setItemSource(&otb);
@@ -179,8 +183,22 @@ int main(int argc, char **argv)
         const auto saved = QJsonDocument::fromJson(file.readAll()).object()["raw"].toObject()["Others"].toArray();
         if (!require(saved.size() == 2, "Generated RAW Others must not overwrite saved definitions")) return 1;
     }
+    PaletteFilter orderedBrushes;
+    orderedBrushes.setSourceModel(&otb);
+    orderedBrushes.setOrderedIds(tilesets.entriesFor("terrain", "Nature"));
+    if (!require(orderedBrushes.rowCount() == 3 && orderedBrushes.serverIdAtRow(1) == 1005
+                 && orderedBrushes.rowForServerId(1007, "sea") == 0
+                 && orderedBrushes.rowForServerId(1007, "walkable sea") == 2
+                 && tilesets.itemsFor("terrain", "Nature") == QVariantList{1007, 1005},
+                 "Ordered palettes must distinguish brushes sharing a preview ID")) return 1;
+    orderedBrushes.setSearchText("walkable");
+    if (!require(orderedBrushes.rowCount() == 1
+                 && orderedBrushes.rowForServerId(1007, "walkable sea") == 0,
+                 "A named brush must be searchable independently of its preview ID")) return 1;
+
     TilesetStore fallbackTilesets;
     if (!require(fallbackTilesets.loadForDir(directory.path())
+                 && fallbackTilesets.entriesFor("terrain", "Nature") == tilesets.entriesFor("terrain", "Nature")
                      && fallbackTilesets.itemsFor("raw", "Others") == QVariantList{1001, 1002},
                  "Saved RAW Others must retain categorized IDs when no item source is attached")) return 1;
 

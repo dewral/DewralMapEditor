@@ -181,6 +181,8 @@ public:
                                                int animationPhase) const;
 
     Q_INVOKABLE QVariantMap itemPreview(int clientId) const;
+    Q_INVOKABLE QVariantMap itemAssetPreview(int row, int frame, int patternX,
+                                             int patternY, int patternZ) const;
 
     const ClientItem *effectById(int id) const;
     const ClientItem *missileById(int id) const;

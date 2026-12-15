@@ -15,7 +15,10 @@ Item {
             creatureEdits.push({seconds: seconds, direction: direction});
             return true;
         }
-        function applyContextItemProperties(properties) { received = properties; return true; }
+        function applyContextItemProperties(properties) {
+            received = properties;
+            return true;
+        }
     }
     Component {
         id: dialogComponent

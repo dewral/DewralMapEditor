@@ -153,6 +153,7 @@ class MapView : public QQuickItem
     Q_PROPERTY(bool terrainLearningBusy READ terrainLearningBusy NOTIFY terrainLearningChanged)
     Q_PROPERTY(bool dungeonPreviewActive READ dungeonPreviewActive NOTIFY dungeonGeneratorChanged)
     Q_PROPERTY(int dungeonPreviewCount READ dungeonPreviewCount NOTIFY dungeonGeneratorChanged)
+    Q_PROPERTY(QString activeMaterialBrush READ activeMaterialBrush NOTIFY brushChanged)
     Q_PROPERTY(QString activeGroundBrush READ activeGroundBrush NOTIFY brushChanged)
 
 public:
@@ -230,6 +231,8 @@ public:
     Q_INVOKABLE bool useGroundBrushName(const QString &name);
     Q_INVOKABLE QString typedBrushName(const QString &kind, int serverId) const;
     Q_INVOKABLE bool useTypedBrush(const QString &kind, int serverId);
+    Q_INVOKABLE bool useNamedPaletteBrush(const QString &kind, const QString &name, int serverId);
+    QString activeMaterialBrush() const;
     Q_INVOKABLE void useDoodadBrush(const QString &name);
     Q_INVOKABLE void setDoodadRotation(int quarterTurns);
     Q_INVOKABLE void rotateDoodadBrush();
@@ -977,6 +980,7 @@ private:
     void cancelLasso();
     void updateHoverText();
     void applyBrushServerId(int serverId, bool asBrush);
+    bool activateTypedBrush(const QString &kind, const QString &name, int serverId);
     void paintAt(int x, int y);
     bool isHouseDoorItem(uint16_t serverId) const;
     QSet<int> collectHouseDoorIds(uint32_t houseId,

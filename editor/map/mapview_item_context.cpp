@@ -39,7 +39,32 @@ QString MapView::typedBrushName(const QString &kind, int serverId) const
 
 bool MapView::useTypedBrush(const QString &kind, int serverId)
 {
-    const QString name = typedBrushName(kind, serverId);
+    return activateTypedBrush(kind, typedBrushName(kind, serverId), serverId);
+}
+
+QString MapView::activeMaterialBrush() const
+{
+    if (!m_brushController.groundBrush().isEmpty()) return m_brushController.groundBrush();
+    if (!m_brushController.wallBrush().isEmpty()) return m_brushController.wallBrush();
+    if (!m_brushController.doodadBrush().isEmpty()) return m_brushController.doodadBrush();
+    if (!m_brushController.carpetBrush().isEmpty()) return m_brushController.carpetBrush();
+    return m_brushController.tableBrush();
+}
+
+bool MapView::useNamedPaletteBrush(const QString &kind, const QString &name, int serverId)
+{
+    const auto *store = m_brushController.store();
+    if (!store || serverId <= 0 || name.isEmpty()) return false;
+    const bool known = (kind == QLatin1String("ground") && store->isGroundBrush(name))
+        || (kind == QLatin1String("wall") && store->isWallBrush(name))
+        || (kind == QLatin1String("doodad") && store->isDoodadBrush(name))
+        || (kind == QLatin1String("carpet") && store->isCarpetBrush(name))
+        || (kind == QLatin1String("table") && store->isTableBrush(name));
+    return known && activateTypedBrush(kind, name, serverId);
+}
+
+bool MapView::activateTypedBrush(const QString &kind, const QString &name, int serverId)
+{
     if (name.isEmpty()) return false;
     setHouseBrush(0);
     setEraseMode(false);

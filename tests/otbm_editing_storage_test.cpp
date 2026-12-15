@@ -86,6 +86,45 @@ bool testCoordinateBounds()
     return true;
 }
 
+bool testSaveAsSeparatesSidecars()
+{
+    QTemporaryDir directory;
+    if (!directory.isValid()) return false;
+
+    OtbmReader map;
+    const QString source = directory.filePath("world.otbm");
+    const QString copy = directory.filePath("copy.otbm");
+    const QString reserved = directory.filePath("copy-spawn.xml");
+    const auto read = [](const QString &path) {
+        QFile file(path);
+        return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+    };
+
+    if (!map.newMap(512, 512, 860, 2, 22)
+        || !map.addItem(10, 10, 7, 1000)
+        || !map.setMapProperties("Source", 512, 512, "copy-spawn.xml", "custom-houses.xml")
+        || !map.setCreatureAt(10, 10, 7, "Rat", 60, false, 1)
+        || !map.saveFile(source)) return false;
+    const QByteArray sourceXml = read(reserved);
+    const QByteArray houseXml = read(directory.filePath(map.houseFile()));
+    if (!map.setCreatureAt(10, 10, 7, "Rat", 60, false, 3) || !map.saveFile(copy))
+        return false;
+
+    OtbmReader reopenedSource, reopenedCopy;
+    const auto hasDirection = [](const OtbmReader &reader, int direction) {
+        const auto *tile = reader.tileAt(10, 10, 7);
+        return tile && tile->creature_direction == direction;
+    };
+    return require(!sourceXml.isEmpty() && read(reserved) == sourceXml
+                   && !houseXml.isEmpty() && read(directory.filePath("custom-houses.xml")) == houseXml
+                   && reopenedSource.loadFile(source) && reopenedCopy.loadFile(copy)
+                   && reopenedSource.errorString().isEmpty() && reopenedCopy.errorString().isEmpty()
+                   && hasDirection(reopenedSource, 1) && hasDirection(reopenedCopy, 3)
+                   && reopenedCopy.spawnFile() != reopenedSource.spawnFile()
+                   && reopenedCopy.houseFile() != reopenedSource.houseFile(),
+                   "Save As reused or modified an original sidecar");
+}
+
 bool testBackupPathCollisions()
 {
     for (int scenario=0; scenario<4; ++scenario) {
@@ -303,6 +342,7 @@ int main(int argc, char **argv)
     if (!require(stamp.saveFile(directory.filePath(QStringLiteral("custom.otbm")))
                  && stamp.description() == QStringLiteral("My own description"),
                  "Save must preserve descriptions without an editor stamp")) return EXIT_FAILURE;
+    if (!testSaveAsSeparatesSidecars()) return EXIT_FAILURE;
     if (!testBackupPathCollisions()) return EXIT_FAILURE;
     if (!testCoordinateBounds()) return EXIT_FAILURE;
     if (!testUndoRedo()) return EXIT_FAILURE;

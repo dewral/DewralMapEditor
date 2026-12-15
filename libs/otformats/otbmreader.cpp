@@ -2094,7 +2094,8 @@ bool OtbmReader::buildNpcXml(const QString &mapPath, QString &targetPath, QByteA
     std::vector<const OtbmTile *> npcs;
     for (const OtbmTile &tile : m_tiles)
         if (!tile.creature_name.isEmpty() && tile.creature_is_npc) npcs.push_back(&tile);
-    if (m_canary.npcFile.isEmpty() && npcs.empty()) return true;
+    if (m_canary.npcFile.isEmpty() && npcs.empty() && m_canary.npcSpawnRadius.isEmpty())
+        return true;
     if (m_canary.npcFile.isEmpty())
         m_canary.npcFile = QFileInfo(mapPath).completeBaseName() + QStringLiteral("-npc.xml");
     targetPath = QFileInfo(mapPath).dir().filePath(m_canary.npcFile);
@@ -2121,7 +2122,7 @@ bool OtbmReader::buildNpcXml(const QString &mapPath, QString &targetPath, QByteA
             if (npc->x == cx && npc->y == cy) centerMember = true;
             members.push_back(npc);
         }
-        if (members.empty() || (requireCenter && !centerMember)) return;
+        if (requireCenter && !centerMember) return false;
         xml.writeStartElement(QStringLiteral("npc"));
         xml.writeAttribute(QStringLiteral("centerx"), QString::number(cx));
         xml.writeAttribute(QStringLiteral("centery"), QString::number(cy));
@@ -2140,6 +2141,7 @@ bool OtbmReader::buildNpcXml(const QString &mapPath, QString &targetPath, QByteA
             emitted.insert(posKey3d(npc->x, npc->y, npc->z));
         }
         xml.writeEndElement();
+        return true;
     };
     // Areas centred on their NPC first, so the common one-NPC areas keep their
     // exact centre; then the wider areas; then NPCs placed outside any area.
@@ -2150,12 +2152,16 @@ bool OtbmReader::buildNpcXml(const QString &mapPath, QString &targetPath, QByteA
     const auto decode = [](quint64 key, int &x, int &y, int &z) {
         x = int(key & 0xFFFFFF); y = int((key >> 24) & 0xFFFFFF); z = int(key >> 48);
     };
-    for (bool centered : {true, false})
+    QSet<quint64> writtenAreas;
+    for (bool centered : {true, false}) {
         for (const auto &area : areas) {
+            if (writtenAreas.contains(area.first)) continue;
             int x = 0, y = 0, z = 0;
             decode(area.first, x, y, z);
-            writeArea(x, y, z, area.second, centered);
+            if (writeArea(x, y, z, area.second, centered))
+                writtenAreas.insert(area.first);
         }
+    }
     for (const OtbmTile *npc : npcs)
         if (!emitted.contains(posKey3d(npc->x, npc->y, npc->z)))
             writeArea(npc->x, npc->y, npc->z, 1, true);
@@ -4015,7 +4021,7 @@ std::shared_ptr<OtbmReader::RecoverySnapshot> OtbmReader::createRecoverySnapshot
 {
     auto snapshot = std::make_shared<RecoverySnapshot>();
     if (!m_loaded) { snapshot->error = QStringLiteral("No loaded map to save"); return snapshot; }
-    if (!m_spawnsXmlLoaded || !m_housesXmlLoaded) {
+    if (!allSidecarsLoaded()) {
         snapshot->error = QStringLiteral("Cannot create recovery data while a map XML file is unread. Correct the XML file and reload the map first.");
         return snapshot;
     }
@@ -4088,9 +4094,15 @@ QString OtbmReader::writeRecoverySnapshot(std::shared_ptr<RecoverySnapshot> snap
     return writer.saveRecoveryFile(path) ? QString() : writer.errorString();
 }
 
+bool OtbmReader::allSidecarsLoaded() const
+{
+    return m_spawnsXmlLoaded && m_housesXmlLoaded
+        && (!isCanaryFormat() || (m_canary.npcXmlLoaded && m_zoneNamesLoaded));
+}
+
 bool OtbmReader::saveRecoveryFile(const QString &path)
 {
-    if (!m_spawnsXmlLoaded || !m_housesXmlLoaded) {
+    if (!allSidecarsLoaded()) {
         setError(QStringLiteral("Cannot create recovery data while a map XML file is unread. Correct the XML file and reload the map first."));
         return false;
     }
@@ -4114,10 +4126,7 @@ bool OtbmReader::saveRecoveryFile(const QString &path)
         m_canary.npcFileOriginal.clear();
         m_canary.zoneFile = base + QStringLiteral(".zones.xml");
         m_canary.zoneFileOriginal.clear();
-        m_canary.npcXmlLoaded = true;
     }
-    m_spawnsXmlLoaded = true;
-    m_housesXmlLoaded = true;
     m_numberedZonesEnabled = m_numberedZonesEnabled || std::any_of(
         m_tiles.begin(), m_tiles.end(), [](const auto &tile) { return !tile.zone_ids.empty(); });
     const bool result = saveFileInternal(path, true);
@@ -4151,6 +4160,24 @@ void OtbmReader::adoptRecoveryIdentity(const QString &originalPath,
     if (isCanaryFormat()) {
         m_canary.npcFile = npcFile; m_canary.npcFileOriginal.clear();
         m_canary.zoneFile = zoneFile; m_canary.zoneFileOriginal.clear();
+        if (!originalPath.isEmpty() && (!npcFile.isEmpty() || !zoneFile.isEmpty())) {
+            // Older recovery files may contain empty replacements for XML the
+            // original document could not read. Keep those originals protected.
+            OtbmReader original;
+            original.m_otbmVersion = m_otbmVersion;
+            if (!npcFile.isEmpty()) {
+                original.m_spawnFile = spawnFile;
+                original.m_canary.npcFile = npcFile;
+                original.loadSpawnsXml(originalPath);
+                original.loadNpcXml(originalPath);
+                m_canary.npcXmlLoaded &= original.m_canary.npcXmlLoaded;
+            }
+            if (!zoneFile.isEmpty()) {
+                original.m_canary.zoneFile = zoneFile;
+                original.loadZonesXml(originalPath);
+                m_zoneNamesLoaded &= original.m_zoneNamesLoaded;
+            }
+        }
     }
     setDirty(true);
     emit mapChanged();
@@ -4191,6 +4218,22 @@ bool OtbmReader::saveFileInternal(const QString &path, bool recoveryMode)
         m_canary.zoneFile = oldZoneFile;
     };
 
+    const auto normalizedTarget = [](const QString &path) {
+        const QFileInfo file(path);
+        const QString canonical = file.canonicalFilePath();
+        if (!canonical.isEmpty()) return canonical;
+        const QString parent = file.dir().canonicalPath();
+        return QDir::cleanPath(parent.isEmpty() ? file.absoluteFilePath()
+                                               : QDir(parent).filePath(file.fileName()));
+    };
+    // Save As must keep the source map, its sidecars and their backups intact.
+    constexpr auto pathCase = Qt::CaseInsensitive;
+    const bool saveAs = !recoveryMode && !m_filePath.isEmpty()
+        && normalizedTarget(path).compare(normalizedTarget(m_filePath), pathCase) != 0;
+    if (saveAs && !allSidecarsLoaded()) {
+        setError(QStringLiteral("Cannot copy a map while its XML files are unread. Correct the XML and reload the map first."));
+        return false;
+    }
     // Replace only the editor stamp; retain the mapper's description below it.
     const int firstNewline = m_description.indexOf(QLatin1Char('\n'));
     const QString firstLine = firstNewline < 0 ? m_description : m_description.left(firstNewline);
@@ -4218,23 +4261,68 @@ bool OtbmReader::saveFileInternal(const QString &path, bool recoveryMode)
         setError(error);
         return false;
     }
-    const auto normalizedTarget = [](const QString &path) {
-        const QFileInfo file(path);
-        const QString canonical = file.canonicalFilePath();
-        if (!canonical.isEmpty()) return canonical;
-        const QString parent = file.dir().canonicalPath();
-        return QDir::cleanPath(parent.isEmpty() ? file.absoluteFilePath()
-                                               : QDir(parent).filePath(file.fileName()));
-    };
+
+    if (saveAs) {
+        const QString backupSuffix = QStringLiteral(".bak");
+        const QDir sourceDir = QFileInfo(m_filePath).dir();
+        QStringList reservedPaths{normalizedTarget(m_filePath),
+                                  normalizedTarget(m_filePath + backupSuffix)};
+        for (const QString &name : {oldSpawnFile, oldHouseFile, oldNpcFile, oldZoneFile}) {
+            if (name.isEmpty()) continue;
+            const QString source = sourceDir.filePath(name);
+            reservedPaths.append(normalizedTarget(source));
+            reservedPaths.append(normalizedTarget(source + backupSuffix));
+        }
+        if (reservedPaths.contains(normalizedTarget(path), pathCase)
+            || reservedPaths.contains(normalizedTarget(path + backupSuffix), pathCase)) {
+            restoreDocumentMetadata();
+            setError(QStringLiteral("The copy would overwrite an original map, XML or backup file"));
+            return false;
+        }
+        reservedPaths.append(normalizedTarget(path));
+        reservedPaths.append(normalizedTarget(path + backupSuffix));
+
+        const QFileInfo destination(path);
+        const QString base = destination.completeBaseName();
+        const auto copySidecarName = [&](const QString &suffix) {
+            for (int index = 0; ; ++index) {
+                const QString name = base
+                    + (index == 0 ? QString() : QStringLiteral("-%1").arg(index))
+                    + suffix;
+                const QString target = destination.dir().filePath(name);
+                const QFileInfo sidecar(target);
+                const QFileInfo backup(target + backupSuffix);
+                const QString normalized = normalizedTarget(target);
+                const QString normalizedBackup = normalizedTarget(backup.filePath());
+                if (sidecar.exists() || sidecar.isSymLink() || backup.exists() || backup.isSymLink()
+                    || reservedPaths.contains(normalized, pathCase)
+                    || reservedPaths.contains(normalizedBackup, pathCase))
+                    continue;
+                reservedPaths.append(normalized);
+                reservedPaths.append(normalizedBackup);
+                return name;
+            }
+        };
+        const auto renameSidecar = [&](QString &name, QString &target, const QString &suffix) {
+            if (target.isEmpty()) return;
+            name = copySidecarName(suffix);
+            target = destination.dir().filePath(name);
+        };
+        renameSidecar(m_spawnFile, spawnTarget,
+                      canary ? QStringLiteral("-monster.xml") : QStringLiteral("-spawn.xml"));
+        renameSidecar(m_houseFile, houseTarget, QStringLiteral("-house.xml"));
+        if (canary) {
+            renameSidecar(m_canary.npcFile, npcTarget, QStringLiteral("-npc.xml"));
+            renameSidecar(m_canary.zoneFile, zoneTarget, QStringLiteral("-zones.xml"));
+        }
+    }
     QStringList targets;
     for (const QString &target : {path, spawnTarget, houseTarget, npcTarget, zoneTarget}) {
         if (target.isEmpty()) continue;
         targets.append(normalizedTarget(target));
         if (!recoveryMode) targets.append(normalizedTarget(target + QStringLiteral(".bak")));
     }
-    // Preserve the existing conservative policy, also on case-insensitive
-    // volumes mounted on platforms other than Windows.
-    constexpr auto pathCase = Qt::CaseInsensitive;
+
     for (qsizetype i = 0; i < targets.size(); ++i) {
         for (qsizetype j = 0; j < i; ++j) {
             if (targets[i].compare(targets[j], pathCase) != 0) continue;

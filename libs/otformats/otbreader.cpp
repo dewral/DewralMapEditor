@@ -660,6 +660,44 @@ QVariantMap OtbReader::detailsAt(int row) const
     return details;
 }
 
+QString OtbReader::assetItemName(int clientId) const
+{
+    if (clientId <= 0 || clientId > 65535)
+        return {};
+    const int row = m_clientIdToRow.value(static_cast<uint16_t>(clientId), -1);
+    return row < 0 ? QString() : nameForServerId(m_items[static_cast<size_t>(row)].server_id);
+}
+
+QVariantList OtbReader::assetItemRows(const QString &query) const
+{
+    if (!m_datReader || !m_datReader->isLoaded())
+        return {};
+
+    const QString term = query.trimmed();
+    bool numeric = false;
+    const int id = term.toInt(&numeric);
+    QSet<uint16_t> matchingClientIds;
+    if (!term.isEmpty()) {
+        for (const OtbItem &item : m_items) {
+            if (numeric ? item.server_id == id
+                        : nameForServerId(item.server_id).contains(term, Qt::CaseInsensitive))
+                matchingClientIds.insert(item.client_id);
+        }
+    }
+
+    QVariantList rows;
+    const auto &items = m_datReader->items();
+    if (term.isEmpty())
+        rows.reserve(static_cast<qsizetype>(items.size()));
+    for (size_t row = 0; row < items.size(); ++row) {
+        const auto &item = items[row];
+        if (item.id != 0 && (term.isEmpty() || (numeric && item.id == id)
+                             || matchingClientIds.contains(item.id)))
+            rows.append(static_cast<int>(row));
+    }
+    return rows;
+}
+
 QVariantMap OtbReader::findItems(const QVariantMap &query) const
 {
     QVariantMap response;

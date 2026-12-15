@@ -52,7 +52,7 @@ class ProfileImportTest(unittest.TestCase):
         (redux / "items/items.xml").write_text('<items><item id="100" name="grass"/></items>')
         (redux / "creatures/creatures.xml").write_text('<creatures><creature name="Rat" type="monster" looktype="21"/></creatures>')
         report = profile_import.import_profile(redux, self.target)
-        self.assertEqual(json.loads((self.target / "tilesets.json").read_text())["terrain"]["Nature"], [100])
+        self.assertEqual(json.loads((self.target / "tilesets.json").read_text())["terrain"]["Nature"], [{"id": 100, "brush": "custom grass", "kind": "ground"}])
         self.assertEqual(ET.parse(self.target / "items.xml").getroot().find("item").get("id"), "100")
         self.assertEqual(ET.parse(self.target / "creatures.xml").getroot().find("creature").get("name"), "Rat")
         self.assertIn("items.xml", report["files"])
@@ -89,12 +89,12 @@ class ProfileImportTest(unittest.TestCase):
         tilesets = json.loads((self.target / "tilesets.json").read_text())
         self.assertEqual(brushes["grounds"]["custom grass"]["lookid"], 100)
         self.assertEqual(brushes["grounds"]["custom grass"]["items"], [[100, 3], [101, 1]])
-        self.assertEqual(tilesets["terrain"]["Nature"], [100])
-        self.assertEqual(tilesets["terrain"]["Arches"], [600])
+        self.assertEqual(tilesets["terrain"]["Nature"], [{"id": 100, "brush": "custom grass", "kind": "ground"}])
+        self.assertEqual(tilesets["terrain"]["Arches"], [{"id": 600, "brush": "extra arch", "kind": "doodad"}])
         self.assertEqual(tilesets["raw"]["Custom"], [700, 701, 702, 703])
         self.assertEqual(tilesets["raw"]["Empty"], [])
         self.assertEqual(tilesets["item"]["Items"], [800])
-        self.assertEqual(tilesets["collection"]["Collection"], [100])
+        self.assertEqual(tilesets["collection"]["Collection"], [{"id": 100, "brush": "custom grass", "kind": "ground"}])
         self.assertEqual(brushes["doors"]["301"]["to"], 302)
         self.assertEqual(brushes["doors"]["302"]["to"], 301)
         self.assertIn("carpet", brushes["carpets"])
@@ -133,6 +133,32 @@ class ProfileImportTest(unittest.TestCase):
             self.assertEqual((backup / name).read_bytes(), b'{"old":true}\n')
         self.assertEqual((self.target / "items.xml").read_bytes(), b'<items original="yes"/>')
         self.assertEqual((self.target / "creatures.xml").read_bytes(), b'<creatures original="yes"/>')
+
+    def test_classic_import_preserves_rme_brush_identity_and_local_prefabs(self):
+        (self.source / "grounds.xml").write_text(
+            '<materials><brush name="sea & coast" type="ground" server_lookid="100">'
+            '<item id="100" chance="1"/></brush><brush name="walkable sea" type="ground" server_lookid="100">'
+            '<item id="101" chance="1"/></brush></materials>', encoding="utf-8")
+        (self.source / "tilesets.xml").write_text(
+            '<materials><tileset name="Pillars"><terrain_and_raw><item fromid="700"/>'
+            '<item fromid="702" toid="703"/></terrain_and_raw></tileset><tileset name="Nature">'
+            '<terrain><brush name="sea & coast"/><brush name="walkable sea"/></terrain>'
+            '</tileset></materials>', encoding="utf-8")
+        self.target.mkdir(parents=True, exist_ok=True)
+        prefab = {"prefab": True, "lookid": 800, "prefab_palette": "Ground Clusters"}
+        (self.target / "brushes.json").write_text(json.dumps({"doodads": {"Mixed ground": prefab}}))
+        profile_import.rme.convert_profile(self.source.parent, self.target.parent, self.target.name,
+                                           self.source.name, materials_only=True)
+        tilesets = json.loads((self.target / "tilesets.json").read_text(encoding="utf-8"))
+        self.assertEqual(tilesets["terrain"]["Nature"], [
+            {"id": 100, "brush": "sea & coast", "kind": "ground"},
+            {"id": 100, "brush": "walkable sea", "kind": "ground"},
+        ])
+        self.assertEqual(tilesets["raw"]["Pillars"], [700, 702, 703])
+        self.assertEqual([entry["id"] for entry in tilesets["terrain"]["Pillars"]], [700, 702, 703])
+        self.assertEqual(tilesets["doodad"]["Ground Clusters"], [])
+        brushes = json.loads((self.target / "brushes.json").read_text(encoding="utf-8"))
+        self.assertEqual(brushes["doodads"]["Mixed ground"], prefab)
 
     def test_dry_run_writes_nothing(self):
         report = profile_import.import_profile(self.source, self.target, dry_run=True)

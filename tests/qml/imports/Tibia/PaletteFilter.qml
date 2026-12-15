@@ -32,8 +32,12 @@ ListModel {
                     itemWidth:item.itemWidth || 1,itemHeight:item.itemHeight || 1,layers:item.layers || 1});
         }
     }
-    function setIds(values) { ids = values; mode = "ids"; rebuild(); }
-    function setOrderedIds(values) { setIds(values); }
+    function setIds(values) {
+        ids = values;
+        mode = "ids";
+        rebuild();
+    }
+    function setOrderedIds(values) { setIds(values.map(entry => typeof entry === "object" ? entry.id : entry)); }
     function serverIdAtRow(row) { return get(row).serverId; }
     function rowForServerId(id) {
         for (let i = 0; i < count; ++i)

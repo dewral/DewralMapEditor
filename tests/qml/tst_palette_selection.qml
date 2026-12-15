@@ -60,9 +60,14 @@ Item {
         property string brushShape: "square"
         property int brushSize: 0
         property string selectedBrushKind: ""
+        property string activeMaterialBrush: ""
         signal brushChanged()
         signal brushUsed(int serverId)
         function useGroundBrush(id) { brushServerId = id; }
+        function useNamedPaletteBrush(kind, name, id) {
+            activeMaterialBrush = name;
+            brushServerId = id;
+        }
         function typedBrushName(kind, id) { return id === 506 ? "stone" : ""; }
         function useTypedBrush(kind, id) {
             selectedBrushKind = kind;
@@ -113,9 +118,11 @@ Item {
         }
         function itemsFor(category, name) {
             if (category === "raw" && name === "Others") {
-                const namedIds = rawNames.filter(n => n !== "Others")
-                        .reduce((ids, n) => ids.concat(saved[n] || []), []);
-                const ids=[]; for (let row=0; row<items.count; ++row) {
+                const namedIds = rawNames
+                    .filter(n => n !== "Others")
+                    .reduce((ids, n) => ids.concat(saved[n] || []), []);
+                const ids = [];
+                for (let row = 0; row < items.count; ++row) {
                     const id = items.get(row).serverId;
                     if (namedIds.indexOf(id) < 0) ids.push(id);
                 }
@@ -123,6 +130,7 @@ Item {
             }
             return saved[name] || [];
         }
+        function entriesFor(category, name) { return itemsFor(category, name); }
         function tilesetForItem(category, id) {
             return namesFor(category).find(name => itemsFor(category, name).indexOf(id) >= 0) || "";
         }
@@ -180,6 +188,18 @@ Item {
         }
     }
     Component {
+        id: namedGridComponent
+        Components.PaletteItemGrid {
+            width: 300; height: 150
+            app: mockApp; mapCtrl: mockMap
+            filterModel: ListModel {
+                ListElement { serverId: 500; itemName: "stone"; paletteBrushName: "sea"; paletteBrushKind: "ground" }
+                ListElement { serverId: 500; itemName: "stone"; paletteBrushName: "walkable sea"; paletteBrushKind: "ground" }
+            }
+            currentKind: "Terrain Palette"
+        }
+    }
+    Component {
         id: panelComponent
         Editor.PalettePanel { width: 340; height: 780; app: mockApp; mapCtrl: mockMap }
     }
@@ -219,6 +239,7 @@ Item {
             mockApp.settings = prefs;
             items.hideNamedItems = false;
             mockMap.brushServerId = 0;
+            mockMap.activeMaterialBrush = "";
             mockMap.creatureBrush = "";
             mockMap.creatureBrushIsNpc = false;
             palettes.customPalettes = ({});
@@ -247,63 +268,85 @@ Item {
             mouseClick(grid.itemAtIndex(row), 8, 8, button || Qt.LeftButton,
                        modifiers || Qt.NoModifier);
         }
+        function test_namedBrushesWithSharedPreview() {
+            const grid = createTemporaryObject(namedGridComponent, testRoot);
+            verify(grid);
+            clickRow(grid, 0);
+            compare(mockMap.activeMaterialBrush, "sea");
+            clickRow(grid, 1);
+            compare(mockMap.activeMaterialBrush, "walkable sea");
+            compare(mockMap.brushServerId, 500);
+        }
         function test_tibiaWindowFramePersistsWhenDocked() {
-            Backend.uiTheme.style="tibia-ui";
-            const panel=createTemporaryObject(panelComponent,testRoot);
+            Backend.uiTheme.style = "tibia-ui";
+            const panel = createTemporaryObject(panelComponent, testRoot);
             verify(panel);
-            const background=findChild(panel,"floatingPaletteBackground");
-            verify(background!==null); compare(background.active,true);
-            panel.floating=true;
-            tryCompare(background,"active",true);
-            tryVerify(()=>background.item!==null);
-            const image=findChild(background,"tibiaDialogFrame");
-            tryCompare(image,"status",Image.Ready);
-            compare(background.width,panel.width); verify(background.height<panel.height);
-            const toolsFrame=findChild(panel,"toolsSectionFrame");
-            const brushFrame=findChild(panel,"brushSectionFrame");
+            const background = findChild(panel, "floatingPaletteBackground");
+            verify(background !== null);
+            compare(background.active, true);
+            panel.floating = true;
+            tryCompare(background, "active", true);
+            tryVerify(() => background.item !== null);
+            const image = findChild(background, "tibiaDialogFrame");
+            tryCompare(image, "status", Image.Ready);
+            compare(background.width, panel.width);
+            verify(background.height < panel.height);
+            const toolsFrame = findChild(panel, "toolsSectionFrame");
+            const brushFrame = findChild(panel, "brushSectionFrame");
             verify(toolsFrame.active && brushFrame.active);
-            verify(toolsFrame.mapToItem(panel,0,0).y>=background.height);
-            verify(brushFrame.mapToItem(panel,0,0).y>=toolsFrame.mapToItem(panel,0,toolsFrame.height).y);
-            compare(image.border.left,4); compare(image.border.top,17);
-            verify(String(image.source).indexOf("dialog-frame-borderimage.png")>=0);
-            compare(image.caption,"Palette"); compare(image.contentTopMargin,25);
-            compare(image.captionIconSource,"");
-            const caption=findChild(image,"tibiaWindowCaption");
-            compare(caption.x+caption.width/2,image.width/2);
-            const kindPicker=findChild(panel,"paletteKindCombo");
-            verify(kindPicker.visible); compare(kindPicker.height,28);
+            verify(toolsFrame.mapToItem(panel, 0, 0).y >= background.height);
+            verify(
+                brushFrame.mapToItem(panel, 0, 0).y >= toolsFrame.mapToItem(panel, 0, toolsFrame.height).y
+            );
+            compare(image.border.left, 4);
+            compare(image.border.top, 17);
+            verify(String(image.source).indexOf("dialog-frame-borderimage.png") >= 0);
+            compare(image.caption, "Palette");
+            compare(image.contentTopMargin, 25);
+            compare(image.captionIconSource, "");
+            const caption = findChild(image, "tibiaWindowCaption");
+            compare(caption.x + caption.width / 2, image.width / 2);
+            const kindPicker = findChild(panel, "paletteKindCombo");
+            verify(kindPicker.visible);
+            compare(kindPicker.height, 28);
             image.captionActivated();
-            compare(kindPicker.open,false);
+            compare(kindPicker.open, false);
             waitForRendering(panel);
-            mouseClick(kindPicker,kindPicker.width-12,kindPicker.height/2);
-            tryCompare(kindPicker,"open",true);
-            keyClick(Qt.Key_Escape); tryCompare(kindPicker,"open",false);
+            mouseClick(kindPicker, kindPicker.width - 12, kindPicker.height / 2);
+            tryCompare(kindPicker, "open", true);
+            keyClick(Qt.Key_Escape);
+            tryCompare(kindPicker, "open", false);
             kindPicker.handleActivation(kindPicker.model.indexOf("Terrain Palette"));
-            compare(panel.currentKind,"Terrain Palette");
-            compare(prefs.lastPaletteKind,"Terrain Palette");
-            compare(image.caption,"Palette");
-            const tilesetPicker=findChild(panel,"paletteTilesetCombo");
-            verify(tilesetPicker.mapToItem(panel,0,0).y
-                   >kindPicker.mapToItem(panel,0,kindPicker.height).y);
+            compare(panel.currentKind, "Terrain Palette");
+            compare(prefs.lastPaletteKind, "Terrain Palette");
+            compare(image.caption, "Palette");
+            const tilesetPicker = findChild(panel, "paletteTilesetCombo");
+            verify(
+                tilesetPicker.mapToItem(panel, 0, 0).y > kindPicker.mapToItem(panel, 0, kindPicker.height).y
+            );
 
-            verify(findChild(image,"tibiaWindowMouseShield")!==null);
+            verify(findChild(image, "tibiaWindowMouseShield") !== null);
             wait(250);
             grabImage(panel).save("build/tibia-palette-window.png");
-            for(const width of [260,340,480]) {
-                panel.width=width; panel.height=600; wait(250);
-                compare(background.width,panel.width);
-                const toolsTop=toolsFrame.mapToItem(panel,0,0);
-                const brushTop=brushFrame.mapToItem(panel,0,0);
-                verify(toolsTop.y>=background.height);
-                verify(brushTop.y>=toolsTop.y+toolsFrame.height);
-                verify(brushTop.y+brushFrame.height<=panel.height);
-                const doors=findChild(panel,"fluentToolDoors");
-                verify(doors.mapToItem(panel,doors.width,0).x<=panel.width);
+            for (const width of [260, 340, 480]) {
+                panel.width = width;
+                panel.height = 600;
+                wait(250);
+                compare(background.width, panel.width);
+                const toolsTop = toolsFrame.mapToItem(panel, 0, 0);
+                const brushTop = brushFrame.mapToItem(panel, 0, 0);
+                verify(toolsTop.y >= background.height);
+                verify(brushTop.y >= toolsTop.y + toolsFrame.height);
+                verify(brushTop.y + brushFrame.height <= panel.height);
+                const doors = findChild(panel, "fluentToolDoors");
+                verify(doors.mapToItem(panel, doors.width, 0).x <= panel.width);
             }
-            panel.floating=false;
-            tryCompare(background,"active",true); compare(findChild(background,"tibiaDialogFrame"),image);
-            Backend.uiTheme.style="fluent-dark";
-            tryCompare(background,"active",false); compare(background.item,null);
+            panel.floating = false;
+            tryCompare(background, "active", true);
+            compare(findChild(background, "tibiaDialogFrame"), image);
+            Backend.uiTheme.style = "fluent-dark";
+            tryCompare(background, "active", false);
+            compare(background.item, null);
         }
         function test_rawTilesetSurvivesRestart_data() {
             return ["fluent-dark", "tibia-ui"]

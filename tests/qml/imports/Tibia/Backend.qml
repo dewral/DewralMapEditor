@@ -9,9 +9,30 @@ QtObject {
         signal finished(int id,string key,string fingerprint,bool success,string error)
         signal validationFinished(int id,var result)
         function newProfileId(){return "profile-"+(++sequence);}
-        function resolveProfile(p){return {success:!!p.folder,paths:{dat:p.folder+"/Tibia.dat",spr:p.folder+"/Tibia.spr",otb:p.folder+"/items.otb"},errors:{},fingerprint:JSON.stringify(p.files)+p.folder,flags:{}};}
-        function validateProfile(p){const id=++sequence;const result=resolveProfile(p);Qt.callLater(()=>validationFinished(id,result));return id;}
-        function requestProfile(p){const id=++sequence;Qt.callLater(()=>finished(id,p.id,resolveProfile(p).fingerprint,true,""));return id;}
+        function resolveProfile(p) {
+            return {
+                success: !!p.folder,
+                paths: {
+                    dat: p.folder + "/Tibia.dat",
+                    spr: p.folder + "/Tibia.spr",
+                    otb: p.folder + "/items.otb"
+                },
+                errors: {},
+                fingerprint: JSON.stringify(p.files) + p.folder,
+                flags: {}
+            };
+        }
+        function validateProfile(p) {
+            const id = ++sequence;
+            const result = resolveProfile(p);
+            Qt.callLater(() => validationFinished(id, result));
+            return id;
+        }
+        function requestProfile(p) {
+            const id = ++sequence;
+            Qt.callLater(() => finished(id, p.id, resolveProfile(p).fingerprint, true, ""));
+            return id;
+        }
     }
     property QtObject workTimer: QtObject {
         property bool ready: true
@@ -22,11 +43,15 @@ QtObject {
     property var brushArchiveCalls: []
     property string brushArchiveError: ""
     function exportGroundBrushes(brushes, destination) {
-        brushArchiveCalls = brushArchiveCalls.concat([{kind: "ground", brushes: JSON.parse(JSON.stringify(brushes)), destination: String(destination)}]);
+        brushArchiveCalls = brushArchiveCalls.concat([
+            { kind: "ground", brushes: JSON.parse(JSON.stringify(brushes)), destination: String(destination) }
+        ]);
         return brushArchiveError;
     }
     function exportWallBrushes(brushes, destination) {
-        brushArchiveCalls = brushArchiveCalls.concat([{kind: "wall", brushes: JSON.parse(JSON.stringify(brushes)), destination: String(destination)}]);
+        brushArchiveCalls = brushArchiveCalls.concat([
+            { kind: "wall", brushes: JSON.parse(JSON.stringify(brushes)), destination: String(destination) }
+        ]);
         return brushArchiveError;
     }
     property var wallExportCalls: []
@@ -64,8 +89,19 @@ QtObject {
         function remove(id) { return {success:true}; }
         property var learnedParameters: ({})
         property var learnedExamples: []
-        function learnStyle(name,examples,prefabs,parameters) {learnedExamples=examples;learnedParameters=parameters;busy=true;result={};return true;}
-        function generate(style,blueprint,context) { lastBlueprint=blueprint;busy=true;result={};return true; }
+        function learnStyle(name, examples, prefabs, parameters) {
+            learnedExamples = examples;
+            learnedParameters = parameters;
+            busy = true;
+            result = {};
+            return true;
+        }
+        function generate(style, blueprint, context) {
+            lastBlueprint = blueprint;
+            busy = true;
+            result = {};
+            return true;
+        }
         function reviseStyle(id,roles) {return {success:false,error:"test"};}
         function saveRecipe(name,recipe) {return {success:true,id:"recipe"};}
         function attachRecipe(style,id,prefabs) {return {success:false,error:"test"};}
@@ -79,11 +115,17 @@ QtObject {
         property int nextId: 1
         function load(id) { return profiles.find(p => p.id === id) || {}; }
         function save(profile, id) {
-            const p = JSON.parse(JSON.stringify(profile)); p.id = id || String(nextId++);
-            const copy = profiles.filter(existing => existing.id !== p.id); copy.push(p); profiles = copy;
-            return {success: true, profile: p};
+            const p = JSON.parse(JSON.stringify(profile));
+            p.id = id || String(nextId++);
+            const copy = profiles.filter(existing => existing.id !== p.id);
+            copy.push(p);
+            profiles = copy;
+            return { success: true, profile: p };
         }
-        function remove(id) { profiles = profiles.filter(p => p.id !== id); return {success: true}; }
+        function remove(id) {
+            profiles = profiles.filter(p => p.id !== id);
+            return { success: true };
+        }
     }
     property QtObject tileMapGen: QtObject {
         property bool settlementAvailable: true
@@ -109,18 +151,36 @@ QtObject {
         signal changed()
         signal finished(bool success)
         function generationMaterials() { return materialChoices; }
-        function generateMap(options, view) { lastOptions = options; busy = true; }
+        function generateMap(options, view) {
+            lastOptions = options;
+            busy = true;
+        }
         function clearPreview() { previewReady = false; }
-        function cancel() { busy = false; clearPreview(); }
-        function applyPreview() { ++applied; clearPreview(); return ""; }
+        function cancel() {
+            busy = false;
+            clearPreview();
+        }
+        function applyPreview() {
+            ++applied;
+            clearPreview();
+            return "";
+        }
         function exportAssets(path, down, up) { return ""; }
         function importMap(path, placement, view, x, y, z) { busy = true; }
     }
     property QtObject generatorProfiles: QtObject {
         property var profiles: []
         function load(id) { return profiles.find(p=>p.id===id); }
-        function save(profile,id) { const p=Object.assign({},profile); p.id=id || "new"; profiles=[p]; return {success:true,profile:p}; }
-        function remove(id) { profiles=[]; return {success:true}; }
+        function save(profile, id) {
+            const p = Object.assign({}, profile);
+            p.id = id || "new";
+            profiles = [p];
+            return { success: true, profile: p };
+        }
+        function remove(id) {
+            profiles = [];
+            return { success: true };
+        }
         function importProfile(path) { return {success:false,error:"Test"}; }
         function exportProfile(profile,path) { return {success:true}; }
     }
@@ -129,9 +189,18 @@ QtObject {
         property string lastMode: ""
         signal finished(var result)
         function generatorScripts(directory) { return ["test30.lua"]; }
-        function run(path, mode, seed) { lastMode = mode; busy = true; }
-        function runProfile(profile,info) { lastMode="profile"; busy=true; }
-        function cancel() { busy = false; finished({success: false, error: "Cancelled"}); }
+        function run(path, mode, seed) {
+            lastMode = mode;
+            busy = true;
+        }
+        function runProfile(profile, info) {
+            lastMode = "profile";
+            busy = true;
+        }
+        function cancel() {
+            busy = false;
+            finished({ success: false, error: "Cancelled" });
+        }
     }
     property var hotkeys: QtObject {
         property var commands: []
@@ -158,7 +227,10 @@ QtObject {
         property int redoCount: 0
         property var fileHeader: ({success: false})
         function inspectFileHeader(path) { return fileHeader; }
-        function reportLoadingProgress(value, stage) { loadingProgress = value; loadingStage = stage; }
+        function reportLoadingProgress(value, stage) {
+            loadingProgress = value;
+            loadingStage = stage;
+        }
         function finishLoading(success) { loading = false; }
         signal mapChanged()
     }
@@ -193,10 +265,22 @@ QtObject {
         function classicItemTextLines(text) { return text.split("\n"); }
         function setUiColor(key, value) {
             if (!/^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/.test(value)) return false;
-            const copy = Object.assign({}, colorOverrides); copy[key] = value; colorOverrides = copy; colorsChanged(); return true;
+            const copy = Object.assign({}, colorOverrides);
+            copy[key] = value;
+            colorOverrides = copy;
+            colorsChanged();
+            return true;
         }
-        function resetUiColor(key) { const copy = Object.assign({}, colorOverrides); delete copy[key]; colorOverrides = copy; colorsChanged(); }
-        function resetUiColors() { colorOverrides = ({}); colorsChanged(); }
+        function resetUiColor(key) {
+            const copy = Object.assign({}, colorOverrides);
+            delete copy[key];
+            colorOverrides = copy;
+            colorsChanged();
+        }
+        function resetUiColors() {
+            colorOverrides = {};
+            colorsChanged();
+        }
     }
     property QtObject fileTools: QtObject {
         property string text: ""
@@ -234,6 +318,7 @@ QtObject {
         function isCustomOnly(kind, name) { return false }
         function itemsFor(kind, name) { return [] }
         function monstersFor(name) { return [] }
+        function entriesFor(kind, name) { return itemsFor(kind, name) }
         function newTileset(kind, name) { return true }
         function deleteTileset(kind, name) { return true }
     }

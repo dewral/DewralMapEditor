@@ -311,11 +311,12 @@ XML material files of [OTAcademy/RME](https://github.com/OTAcademy/RME) and
 No client files are copied.
 
 ```powershell
-python scripts/import-rme-data.py --rme C:\path\to\RME
+python scripts/import-rme-data.py --rme C:\path\to\RME --materials-only
 ```
 
-writes `brushes.json`, `tilesets.json`, `items.xml` and `creatures.xml` for
-7.60 to 10.98. RME has no separate material sets for 7.72, 7.80 and 7.92, so
+refreshes `brushes.json` and `tilesets.json` for 7.40 to 13.30 and keeps local DME
+prefabs. Omit `--materials-only` to refresh `items.xml` and `creatures.xml` as
+well. RME has no separate material sets for 7.72, 7.80 and 7.92, so
 those use the 7.60 set.
 
 ```powershell

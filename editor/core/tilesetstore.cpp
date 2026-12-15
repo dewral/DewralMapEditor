@@ -30,6 +30,12 @@ void TilesetStore::clear()
 }
 
 namespace {
+int entryServerId(const QVariant &entry)
+{
+    return entry.metaType().id() == QMetaType::QVariantMap
+        ? entry.toMap().value(QStringLiteral("id")).toInt() : entry.toInt();
+}
+
 constexpr const char *kCategories[] = {
     "terrain", "doodad", "item", "raw", "collection", "door"
 };
@@ -54,7 +60,10 @@ bool TilesetStore::loadJson()
         for (auto it = catObj.begin(); it != catObj.end(); ++it) {
             if (!it.value().isArray()) continue;
             QVariantList ids;
-            for (const QJsonValue &v : it.value().toArray()) ids.append(v.toInt());
+            for (const QJsonValue &v : it.value().toArray()) {
+                const QVariant entry = v.isObject() ? QVariant(v.toObject().toVariantMap()) : QVariant(v.toInt());
+                if (entryServerId(entry) > 0) ids.append(entry);
+            }
             m_names[cat].append(it.key());
             m_items[cat][it.key()] = ids;
             any = true;
@@ -96,9 +105,7 @@ bool TilesetStore::saveJson()
         QJsonObject catObj;
         const auto &itemsForCat = m_items.value(cat);
         for (const QString &name : *namesIt) {
-            QJsonArray arr;
-            for (const QVariant &id : itemsForCat.value(name)) arr.append(id.toInt());
-            catObj.insert(name, arr);
+            catObj.insert(name, QJsonArray::fromVariantList(itemsForCat.value(name)));
         }
         root.insert(cat, catObj);
     }
@@ -158,10 +165,27 @@ QStringList TilesetStore::namesFor(const QString &category) const
     return names;
 }
 
-QVariantList TilesetStore::itemsFor(const QString &category, const QString &name) const
+QVariantList TilesetStore::entriesFor(const QString &category, const QString &name) const
 {
     if (category == QLatin1String("raw") && name == QLatin1String("Others")) return m_rawOthers;
     return m_items.value(category).value(name);
+}
+
+QVariantList TilesetStore::itemsFor(const QString &category, const QString &name) const
+{
+    if (category == QLatin1String("raw") && name == QLatin1String("Others")) return m_rawOthers;
+    const auto entries = entriesFor(category, name);
+    QVariantList ids;
+    QSet<int> seen;
+    ids.reserve(entries.size());
+    for (const QVariant &entry : entries) {
+        const int id = entryServerId(entry);
+        if (!seen.contains(id)) {
+            ids.append(id);
+            seen.insert(id);
+        }
+    }
+    return ids;
 }
 
 QString TilesetStore::tilesetForItem(const QString &category, int serverId) const
@@ -174,7 +198,7 @@ QString TilesetStore::tilesetForItem(const QString &category, int serverId) cons
         if (category == QLatin1String("raw") && name == QLatin1String("Others")) continue;
         const QVariantList items = categoryItems->value(name);
         for (const QVariant &item : items)
-            if (item.toInt() == serverId) return name;
+            if (entryServerId(item) == serverId) return name;
     }
     return category == QLatin1String("raw") && m_rawOtherIds.contains(serverId) ? QStringLiteral("Others") : QString();
 }
@@ -349,11 +373,11 @@ bool TilesetStore::removeItem(const QString &category, const QString &name, int 
         setErrorString(QStringLiteral("RAW Others is managed automatically. Choose a named RAW tileset."));
         return false;
     }
-    if (!m_items.value(category).value(name).contains(serverId)) return false;
+    if (!itemsFor(category, name).contains(serverId)) return false;
     const auto oldNames = m_names;
     const auto oldItems = m_items;
     QVariantList &list = m_items[category][name];
-    list.removeAll(QVariant(serverId));
+    list.removeIf([serverId](const QVariant &entry) { return entryServerId(entry) == serverId; });
     if (!saveJson()) {
         m_names = oldNames;
         m_items = oldItems;
@@ -453,7 +477,7 @@ void TilesetStore::rebuildRawOthers()
     } else {
         const auto raw = m_items.value(QStringLiteral("raw"));
         for (const auto &value : raw.value(QStringLiteral("Others"))) {
-            const int id = value.toInt();
+            const int id = entryServerId(value);
             if (id > 0 && !m_rawOtherIds.contains(id)) {
                 m_rawOthers.append(id); m_rawOtherIds.insert(id);
             }

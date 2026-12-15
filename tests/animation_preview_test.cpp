@@ -27,9 +27,10 @@ void sprites(QByteArray &b, int version, int width, int layers, int px, int py, 
 QByteArray fixture(int version)
 {
     QByteArray b;
-    u32(b, 0x12345678); u16(b, 100); u16(b, 0); u16(b, 1); u16(b, 1);
+    u32(b, 0x12345678); u16(b, 101); u16(b, 0); u16(b, 1); u16(b, 1);
     b.append(char(0)); u16(b, 100); // Ground with spatial variation.
     sprites(b, version, 1, 1, 2, 2, 1, 1, 10);
+    sprites(b, version, 2, 2, 2, 2, 2, 3, 1000);
     b.append(char(version >= 1010 ? 25 : 24)); u16(b, 6); u16(b, 8);
     sprites(b, version, 2, 2, 2, 2, 2, 3, 100);
     sprites(b, version, 1, 1, 3, 3, 1, 1, 500);
@@ -53,6 +54,12 @@ int main(int argc, char **argv)
         CHECK(reader.animationIds(false) == QVariantList{1});
         CHECK(reader.animationIds(true) == QVariantList{1});
         CHECK(reader.previewGroundIds() == QVariantList{100});
+        const auto itemFrame = reader.itemAssetPreview(1, 2, 1, 0, 1);
+        CHECK(itemFrame.value("width").toInt() == 2 && itemFrame.value("layers").toInt() == 2);
+        CHECK(itemFrame.value("frame").toInt() == 2 && itemFrame.value("frames").toInt() == 3);
+        CHECK(itemFrame.value("ids").toList() == (QVariantList{1084u, 1085u, 1086u, 1087u}));
+        CHECK(reader.itemAssetPreview(0, 0, 1, 1, 0).value("ids").toList() == QVariantList{13u});
+        CHECK(reader.itemAssetPreview(-1, 0, 0, 0, 0).isEmpty());
         CHECK(reader.missileById(1) && !reader.missileById(0) && !reader.missileById(2));
         const auto first = reader.animationPreview(false, 1, 0, 0);
         CHECK(first.value("width").toInt() == 2 && first.value("layers").toInt() == 2);

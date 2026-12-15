@@ -36,89 +36,198 @@ DmeWindow {
     }
 
     function toolEnvironment() {
-        return ({activityLoader: activityLoader, aiMapAssistantLoader: aiMapAssistantLoader, app: app, browseFieldLoader: browseFieldLoader, brushEditorLoader: brushEditorLoader, cleanupLoader: cleanupLoader, colorizeLoader: colorizeLoader, containerDialog: containerDialog, containerLoader: containerLoader, creatureManagerLoader: creatureManagerLoader, customMapGeneratorLoader: customMapGeneratorLoader, dungeonGeneratorLoader: dungeonGeneratorLoader, exportMinimapLoader: exportMinimapLoader, findItemLoader: findItemLoader, gotoPosLoader: gotoPosLoader, groundClusterGeneratorLoader: groundClusterGeneratorLoader, importMapLoader: importMapLoader, luaGeneratorLoader: luaGeneratorLoader, mapPropsLoader: mapPropsLoader, newMapLoader: newMapLoader, numberedZonesLoader: numberedZonesLoader, palette: palette, prefs: prefs, propsDialog: propsDialog, propsDialogLoader: propsDialogLoader, searchResultsLoader: searchResultsLoader, selectionItemLoader: selectionItemLoader, statsLoader: statsLoader, terrainGeneratorLoader: terrainGeneratorLoader, themeLoader: themeLoader, tileMapGenDialog: tileMapGenDialog, tileMapGenLoader: tileMapGenLoader, townsLoader: townsLoader, waypointsLoader: waypointsLoader, weatherLoader: weatherLoader, workspace: workspace});
+        return {
+            activityLoader: activityLoader,
+            aiMapAssistantLoader: aiMapAssistantLoader,
+            app: app,
+            browseFieldLoader: browseFieldLoader,
+            brushEditorLoader: brushEditorLoader,
+            cleanupLoader: cleanupLoader,
+            colorizeLoader: colorizeLoader,
+            containerDialog: containerDialog,
+            containerLoader: containerLoader,
+            creatureManagerLoader: creatureManagerLoader,
+            customMapGeneratorLoader: customMapGeneratorLoader,
+            dungeonGeneratorLoader: dungeonGeneratorLoader,
+            exportMinimapLoader: exportMinimapLoader,
+            findItemLoader: findItemLoader,
+            gotoPosLoader: gotoPosLoader,
+            groundClusterGeneratorLoader: groundClusterGeneratorLoader,
+            importMapLoader: importMapLoader,
+            luaGeneratorLoader: luaGeneratorLoader,
+            mapPropsLoader: mapPropsLoader,
+            newMapLoader: newMapLoader,
+            numberedZonesLoader: numberedZonesLoader,
+            palette: palette,
+            prefs: prefs,
+            propsDialog: propsDialog,
+            propsDialogLoader: propsDialogLoader,
+            searchResultsLoader: searchResultsLoader,
+            selectionItemLoader: selectionItemLoader,
+            statsLoader: statsLoader,
+            terrainGeneratorLoader: terrainGeneratorLoader,
+            themeLoader: themeLoader,
+            tileMapGenDialog: tileMapGenDialog,
+            tileMapGenLoader: tileMapGenLoader,
+            townsLoader: townsLoader,
+            waypointsLoader: waypointsLoader,
+            weatherLoader: weatherLoader,
+            workspace: workspace
+        };
     }
     property int smokeDocumentTiles: 0
     property bool smokeCreateDialog: false
     property int smokeDocumentVersion: 860
     function smokeDocumentStep(step, secondPath) {
-        const docs=Backend.docMgr;
-        console.log("DOCUMENT_STEP",step,"count",docs.count);
-        if(step===0) {
-            if(!docs.current.loaded && !docs.current.newMap(512,512,860,2,22))return false;
-            smokeDocumentVersion=docs.current.suggestedClientVersion();
-            smokeDocumentTiles=docs.current.tileCount;
-            app.started=true; workspace.visible=true;
-            root.editorPresented=true;root.opacity=1;root.show();
-        } else if(step===1) {
-            if(secondPath) { startupScreen.beginLoadMap(secondPath,String(smokeDocumentVersion)); }
-            else { docs.newDocument(); if(!docs.current.newMap(512,512,smokeDocumentVersion,2,22))return false; }
-        } else if(step===2) { if(docs.count!==2)return false; docs.currentIndex=0; }
-        else if(step===3) { if(docs.current.tileCount!==smokeDocumentTiles)return false; docs.currentIndex=1; }
-        else if(step===4) {
-            smokeCreateDialog=app.loadedClientKey!=="";
-            if(smokeCreateDialog)newMapDialog.open();
-            else { docs.newDocument(); if(!docs.current.newMap(256,256,smokeDocumentVersion,2,22))return false; }
-        }
-        else if(step===5) {
-            if(!smokeCreateDialog)return true;
+        const docs = Backend.docMgr;
+        console.log("DOCUMENT_STEP", step, "count", docs.count);
+        if (step === 0) {
+            if (!docs.current.loaded && !docs.current.newMap(512, 512, 860, 2, 22)) return false;
+            smokeDocumentVersion = docs.current.suggestedClientVersion();
+            smokeDocumentTiles = docs.current.tileCount;
+            app.started = true;
+            workspace.visible = true;
+            root.editorPresented = true;
+            root.opacity = 1;
+            root.show();
+        } else if (step === 1) {
+            if (secondPath) {
+                startupScreen.beginLoadMap(secondPath, String(smokeDocumentVersion));
+            } else {
+                docs.newDocument();
+                if (!docs.current.newMap(512, 512, smokeDocumentVersion, 2, 22)) return false;
+            }
+        } else if (step === 2) {
+            if (docs.count !== 2) return false;
+            docs.currentIndex = 0;
+        } else if (step === 3) {
+            if (docs.current.tileCount !== smokeDocumentTiles) return false;
+            docs.currentIndex = 1;
+        } else if (step === 4) {
+            smokeCreateDialog = app.loadedClientKey !== "";
+            if (smokeCreateDialog) newMapDialog.open();
+            else {
+                docs.newDocument();
+                if (!docs.current.newMap(256, 256, smokeDocumentVersion, 2, 22)) return false;
+            }
+        } else if (step === 5) {
+            if (!smokeCreateDialog) return true;
             function findCreate(item) {
-                if(item.objectName==="newMapCreateButton")return item;
-                if(item.children)for(let i=0;i<item.children.length;++i){const found=findCreate(item.children[i]);if(found)return found;}
+                if (item.objectName === "newMapCreateButton") return item;
+                if (item.children)
+                    for (let i = 0; i < item.children.length; ++i) {
+                        const found = findCreate(item.children[i]);
+                        if (found) return found;
+                    }
                 return null;
             }
-            const button=findCreate(newMapLoader.item.contentItem);
-            if(!button)return false;
+            const button = findCreate(newMapLoader.item.contentItem);
+            if (!button) return false;
             button.clicked();
+        } else if (step === 6) {
+            if (docs.count !== 3) return false;
+            docs.currentIndex = 0;
+        } else if (step === 7) {
+            docs.closeDocument(2);
+        } else if (step === 8) {
+            docs.closeDocument(1);
+            if (docs.count !== 1 || !docs.current.loaded || docs.current.tileCount !== smokeDocumentTiles)
+                return false;
         }
-        else if(step===6) { if(docs.count!==3)return false; docs.currentIndex=0; }
-        else if(step===7) { docs.closeDocument(2); }
-        else if(step===8) { docs.closeDocument(1); if(docs.count!==1 || !docs.current.loaded || docs.current.tileCount!==smokeDocumentTiles)return false; }
         return true;
     }
     property int smokeWeatherUndoCount: 0
     function smokeWeatherRegions(path) {
-        const map=Backend.docMgr.current;
-        if(!map.newMap(512,512,860,2,22))return false;
-        workspace.mapView.placeItemAt(90,90,100);
-        for(let y=100;y<=110;++y)for(let x=100;x<=115;++x)workspace.mapView.placeItemAt(x,y,100);
-        if(!map.saveFile(path))return false;
-        smokeWeatherUndoCount=map.undoCount;
-        const layer=workspace.weatherRegions,doc=layer.document;
-        workspace.visible=true;
-        if(!doc || !doc.createRegion("smoke_swamp","Swamp weather"))return false;
-        doc.beginStroke();doc.paintRectangle(100,100,115,110,7,false);doc.paint(107,105,7,1,false,true);doc.endStroke();
-        if(doc.visibleRects(107,105,107,105,7).length!==0)return false;
-        doc.undoGeometry();if(doc.visibleRects(100,100,100,100,7).length!==0)return false;
-        doc.redoGeometry();if(doc.visibleRects(100,100,100,100,7).length===0)return false;
-        workspace.mapView.centerOnTile(107,105,7);
-        layer.editing=true;layer.openPanel();
-        if(!layer.smokePreview())return false;
-        root.width=1400;root.height=900;
-        root.visibility=Window.Windowed;root.editorPresented=true;root.opacity=1;
-        if(!map.saveFile(path))return false;smokeWeatherUndoCount=map.undoCount;
+        const map = Backend.docMgr.current;
+        if (!map.newMap(512, 512, 860, 2, 22)) return false;
+        workspace.mapView.placeItemAt(90, 90, 100);
+        for (let y = 100; y <= 110; ++y)
+            for (let x = 100; x <= 115; ++x) workspace.mapView.placeItemAt(x, y, 100);
+        if (!map.saveFile(path)) return false;
+        smokeWeatherUndoCount = map.undoCount;
+        const layer = workspace.weatherRegions,
+            doc = layer.document;
+        workspace.visible = true;
+        if (!doc || !doc.createRegion("smoke_swamp", "Swamp weather")) return false;
+        doc.beginStroke();
+        doc.paintRectangle(100, 100, 115, 110, 7, false);
+        doc.paint(107, 105, 7, 1, false, true);
+        doc.endStroke();
+        if (doc.visibleRects(107, 105, 107, 105, 7).length !== 0) return false;
+        doc.undoGeometry();
+        if (doc.visibleRects(100, 100, 100, 100, 7).length !== 0) return false;
+        doc.redoGeometry();
+        if (doc.visibleRects(100, 100, 100, 100, 7).length === 0) return false;
+        workspace.mapView.centerOnTile(107, 105, 7);
+        layer.editing = true;
+        layer.openPanel();
+        if (!layer.smokePreview()) return false;
+        root.width = 1400;
+        root.height = 900;
+        root.visibility = Window.Windowed;
+        root.editorPresented = true;
+        root.opacity = 1;
+        if (!map.saveFile(path)) return false;
+        smokeWeatherUndoCount = map.undoCount;
         console.log("WEATHER_REGIONS_UI_OK");
         return !map.dirty;
     }
     function prepareWeatherInput() {
-        const layer=workspace.weatherRegions;
-        layer.closePanel();layer.tool="square";layer.radius=0;layer.editing=true;
-        workspace.mapView.centerOnTile(107,105,7);layer.refresh();
-        const point=layer.mapToItem(null,(107-layer.originX+0.5)*workspace.mapView.tileSize,(105-layer.originY+0.5)*workspace.mapView.tileSize);
-        console.log("WEATHER_INPUT_POSITION",point.x,point.y,"visible",layer.visible,"size",layer.width,layer.height,"floor",workspace.mapView.floor,"loaded",Backend.otbmReader.loaded);
-        return {x:point.x,y:point.y};
+        const layer = workspace.weatherRegions;
+        layer.closePanel();
+        layer.tool = "square";
+        layer.radius = 0;
+        layer.editing = true;
+        workspace.mapView.centerOnTile(107, 105, 7);
+        layer.refresh();
+        const point = layer.mapToItem(
+            null,
+            (107 - layer.originX + 0.5) * workspace.mapView.tileSize,
+            (105 - layer.originY + 0.5) * workspace.mapView.tileSize
+        );
+        console.log(
+            "WEATHER_INPUT_POSITION",
+            point.x,
+            point.y,
+            "visible",
+            layer.visible,
+            "size",
+            layer.width,
+            layer.height,
+            "floor",
+            workspace.mapView.floor,
+            "loaded",
+            Backend.otbmReader.loaded
+        );
+        return { x: point.x, y: point.y };
     }
     function verifyWeatherInput(phase) {
-        const layer=workspace.weatherRegions,doc=layer.document;
-        const filled=doc.visibleRects(107,105,107,105,7).length>0;
-        console.log("WEATHER_INPUT_RESULT",phase,filled,"undo",Backend.docMgr.current.undoCount,smokeWeatherUndoCount);
-        if(Backend.docMgr.current.undoCount!==smokeWeatherUndoCount+(phase===0?1:0))return false;
-        if(phase===0)return filled;
-        if(phase===1)return !filled && doc.preview.rain===55 && doc.visibleRects(100,100,100,100,7).length>0;
-        if(layer.editing)return false;
-        layer.openPanel();layer.startTimedSmoke();console.log("WEATHER_REGIONS_INPUT_OK");return true;
+        const layer = workspace.weatherRegions,
+            doc = layer.document;
+        const filled = doc.visibleRects(107, 105, 107, 105, 7).length > 0;
+        console.log(
+            "WEATHER_INPUT_RESULT",
+            phase,
+            filled,
+            "undo",
+            Backend.docMgr.current.undoCount,
+            smokeWeatherUndoCount
+        );
+        if (Backend.docMgr.current.undoCount !== smokeWeatherUndoCount + (phase === 0 ? 1 : 0)) return false;
+        if (phase === 0) return filled;
+        if (phase === 1)
+            return !filled && doc.preview.rain === 55 && doc.visibleRects(100, 100, 100, 100, 7).length > 0;
+        if (layer.editing) return false;
+        layer.openPanel();
+        layer.startTimedSmoke();
+        console.log("WEATHER_REGIONS_INPUT_OK");
+        return true;
     }
-    function verifyWeatherTimeout() { const ok=workspace.weatherRegions.verifyTimedSmoke();if(ok)console.log("WEATHER_TEST_TIMEOUT_OK");return ok; }
+    function verifyWeatherTimeout() {
+        const ok = workspace.weatherRegions.verifyTimedSmoke();
+        if (ok) console.log("WEATHER_TEST_TIMEOUT_OK");
+        return ok;
+    }
     function smokeMapBrush() {
         if (!generationLibraryLoader.ensureLoaded()) return false;
         generationLibraryLoader.item.startOnMap();
@@ -133,24 +242,45 @@ DmeWindow {
         return tileMapGenLoader.status === Loader.Ready && tileMapGenLoader.item !== null;
     }
     function smokeSearchResults() {
-        const menu=workspace.mapContextMenu;
-        const entries=[];
-        for(let i=0;i<menu.count;++i) entries.push(menu.itemAt(i).text || "");
-        const copy=entries.indexOf("Copy");
-        const selectors=["Select Creature","Select Spawn","Select RAW","Select Wallbrush",
-            "Select Carpetbrush","Select Tablebrush","Select Doodadbrush","Select Doorbrush",
-            "Select Groundbrush","Select Collection","Select House"];
-        const first=entries.indexOf(selectors[0]);
-        if(entries[0]!=="Cut" || first<=entries.indexOf("Copy Item Name")
-            || entries[copy+1]!=="Paste" || entries[copy+2]!=="Delete") return false;
-        for(let i=0;i<selectors.length;++i) if(entries[first+i]!==selectors[i]) return false;
-        const properties=entries.findIndex(text=>text==="Properties" || text==="Spawn properties"
-            || text.indexOf("Creature properties -")===0);
-        if(properties!==first+selectors.length+1) return false;
+        const menu = workspace.mapContextMenu;
+        const entries = [];
+        for (let i = 0; i < menu.count; ++i) entries.push(menu.itemAt(i).text || "");
+        const copy = entries.indexOf("Copy");
+        const selectors = [
+            "Select Creature",
+            "Select Spawn",
+            "Select RAW",
+            "Select Wallbrush",
+            "Select Carpetbrush",
+            "Select Tablebrush",
+            "Select Doodadbrush",
+            "Select Doorbrush",
+            "Select Groundbrush",
+            "Select Collection",
+            "Select House"
+        ];
+        const first = entries.indexOf(selectors[0]);
+        if (
+            entries[0] !== "Cut" ||
+            first <= entries.indexOf("Copy Item Name") ||
+            entries[copy + 1] !== "Paste" ||
+            entries[copy + 2] !== "Delete"
+        )
+            return false;
+        for (let i = 0; i < selectors.length; ++i) if (entries[first + i] !== selectors[i]) return false;
+        const properties = entries.findIndex(
+            text =>
+                text === "Properties" ||
+                text === "Spawn properties" ||
+                text.indexOf("Creature properties -") === 0
+        );
+        if (properties !== first + selectors.length + 1) return false;
         searchResultsDialog.openSearch("unique", false);
-        let valid = searchResultsVisible && searchResultsLoader.item !== null
-            && searchResultsLoader.item.parent === searchResultsHost
-            && searchResultsLoader.item.width === searchResultsHost.width;
+        let valid =
+            searchResultsVisible &&
+            searchResultsLoader.item !== null &&
+            searchResultsLoader.item.parent === searchResultsHost &&
+            searchResultsLoader.item.width === searchResultsHost.width;
         const previousWidth = width;
         const previousPreview = prefs.showIngamePreviewWindow;
         const previousSide = prefs.ingamePreviewDockSide;
@@ -159,8 +289,11 @@ DmeWindow {
             prefs.showIngamePreviewWindow = true;
             for (const side of ["left", "right"]) {
                 prefs.ingamePreviewDockSide = side;
-                valid = valid && mapLeft + mapRight < width
-                    && (!compactSearchDock || previewDockHost.y >= searchResultsHost.y + searchResultsHost.height);
+                valid =
+                    valid &&
+                    mapLeft + mapRight < width &&
+                    (!compactSearchDock ||
+                        previewDockHost.y >= searchResultsHost.y + searchResultsHost.height);
             }
         }
         prefs.showIngamePreviewWindow = previousPreview;
@@ -434,7 +567,10 @@ DmeWindow {
     MainMenuBar {
         enabled: !root.clientBusy && !app.saving
         id: menuBar
-        onActivityRequested: { if (!activityLoader.ensureLoaded()) return false; activityLoader.item.open(); }
+        onActivityRequested: {
+            if (!activityLoader.ensureLoaded()) return false;
+            activityLoader.item.open();
+        }
         menuLeftInset: 8
         menuVerticalOffset: (root.fluentTitleHeight / 2)
         width: implicitWidth
@@ -496,7 +632,10 @@ DmeWindow {
     Shortcut {
         sequence: Backend.hotkeys.activeBindings.redo_alternative
         enabled: !root.objectMode && (workspace.mapView.weatherEditing ? workspace.mapView.weatherDocument.canRedoGeometry : Backend.otbmReader.redoCount > 0)
-        onActivated: { if(workspace.mapView.weatherEditing)workspace.mapView.weatherDocument.redoGeometry();else workspace.mapView.redo(); }
+        onActivated: {
+            if (workspace.mapView.weatherEditing) workspace.mapView.weatherDocument.redoGeometry();
+            else workspace.mapView.redo();
+        }
     }
 
     Shortcut {
@@ -555,9 +694,18 @@ DmeWindow {
         height: visible ? implicitHeight : 0
         settings: prefs
         brushDragActive: root.brushDragging
-        onToolsDockDragStarted: { root.dockDragKind = "tools"; root.brushDragging = true; }
-        onToolsDoorsRequested: { prefs.paletteCollapsed = false; palette.selectKind("Door Palette"); }
-        onBrushDockDragStarted: { root.dockDragKind = "brush"; root.brushDragging = true; }
+        onToolsDockDragStarted: {
+            root.dockDragKind = "tools";
+            root.brushDragging = true;
+        }
+        onToolsDoorsRequested: {
+            prefs.paletteCollapsed = false;
+            palette.selectKind("Door Palette");
+        }
+        onBrushDockDragStarted: {
+            root.dockDragKind = "brush";
+            root.brushDragging = true;
+        }
         onBrushDockDragMoved: (x,y) => { root.brushDragX = x; root.brushDragY = y; }
         onBrushDockDragFinished: (x,y) => root.finishBrushDock(x,y)
         onBrushDockDragCanceled: root.brushDragging = false
@@ -669,8 +817,14 @@ DmeWindow {
         id: palette
         floating: paletteDock.side === "floating"
         brushDockSettings: prefs
-        onToolsDockDragStarted: { root.dockDragKind = "tools"; root.brushDragging = true; }
-        onBrushDockDragStarted: { root.dockDragKind = "brush"; root.brushDragging = true; }
+        onToolsDockDragStarted: {
+            root.dockDragKind = "tools";
+            root.brushDragging = true;
+        }
+        onBrushDockDragStarted: {
+            root.dockDragKind = "brush";
+            root.brushDragging = true;
+        }
         onBrushDockDragMoved: (x,y) => { root.brushDragX = x; root.brushDragY = y; }
         onBrushDockDragFinished: (x,y) => root.finishBrushDock(x,y)
         onBrushDockDragCanceled: root.brushDragging = false
@@ -1046,7 +1200,10 @@ DmeWindow {
     }
     QtObject {
         id: generationLibraryDialog
-        function open() { if (!generationLibraryLoader.ensureLoaded()) return false; generationLibraryLoader.item.startOnMap(); }
+        function open() {
+            if (!generationLibraryLoader.ensureLoaded()) return false;
+            generationLibraryLoader.item.startOnMap();
+        }
     }
     LazyToolHost {
         id: generationLibraryLoader
@@ -1056,7 +1213,10 @@ DmeWindow {
     }
     QtObject {
         id: tileMapGenDialog
-        function open() { if (!tileMapGenLoader.ensureLoaded()) return false; tileMapGenLoader.item.open(); }
+        function open() {
+            if (!tileMapGenLoader.ensureLoaded()) return false;
+            tileMapGenLoader.item.open();
+        }
     }
     LazyToolHost {
         id: tileMapGenLoader
@@ -1226,7 +1386,9 @@ DmeWindow {
     QtObject {
         id: animationPreviewDialog
         function open() {
-            if (animationPreviewLoader.ensureLoaded()) animationPreviewLoader.item["open"]();
+            if (!animationPreviewLoader.ensureLoaded()) return;
+            animationPreviewLoader.item["category"] = 2;
+            animationPreviewLoader.item["open"]();
         }
     }
     LazyToolHost {

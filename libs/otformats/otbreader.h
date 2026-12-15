@@ -140,6 +140,8 @@ public:
     Q_INVOKABLE int rotateToForServerId(int serverId) const;
     Q_INVOKABLE QVariantMap detailsAt(int row) const;
     Q_INVOKABLE QVariantMap findItems(const QVariantMap &query) const;
+    Q_INVOKABLE QVariantList assetItemRows(const QString &query) const;
+    Q_INVOKABLE QString assetItemName(int clientId) const;
 
 signals:
     void itemCountChanged();

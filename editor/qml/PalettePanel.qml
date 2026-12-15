@@ -309,7 +309,7 @@ Rectangle {
             return currentCategory === "collection" && currentSubName !== ""
                     ? Backend.tilesetStore.monstersFor(currentSubName) : [];
         }
-        readonly property bool mixedCollection: collectionMonsters.length > 0 && !!currentIds && currentIds.length > 0
+        readonly property bool mixedCollection: collectionMonsters.length > 0 && !!currentEntries && currentEntries.length > 0
         readonly property bool showingCollectionMonsters: collectionMonsters.length > 0
                 && (collectionMonstersSelected || !mixedCollection)
         readonly property bool showingCreatures: creatureMode || showingCollectionMonsters
@@ -361,10 +361,15 @@ Rectangle {
 
         property bool canDeleteCurrentTileset: {
             const _r = Backend.tilesetStore.revision;
-            return currentSubName !== "" && (currentKind === "My Palettes" || (currentCategory !== "" && Backend.tilesetStore.isCustomOnly(currentCategory, currentSubName)));
+            return (
+                currentSubName !== "" &&
+                (currentKind === "My Palettes" ||
+                    (currentCategory !== "" &&
+                        Backend.tilesetStore.isCustomOnly(currentCategory, currentSubName)))
+            );
         }
 
-        property var currentIds: {
+        property var currentEntries: {
             const _r = Backend.tilesetStore.revision;
             if (currentKind === "Recent")
                 return app.recentBrushIds;
@@ -374,17 +379,17 @@ Rectangle {
                 return [];
             if (currentKind === "My Palettes")
                 return app.customPalettes[currentSubName] || [];
-            return Backend.tilesetStore.itemsFor(currentCategory, currentSubName);
+            return Backend.tilesetStore.entriesFor(currentCategory, currentSubName);
         }
-        onCurrentIdsChanged: {
-            if (currentIds === null) {
+        onCurrentEntriesChanged: {
+            if (currentEntries === null) {
                 paletteFilter.mode = "all";
                 return;
             }
-            if (quickCollection)
-                paletteFilter.setOrderedIds(currentIds);
+            if (quickCollection || (currentCategory !== "" && !(currentCategory === "raw" && currentSubName === "Others")))
+                paletteFilter.setOrderedIds(currentEntries);
             else
-                paletteFilter.setIds(currentIds);
+                paletteFilter.setIds(currentEntries);
         }
 
         property string pendingSearchText: ""
@@ -610,11 +615,20 @@ Rectangle {
                     contentItem: Canvas {
                         onPaint: {
                             const ctx = getContext("2d");
-                            ctx.reset(); ctx.strokeStyle = FluentColors.c("muted"); ctx.lineWidth = 1.5;
-                            const x = width / 2, y = height / 2;
-                            ctx.beginPath(); ctx.moveTo(x - 9, y - 8); ctx.lineTo(x + 9, y - 8);
-                            ctx.lineTo(x + 3, y - 1); ctx.lineTo(x + 3, y + 8);
-                            ctx.lineTo(x - 3, y + 5); ctx.lineTo(x - 3, y - 1); ctx.closePath(); ctx.stroke();
+                            ctx.reset();
+                            ctx.strokeStyle = FluentColors.c("muted");
+                            ctx.lineWidth = 1.5;
+                            const x = width / 2,
+                                y = height / 2;
+                            ctx.beginPath();
+                            ctx.moveTo(x - 9, y - 8);
+                            ctx.lineTo(x + 9, y - 8);
+                            ctx.lineTo(x + 3, y - 1);
+                            ctx.lineTo(x + 3, y + 8);
+                            ctx.lineTo(x - 3, y + 5);
+                            ctx.lineTo(x - 3, y - 1);
+                            ctx.closePath();
+                            ctx.stroke();
                         }
                     }
                     DmeMenu {
@@ -758,7 +772,7 @@ Rectangle {
                 app: paletteRoot.app
                 mapCtrl: paletteRoot.mapCtrl
                 // Do not materialize every RAW Others item in the hidden Doodad model.
-                itemIds: paletteCol.currentKind === "Doodad Palette" ? (paletteCol.currentIds || []) : []
+                itemIds: paletteCol.currentKind === "Doodad Palette" ? (paletteCol.currentEntries || []) : []
                 categoryName: paletteCol.currentKind === "Doodad Palette" ? paletteCol.currentSubName : ""
                 searchText: paletteFilter.searchText
                 onContextMenuRequested: serverId => {
@@ -1182,14 +1196,20 @@ Rectangle {
         function onBrushChanged() {
             if (paletteRoot.mapCtrl.brushServerId > 0) {
                 if (paletteCol.currentKind === "Doodad Palette") {
-                    const doodadRow = doodadGrid.rowForServerId(paletteRoot.mapCtrl.brushServerId);
+                    const doodadRow = doodadGrid.rowForServerId(
+                        paletteRoot.mapCtrl.brushServerId,
+                        paletteRoot.mapCtrl.activeMaterialBrush || ""
+                    );
                     if (doodadRow >= 0 && doodadGrid.currentIndex !== doodadRow) {
                         doodadGrid.currentIndex = doodadRow;
                         doodadGrid.positionViewAtIndex(doodadRow, GridView.Center);
                     }
                     return;
                 }
-                var row = paletteFilter.rowForServerId(paletteRoot.mapCtrl.brushServerId);
+                const name = paletteRoot.mapCtrl.activeMaterialBrush || "";
+                var row = paletteFilter.rowForServerId(paletteRoot.mapCtrl.brushServerId, name);
+                if (row < 0 && name !== "")
+                    row = paletteFilter.rowForServerId(paletteRoot.mapCtrl.brushServerId);
                 if (row >= 0 && grid.currentIndex !== row) {
                     grid.currentIndex = row;
                     grid.positionViewAtIndex(row, GridView.Center);

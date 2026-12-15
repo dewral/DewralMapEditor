@@ -1,7 +1,8 @@
 #ifndef PALETTEFILTER_H
 #define PALETTEFILTER_H
 
-#include <QSortFilterProxyModel>
+#include <QAbstractListModel>
+#include <QPointer>
 #include <QSet>
 #include <QHash>
 #include <QVariantList>
@@ -12,10 +13,11 @@ class SprReader;
 Q_MOC_INCLUDE("brushstore.h")
 Q_MOC_INCLUDE("sprreader.h")
 
-class PaletteFilter : public QSortFilterProxyModel
+class PaletteFilter : public QAbstractListModel
 {
     Q_OBJECT
     QML_NAMED_ELEMENT(PaletteFilter)
+    Q_PROPERTY(QAbstractItemModel *sourceModel READ sourceModel WRITE setSourceModel NOTIFY sourceModelChanged)
     Q_PROPERTY(QString mode READ mode WRITE setMode NOTIFY modeChanged)
     Q_PROPERTY(QString searchText READ searchText WRITE setSearchText NOTIFY searchTextChanged)
     Q_PROPERTY(BrushStore *brushStore READ brushStore WRITE setBrushStore NOTIFY brushStoreChanged)
@@ -26,6 +28,12 @@ class PaletteFilter : public QSortFilterProxyModel
 
 public:
     explicit PaletteFilter(QObject *parent = nullptr);
+
+    QAbstractItemModel *sourceModel() const { return m_sourceModel; }
+    void setSourceModel(QAbstractItemModel *model);
+    int rowCount(const QModelIndex &parent = QModelIndex()) const override;
+    QVariant data(const QModelIndex &index, int role = Qt::DisplayRole) const override;
+    QHash<int, QByteArray> roleNames() const override;
 
     QString mode() const { return m_mode; }
     void setMode(const QString &m);
@@ -47,10 +55,11 @@ public:
     Q_INVOKABLE void setIds(const QVariantList &ids);
     Q_INVOKABLE void setOrderedIds(const QVariantList &ids);
 
-    Q_INVOKABLE int rowForServerId(int serverId) const;
+    Q_INVOKABLE int rowForServerId(int serverId, const QString &brush = {}) const;
     Q_INVOKABLE int serverIdAtRow(int row) const;
 
 signals:
+    void sourceModelChanged();
     void modeChanged();
     void searchTextChanged();
     void brushStoreChanged();
@@ -59,17 +68,28 @@ signals:
     void useDoodadPreviewsChanged();
     void hideNamedItemsChanged();
 
-protected:
-    bool filterAcceptsRow(int sourceRow, const QModelIndex &sourceParent) const override;
-    bool lessThan(const QModelIndex &left, const QModelIndex &right) const override;
-
 private:
+    enum EntryRole { BrushNameRole = Qt::UserRole + 1000, BrushKindRole };
+    struct Row {
+        int sourceRow;
+        QString brush;
+        QString kind;
+    };
+
+    bool acceptsRow(const QModelIndex &index, const QString &brush, const QString &kind) const;
+    void rebuild();
+
+    QPointer<QAbstractItemModel> m_sourceModel;
+    QList<Row> m_rows;
+    QHash<int, int> m_firstRowsById;
+    QHash<QString, int> m_rowsByBrush;
+    QVariantList m_orderedEntries;
+    bool m_ordered = false;
     QString m_mode = QStringLiteral("all");
     QString m_search;
     int m_searchRangeFrom = -1;
     int m_searchRangeTo = -1;
     QSet<int> m_ids;
-    QHash<int, int> m_order;
     BrushStore *m_brushStore = nullptr;
     SprReader *m_sprReader = nullptr;
     bool m_hideInvisibleSprites = false;

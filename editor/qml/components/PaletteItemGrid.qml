@@ -31,7 +31,10 @@ Item {
         selection.clear();
     }
 
-    onCurrentKindChanged: { if (smoothScroll) smoothScroll.cancel(); clearSelection(); }
+    onCurrentKindChanged: {
+        if (smoothScroll) smoothScroll.cancel();
+        clearSelection();
+    }
     onVisibleChanged: {
         if (!visible)
             clearSelection();
@@ -82,12 +85,19 @@ Item {
             clip: true
             radius: 1
 
-            property bool isBrush: typeof serverId !== "undefined"
-                                   && root.mapCtrl.brushServerId === serverId
+            readonly property string brushName: typeof paletteBrushName === "undefined" ? "" : paletteBrushName
+            readonly property string brushKind: typeof paletteBrushKind === "undefined" ? "" : paletteBrushKind
+            readonly property string displayName: brushName || (typeof itemName !== "undefined" ? itemName : "")
+            readonly property bool isBrush: typeof serverId !== "undefined"
+                    && root.mapCtrl.brushServerId === serverId
+                    && ((brushName !== "" || brushKind === "raw")
+                        ? (root.mapCtrl.activeMaterialBrush || "") === brushName : true)
             readonly property bool selected: typeof serverId !== "undefined"
-                    && (root.selectedServerIds.length > 0 ? selection.contains(serverId) : isBrush)
-            property string doodadPreview: typeof serverId !== "undefined"
-                                           ? root.mapCtrl.doodadPreviewSource(serverId) : ""
+                    && (brushName === "" && root.selectedServerIds.length > 0 ? selection.contains(serverId) : isBrush)
+            property string doodadPreview: brushKind === "doodad"
+                    ? root.mapCtrl.doodadPreviewSourceForName(brushName)
+                    : (brushKind === "" && typeof serverId !== "undefined"
+                       ? root.mapCtrl.doodadPreviewSource(serverId) : "")
             color: selected
                    ? ((Colors.c("selectedCell")))
                    : (cellMouseArea.containsMouse
@@ -166,8 +176,7 @@ Item {
 
                 Text {
                     width: parent.width
-                    text: typeof itemName !== "undefined" && itemName.length > 0
-                          ? itemName : "Unnamed item"
+                    text: paletteCell.displayName || "Unnamed item"
                     color: "#F0F6FC"
                     elide: Text.ElideRight
                     font { pixelSize: 12; bold: true }
@@ -188,7 +197,7 @@ Item {
                 acceptedButtons: Qt.LeftButton | Qt.RightButton
                 cursorShape: Qt.PointingHandCursor
                 readonly property string itemTooltip: {
-                    const name = typeof itemName !== "undefined" ? itemName.trim() : "";
+                    const name = paletteCell.displayName.trim();
                     const ids = [];
                     if (typeof serverId !== "undefined") ids.push("Server ID: " + serverId);
                     if (typeof clientId !== "undefined" && clientId > 0) ids.push("Client ID: " + clientId);
@@ -210,14 +219,23 @@ Item {
                     if (typeof serverId === "undefined")
                         return;
                     grid.currentIndex = index;
+                    if (paletteCell.brushName !== "" && mouse.button === Qt.LeftButton
+                            && (mouse.modifiers & (Qt.ControlModifier | Qt.ShiftModifier)) === 0) {
+                        selection.clear();
+                        if (paletteCell.isBrush)
+                            root.mapCtrl.brushServerId = 0;
+                        else
+                            root.mapCtrl.useNamedPaletteBrush(paletteCell.brushKind, paletteCell.brushName, serverId);
+                        return;
+                    }
                     selection.select(serverId, index, mouse.modifiers, mouse.button === Qt.RightButton);
                     if (mouse.button === Qt.RightButton) {
                         root.contextMenuRequested(serverId);
                     } else if ((mouse.modifiers & (Qt.ControlModifier | Qt.ShiftModifier)) !== 0) {
                         return;
-                    } else if (root.mapCtrl.brushServerId === serverId) {
+                    } else if (paletteCell.isBrush) {
                         root.mapCtrl.brushServerId = 0;
-                    } else if (root.currentKind === "RAW Palette"
+                    } else if (paletteCell.brushKind === "raw" || root.currentKind === "RAW Palette"
                                || root.currentKind === "Item Palette"
                                || root.currentKind === "Collection Palette") {
                         root.mapCtrl.brushServerId = serverId;

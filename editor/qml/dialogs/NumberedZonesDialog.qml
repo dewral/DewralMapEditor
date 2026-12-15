@@ -41,6 +41,7 @@ DmeDialog {
     function paint() {
         mapView.numberedZoneId = zoneId.value;
         mapView.eraseMode = false;
+        mapView.selectionMode = false;
         mapView.activeZone = 64;
         mapView.showNumberedZones = true;
         close();

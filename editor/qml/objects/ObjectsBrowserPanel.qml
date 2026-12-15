@@ -61,7 +61,7 @@ Panel {
             id: searchField
             objectName: "objectSearch"
             Layout.fillWidth: true
-            placeholderText: owner.backend.category === 0 ? "Search: client ID, server ID or name…" : "Search: client ID…"
+            placeholderText: owner.backend.category === 0 ? "Search: client/server ID, name or range…" : "Search: client ID or range…"
             text: owner.objectSearchQuery
             onTextChanged: if (text.trim() !== owner.objectSearchQuery)
                 searchDelay.restart()

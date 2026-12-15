@@ -18,6 +18,7 @@
 #include <QRegularExpression>
 #include <algorithm>
 #include <climits>
+#include <limits>
 #include <type_traits>
 
 namespace ObjectEditor {
@@ -340,6 +341,13 @@ void EditorBackend::populateRows()
 
 bool EditorBackend::matchesQuery(const ClientItem &item) const
 {
+    if (m_queryRangeFrom >= 0) {
+        const int clientId = static_cast<int>(item.id);
+        if (clientId >= m_queryRangeFrom && clientId <= m_queryRangeTo) return true;
+        if (m_category != 0 || !m_project.otbLoaded()) return false;
+        const int serverId = m_project.otb()->serverIdForClientId(item.id);
+        return serverId > 0 && serverId >= m_queryRangeFrom && serverId <= m_queryRangeTo;
+    }
     if (QString::number(item.id).contains(m_query)) return true;
     if (m_category != 0 || !m_project.otbLoaded()) return false;
     const int serverId = m_project.otb()->serverIdForClientId(item.id);
@@ -365,6 +373,22 @@ void EditorBackend::notifySelection()
 void EditorBackend::filter(const QString &query, bool hideEmpty)
 {
     m_query = query.trimmed();
+    m_queryRangeFrom = -1;
+    m_queryRangeTo = -1;
+    static const QRegularExpression rangePattern(QStringLiteral("^\\s*([0-9]+)\\s*([+-])\\s*([0-9]+)\\s*$"));
+    const auto rangeMatch = rangePattern.match(m_query);
+    if (rangeMatch.hasMatch()) {
+        bool fromOk = false;
+        bool toOk = false;
+        const int from = rangeMatch.captured(1).toInt(&fromOk);
+        const int value = rangeMatch.captured(3).toInt(&toOk);
+        const bool isOffset = rangeMatch.captured(2) == QLatin1String("+");
+        if (fromOk && toOk && (!isOffset || value <= std::numeric_limits<int>::max() - from)) {
+            const int to = isOffset ? from + value : value;
+            m_queryRangeFrom = qMin(from, to);
+            m_queryRangeTo = qMax(from, to);
+        }
+    }
     m_hideEmpty = hideEmpty;
     rebuild();
     if (!m_visiblePositions.contains(m_selected)) m_selected = m_rows.isEmpty() ? -1 : m_rows.front();

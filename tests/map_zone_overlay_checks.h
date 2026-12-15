@@ -245,7 +245,14 @@ bool testNumberedZoneOverlays()
     view.undo();
     if (!require(map.tileAt(100, 100, 7)->zone_ids.contains(42), "Undo must restore moved zones"))
         return false;
+    view.setProperty("numberedZoneId", 99);
     view.setActiveZone(64);
+    if (!require(!view.selectionMode(), "Re-activating the numbered-zone brush must exit selection mode"))
+        return false;
+    stroke(Qt::NoModifier);
+    if (!require(map.tileAt(100, 100, 7)->zone_ids.contains(99),
+            "Re-activated numbered-zone brush must paint instead of selecting"))
+        return false;
     view.setShowNumberedZones(false);
     view.renderCollectNumberedZones(batches);
     for (const auto &batch : batches)

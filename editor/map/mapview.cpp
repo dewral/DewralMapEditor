@@ -727,7 +727,8 @@ void MapView::setActiveZone(int zone)
     const quint32 z = static_cast<quint32>(zone < 0 ? 0 : zone);
     if (z != 0 && m_groundClusterStampActive) cancelGroundClusterStamp();
     if (z != 0 && m_pathBuilder.active()) cancelPathBuilder();
-    if (m_editController.activeZone() == z) return;
+    const bool zoneChanged = m_editController.activeZone() != z;
+    if (!zoneChanged && !(z != 0 && m_editController.selectionMode())) return;
     m_editController.activeZone() = z;
     if (z != 0) {
 
@@ -746,13 +747,10 @@ void MapView::setActiveZone(int zone)
             m_brushController.doorBrushId() = 0;
             emit brushChanged();
         }
-        if (m_editController.selectionMode()) {
-            m_editController.selectionMode() = false;
-            emit selectionModeChanged();
-        }
+        if (m_editController.selectionMode()) setSelectionMode(false);
     }
     setCursor(z != 0 ? Qt::CrossCursor : Qt::ArrowCursor);
-    emit activeZoneChanged();
+    if (zoneChanged) emit activeZoneChanged();
     ++m_metadataOverlayVersion;
     emit contentUpdated();
     update();
@@ -779,7 +777,9 @@ void MapView::setSelectionMode(bool on)
     setCursor(on && m_selectionController.lassoMode()
             ? Qt::CrossCursor
             : (on ? Qt::ArrowCursor
-                  : (m_brushController.serverId() > 0 ? Qt::CrossCursor : Qt::ArrowCursor)));
+                  : ((m_brushController.serverId() > 0 || m_editController.activeZone() != 0)
+                          ? Qt::CrossCursor
+                          : Qt::ArrowCursor)));
     emit selectionModeChanged();
     emit contentUpdated();
     update();

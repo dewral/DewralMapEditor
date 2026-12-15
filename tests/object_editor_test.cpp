@@ -1648,6 +1648,71 @@ private slots:
     DatReader verify;verify.setClientVersion(1098);QVERIFY(verify.loadFile(dir.path()+"/output.dat"));
     QCOMPARE(verify.objectAt(0,0)->animation_data,original.animation_data);QCOMPARE(verify.objectAt(0,0)->extra_flags,original.extra_flags);
  }
+ void filtersObjectRanges(){
+    QTemporaryDir dir; QVERIFY(dir.isValid());
+    QFile dat(dir.path()+"/Tibia.dat"); QVERIFY(dat.open(QIODevice::WriteOnly));
+    QDataStream d(&dat); d.setByteOrder(QDataStream::LittleEndian);
+    // 6 items (client IDs 100..105), 3 outfits (IDs 1..3), 0 effects, 0 missiles
+    d<<quint32(0x12345678)<<quint16(105)<<quint16(3)<<quint16(0)<<quint16(0);
+    for(int i=0;i<9;++i){d<<quint8(255);for(int j=0;j<7;++j)d<<quint8(1);d<<quint16(1);}
+    dat.close();
+    QFile spr(dir.path()+"/Tibia.spr"); QVERIFY(spr.open(QIODevice::WriteOnly));
+    QDataStream s(&spr); s.setByteOrder(QDataStream::LittleEndian);
+    s<<quint32(0x1234)<<quint16(1)<<quint32(10)<<quint8(255)<<quint8(0)<<quint8(255)<<quint16(3076)<<quint16(0)<<quint16(1024);
+    for(int i=0;i<1024;++i)s<<quint8(230)<<quint8(90)<<quint8(20);
+    spr.close();
+    OtbReader otb; otb.newFile();
+    for(int cid=101;cid<=104;++cid) QVERIFY(otb.createItem(cid)>=0);
+    // Advance server IDs so client ID 105 maps to server ID 110 (distinct from client IDs 100..105)
+    for(int pad=0;pad<5;++pad) QVERIFY(otb.createItem(0)>=0);
+    QVERIFY(otb.createItem(105)>=0);
+    QVERIFY(otb.saveFile(dir.path()+"/items.otb"));
+
+    EditorBackend backend; QVERIFY2(backend.openFolder(dir.path(),860,false,dir.path()),qPrintable(backend.status()));
+    auto visibleIds=[&]{
+        QList<int> ids;
+        for(int r=0;r<backend.rowCount();++r) ids.append(backend.data(backend.index(r,0),EditorBackend::ObjectId).toInt());
+        return ids;
+    };
+    QCOMPARE(visibleIds(),(QList<int>{100,101,102,103,104,105}));
+
+    // Offset range: start+count
+    backend.filter("101+2",false);
+    QCOMPARE(visibleIds(),(QList<int>{101,102,103}));
+
+    // Explicit range: start-end (and with whitespace)
+    backend.filter(" 102 - 104 ",false);
+    QCOMPARE(visibleIds(),(QList<int>{102,103,104}));
+
+    // Reversed range: end-start
+    backend.filter("104-102",false);
+    QCOMPARE(visibleIds(),(QList<int>{102,103,104}));
+
+    // Zero offset matches single ID
+    backend.filter("103+0",false);
+    QCOMPARE(visibleIds(),(QList<int>{103}));
+
+    // Server ID range matches mapped item (client ID 105 -> server ID 110)
+    backend.filter("109-111",false);
+    QCOMPARE(visibleIds(),(QList<int>{105}));
+    backend.filter("108+2",false);
+    QCOMPARE(visibleIds(),(QList<int>{105}));
+
+    // Overflowing offset must not crash or wrap around
+    backend.filter("2147483647+10",false);
+    QCOMPARE(visibleIds(),QList<int>{});
+
+    // Outfits category range filter
+    backend.setCategory(1);
+    backend.filter("2-3",false);
+    QCOMPARE(visibleIds(),(QList<int>{2,3}));
+    backend.filter("1+1",false);
+    QCOMPARE(visibleIds(),(QList<int>{1,2}));
+
+    // Clearing filter restores all objects
+    backend.filter("",false);
+    QCOMPARE(visibleIds(),(QList<int>{1,2,3}));
+ }
 };
 QTEST_MAIN(EditorTests)
 #include "object_editor_test.moc"

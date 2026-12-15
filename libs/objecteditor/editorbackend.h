@@ -282,6 +282,7 @@ private:
     int m_selectionRevision = 0;
     bool m_hideEmpty = false, m_alpha = false, m_extended = false, m_durations = false, m_groups = false;
     QString m_query, m_folder, m_status = "Open a client folder to begin", m_log;
+    int m_queryRangeFrom = -1, m_queryRangeTo = -1;
     bool m_compiling = false;
     int m_compileProgress = 0;
     QString m_compileStage;

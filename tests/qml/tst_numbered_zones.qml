@@ -22,6 +22,7 @@ Item {
         property int numberedZoneId: 42
         property bool showNumberedZones: true
         property bool eraseMode: true
+        property bool selectionMode: true
         property int activeZone: 0
         property var calls: []
         property var position: null
@@ -47,6 +48,7 @@ Item {
             reader.numberedZonesEnabled = false;
             reader.names = {};
             map.numberedZoneId = 42;
+            map.selectionMode = true;
             map.activeZone = 0;
             map.calls = [];
             map.position = null;
@@ -69,6 +71,7 @@ Item {
             compare(map.numberedZoneId, 42);
             compare(map.activeZone, 64);
             compare(map.eraseMode, false);
+            compare(map.selectionMode, false);
             compare(dialog.visible, false);
         }
         function test_nameAndNavigate() {

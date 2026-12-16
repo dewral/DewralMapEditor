@@ -94,9 +94,14 @@ void removeMagenta(QImage &image)
 
 } // namespace
 
+quint64 EditorBackend::textureEditKey(int category, int row)
+{
+    return (quint64(quint32(category)) << 32) | quint32(row);
+}
+
 quint64 EditorBackend::textureEditKey() const
 {
-    return (quint64(quint32(m_category)) << 32) | quint32(m_selected);
+    return textureEditKey(m_category, m_selected);
 }
 
 bool EditorBackend::textureEditPending() const
@@ -116,9 +121,8 @@ bool EditorBackend::saveTextureEdit()
     if (!textureEditPending()) return false;
     const auto *current = m_project.dat()->objectAt(m_category, m_selected);
     if (!current) return false;
-    m_undo.push_back({m_category, m_selected, m_textureEdits.take(textureEditKey()), *current});
+    pushEdit({m_category, m_selected, m_textureEdits.take(textureEditKey()), *current});
     m_textureImportedSprites.remove(textureEditKey());
-    if (m_undo.size() > 100) m_undo.erase(m_undo.begin());
     refresh();
     message(QStringLiteral("Saved texture changes for object %1.").arg(current->id));
     return true;
@@ -130,7 +134,7 @@ bool EditorBackend::resetTextureEdit()
     const ClientItem before = m_textureEdits.take(textureEditKey());
     const QSet<quint32> imported = m_textureImportedSprites.take(textureEditKey());
     m_project.dat()->restoreObject(m_category, m_selected, before);
-    m_project.sprites()->discardImportedSprites(imported, m_project.dat()->usedSpriteIds());
+    m_project.sprites()->discardImportedSprites(imported, referencedSpriteIds());
     refresh();
     message(QStringLiteral("Reset texture changes for object %1.").arg(before.id));
     return true;
@@ -143,9 +147,8 @@ void EditorBackend::commitTextureEdits()
         const int category = int(it.key() >> 32);
         const int row = int(quint32(it.key()));
         const auto *current = m_project.dat()->objectAt(category, row);
-        if (current && current->id == it.value().id) m_undo.push_back({category, row, it.value(), *current});
+        if (current && current->id == it.value().id) pushEdit({category, row, it.value(), *current});
     }
-    if (m_undo.size() > 100) m_undo.erase(m_undo.begin(), m_undo.end() - 100);
     m_textureEdits.clear();
     m_textureImportedSprites.clear();
     refresh();

@@ -1,4 +1,5 @@
 #include <QtTest>
+#include <QSignalSpy>
 #include <QJSValue>
 #include <QTemporaryDir>
 #include <QDataStream>
@@ -34,7 +35,159 @@ private:
     s<<quint32(0x1234)<<quint16(1)<<quint32(10)<<quint8(255)<<quint8(0)<<quint8(255)<<quint16(3076)<<quint16(0)<<quint16(1024);
     for(int i=0;i<1024;++i)s<<quint8(230)<<quint8(90)<<quint8(20);
  }
+ /** Two 7.40 items: multi use, unpassable, offset without payload and an east hook; no pattern Z. */
+ void legacyFixture(const QString &folder) {
+    fixture(folder);
+    QFile dat(folder+"/Tibia.dat");QVERIFY(dat.open(QIODevice::WriteOnly));QDataStream d(&dat);d.setByteOrder(QDataStream::LittleEndian);
+    d<<quint32(0x12345678)<<quint16(101)<<quint16(0)<<quint16(0)<<quint16(0);
+    for(int i=0;i<2;++i){for(int flag:{0x05,0x0B,0x1B,0x14,0xFF})d<<quint8(flag);for(int j=0;j<6;++j)d<<quint8(1);d<<quint16(1);}
+ }
+ void serverFixture(const QString &folder) {
+    fixture(folder);
+    OtbReader otb;otb.newFile();QVERIFY(otb.createItem(101)>=0);
+    QVERIFY(otb.saveFile(folder+"/items.otb"));
+ }
 private slots:
+ void clientEditsUpdateOnlyTheirServerAttributes() {
+    QTemporaryDir dir;serverFixture(dir.path());
+    {
+        EditorBackend backend;QVERIFY(backend.openFolder(dir.path(),860,false,dir.path()));
+        QVERIFY(backend.setServerAttributes({{"unpassable",true},{"speed",150}}));
+        QVERIFY(backend.setValues({{"isStackable",true}}));
+        QVERIFY(backend.serverAttributes().value("stackable").toBool());
+        backend.undo();
+        QVERIFY(!backend.serverAttributes().value("stackable").toBool());
+        backend.redo();
+        QVERIFY(backend.serverAttributes().value("stackable").toBool());
+        QVERIFY(backend.setServerAttributes({{"stackable",false}}));
+        backend.undo();backend.redo();
+        QVERIFY(backend.setServerAttributes({{"stackable",true}}));
+        QVERIFY(backend.setTextureValue(0,"frames",2)==false);
+        QVERIFY(backend.setValues({{"frames",2}}));
+        QVERIFY2(backend.compile(),qPrintable(backend.status()));
+    }
+    EditorBackend reopened;QVERIFY(reopened.openFolder(dir.path(),860,false,dir.path()));
+    const QVariantMap attributes=reopened.serverAttributes();
+    QVERIFY(attributes.value("unpassable").toBool());
+    QCOMPARE(attributes.value("speed").toInt(),150);
+    QVERIFY(attributes.value("stackable").toBool());
+    QVERIFY(attributes.value("animation").toBool());
+ }
+ void reloadFollowsObjectBuilderRules() {
+    QTemporaryDir dir;serverFixture(dir.path());
+    EditorBackend backend;QVERIFY(backend.openFolder(dir.path(),860,false,dir.path()));
+    QVERIFY(backend.setValues({{"isVertical",true},{"lensHelp",1112},{"isWritable",true},{"writableOnce",true},{"maxTextLength",40}}));
+    backend.reloadItemAttributes();
+    const QVariantMap attributes=backend.serverAttributes();
+    QVERIFY(attributes.value("hookSouth").toBool());
+    QVERIFY(!attributes.value("hookEast").toBool());
+    QVERIFY(attributes.value("readable").toBool());
+    QCOMPARE(attributes.value("maxReadLength").toInt(),40);
+    QCOMPARE(attributes.value("maxReadWriteLength").toInt(),0);
+    QVERIFY(backend.compile());
+    NodeFileReader file;QVERIFY(file.loadFile(dir.path()+"/items.otb",{QByteArrayLiteral("OTBI"),QByteArray(4,'\0')}));
+    BinaryNode item=file.rootNode().children().first();
+    quint8 group=0;quint32 flags=0;QVERIFY(item.getU8(group));QVERIFY(item.getU32(flags));
+    QVERIFY(flags&(1u<<18));
+    QVERIFY(!(flags&(1u<<17)));
+ }
+ void newServerItemsGetUnusedIdsAndGroups() {
+    QTemporaryDir dir;fixture(dir.path());
+    OtbReader otb;otb.newFile();const int row=otb.createItem(101);
+    QVERIFY(otb.setValue(0,"serverId",501));QVERIFY(otb.setValue(row,"serverId",500));
+    QVERIFY(otb.saveFile(dir.path()+"/items.otb"));
+    EditorBackend backend;QVERIFY(backend.openFolder(dir.path(),860,false,dir.path()));
+    QVERIFY(backend.setValues({{"isGround",true},{"groundSpeed",120}}));
+    backend.create(true);
+    QCOMPARE(backend.serverId(),502);
+    QCOMPARE(backend.serverAttributes().value("groupId").toInt(),1);
+    QCOMPARE(backend.serverAttributes().value("speed").toInt(),120);
+ }
+ void serverAttributesPasteOntoAnotherItem() {
+    QTemporaryDir dir;serverFixture(dir.path());
+    EditorBackend backend;QVERIFY(backend.openFolder(dir.path(),860,false,dir.path()));
+    QVERIFY(backend.setServerAttributes({{"speed",150}}));QVERIFY(backend.copyServerAttributes());
+    backend.select(1);const int serverId=backend.serverId();
+    QVERIFY(backend.pasteServerAttributes());
+    QCOMPARE(backend.serverId(),serverId);
+    QCOMPARE(backend.serverAttributes().value("speed").toInt(),150);
+ }
+ void undoNeverRestoresDiscardedSprites() {
+    QTemporaryDir dir;fixture(dir.path());
+    EditorBackend backend;QVERIFY(backend.openFolder(dir.path(),860));
+    QImage image(32,32,QImage::Format_ARGB32);image.fill(Qt::red);const QString file=dir.path()+"/red.png";QVERIFY(image.save(file));
+    QVERIFY(backend.importObjectImage(file,0,0,0,0,0,0));
+    QVERIFY(backend.setValuesForObject(0,100,{{"isContainer",true}}));
+    QVERIFY(backend.resetTextureEdit());
+    QVERIFY(!backend.canUndo());
+    QCOMPARE(backend.spriteCount(),1);
+    QVERIFY(backend.importObjectImage(file,0,0,0,0,0,0));
+    QVERIFY(backend.copyObjectPart("object"));
+    QVERIFY(backend.resetTextureEdit());
+    QVERIFY(backend.pasteObjectPart("object"));
+    QVERIFY(backend.details().value("spriteIds").toList().at(0).toInt()<=backend.spriteCount());
+ }
+ void createAndRemoveAreUndoable() {
+    QTemporaryDir dir;serverFixture(dir.path());
+    EditorBackend backend;QVERIFY(backend.openFolder(dir.path(),860,false,dir.path()));
+    QSignalSpy removed(&backend,&EditorBackend::objectRemoved);
+    QVERIFY(backend.setServerAttributes({{"name","Kept"}}));
+    QVERIFY(backend.setValues({{"isContainer",true}}));
+    const int serverId=backend.serverId();
+    QVERIFY(backend.removeObject());
+    QCOMPARE(removed.size(),1);QCOMPARE(removed.at(0).at(1).toInt(),100);
+    QCOMPARE(backend.serverId(),-1);
+    backend.undo();
+    QCOMPARE(backend.serverId(),serverId);
+    QCOMPARE(backend.serverAttributes().value("name").toString(),"Kept");
+    QVERIFY(backend.details().value("isContainer").toBool());
+    backend.create(true);QCOMPARE(backend.count(),3);const int createdId=backend.serverId();
+    backend.undo();QCOMPARE(backend.count(),2);
+    backend.redo();QCOMPARE(backend.count(),3);QCOMPARE(backend.serverId(),createdId);
+    QVERIFY(backend.removeObject());QCOMPARE(backend.count(),2);
+    backend.undo();QCOMPARE(backend.count(),3);QCOMPARE(backend.serverId(),createdId);
+    QVERIFY(backend.details().value("isContainer").toBool());
+    backend.undo();backend.undo();
+    QVERIFY(!backend.details().value("isContainer").toBool());
+    QVERIFY(backend.compile());
+    EditorBackend reopened;QVERIFY(reopened.openFolder(dir.path(),860,false,dir.path()));
+    QCOMPARE(reopened.count(),2);QCOMPARE(reopened.serverId(),serverId);
+ }
+ void floorChangeUsesTheClientFlag_data() {
+    QTest::addColumn<int>("version");QTest::addColumn<int>("wire");
+    QTest::newRow("7.40")<<740<<0x11;QTest::newRow("7.72")<<772<<0x17;
+    QTest::newRow("7.80")<<780<<0x18;QTest::newRow("8.54")<<854<<0x18;
+ }
+ void floorChangeUsesTheClientFlag() {
+    QFETCH(int,version);QFETCH(int,wire);
+    QTemporaryDir dir;version<755?legacyFixture(dir.path()):fixture(dir.path());
+    {
+        EditorBackend backend;QVERIFY2(backend.openFolder(dir.path(),version),qPrintable(backend.status()));
+        QVERIFY(backend.setValues({{"floorChange",true}}));QVERIFY(backend.compile());
+    }
+    QFile dat(dir.path()+"/Tibia.dat");QVERIFY(dat.open(QIODevice::ReadOnly));dat.seek(12);
+    QVERIFY(dat.readAll().left(6).contains(char(wire)));
+    EditorBackend reopened;QVERIFY(reopened.openFolder(dir.path(),version));
+    QVERIFY(reopened.details().value("floorChange").toBool());
+ }
+ void client740RoundTrip() {
+    QTemporaryDir dir;legacyFixture(dir.path());
+    QFile dat(dir.path()+"/Tibia.dat");QVERIFY(dat.open(QIODevice::ReadOnly));const QByteArray original=dat.readAll();dat.close();
+    {
+        EditorBackend backend;QVERIFY2(backend.openFolder(dir.path(),740),qPrintable(backend.status()));
+        const QVariantMap details=backend.details();
+        QVERIFY(details.value("isUnpassable").toBool());QVERIFY(details.value("isUseable").toBool());
+        QVERIFY(details.value("isHorizontal").toBool());QVERIFY(details.value("hasOffset").toBool());
+        QCOMPARE(details.value("offsetX").toInt(),8);
+        QVERIFY(!backend.setValues({{"isGroundBorder",true}}));
+        QVERIFY(!backend.setValues({{"patternZ",2}}));
+        QVERIFY(backend.setValues({{"isGroundBorder",false},{"isOnBottom",true}}));
+        QVERIFY(backend.setValues({{"isOnBottom",false}}));
+        QVERIFY(backend.compile());
+    }
+    QVERIFY(dat.open(QIODevice::ReadOnly));
+    QCOMPARE(dat.readAll(),original);
+ }
  void initTestCase() { QQuickStyle::setStyle("Basic"); }
  void droppedImageDetectsItemSizeAndTargetsSpriteCell() {
     QTemporaryDir dir; QVERIFY(dir.isValid()); fixture(dir.path());
@@ -361,7 +514,7 @@ private slots:
     QCOMPARE(backend.details().value("itemId").toInt(),101);
     QVERIFY(backend.details().value("isStackable").toBool());
     QVERIFY(backend.serverId()>0);
-    QVERIFY(!backend.canUndo());
+    QVERIFY(backend.canUndo());
     QVERIFY2(backend.compile(),qPrintable(backend.status()));
     EditorBackend reopened;QVERIFY2(reopened.openFolder(dir.path(),860,false,dir.path()),qPrintable(reopened.status()));
     QCOMPARE(reopened.count(),2);
@@ -869,7 +1022,7 @@ private slots:
     QCOMPARE(backend.createMissingOtbItems(),0);
     QVERIFY(backend.reloadItemAttributes()>=0);
     QVERIFY(backend.setValues({{"isRotatable",true},{"isGround",true},{"groundSpeed",150},{"hasLight",true},{"lightLevel",4},{"lightColor",210}}));
-    QCOMPARE(backend.reloadItemAttributes(),1);
+    QCOMPARE(backend.reloadItemAttributes(),0);
     QVERIFY(backend.serverAttributes().value("rotatable").toBool());
     QCOMPARE(backend.serverAttributes().value("speed").toInt(),150);
     QCOMPARE(backend.serverAttributes().value("lightLevel").toInt(),4);

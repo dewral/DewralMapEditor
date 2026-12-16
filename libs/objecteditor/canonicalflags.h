@@ -52,6 +52,8 @@ constexpr uint8_t PODIUM = 40;
 constexpr uint8_t USABLE = 41;
 constexpr uint8_t HAS_BONES = 42;
 
+/** Returned for wire codes whose payload length is not known. */
+constexpr uint8_t UNKNOWN_FLAG = 250;
 constexpr uint8_t FLOOR_CHANGE = 252;
 constexpr uint8_t NO_MOVE_ANIMATION = 253;
 constexpr uint8_t CHARGEABLE = 254;

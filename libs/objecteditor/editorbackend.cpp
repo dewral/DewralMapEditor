@@ -649,10 +649,7 @@ bool EditorBackend::setFrameDuration(int category, int id, int group, int frame,
     if (!current || minimum < 1 || maximum < minimum) return false;
     const ClientItem before = *current;
     if (!m_project.dat()->setFrameDuration(category, row, group, frame, minimum, maximum)) return false;
-    m_undo.push_back({category, row, before, *m_project.dat()->objectAt(category, row)});
-    if (m_undo.size() > 100) m_undo.erase(m_undo.begin());
-    m_redo.clear();
-    refresh();
+    rememberObject(category, row, before);
     message(QStringLiteral("Updated animation frame duration"));
     return true;
 }
@@ -666,10 +663,7 @@ bool EditorBackend::setAnimationSettings(
     const ClientItem before = *current;
     if (!m_project.dat()->setAnimationSettings(category, row, group, mode, loopCount, startFrame))
         return false;
-    m_undo.push_back({category, row, before, *m_project.dat()->objectAt(category, row)});
-    if (m_undo.size() > 100) m_undo.erase(m_undo.begin());
-    m_redo.clear();
-    refresh();
+    rememberObject(category, row, before);
     message("Updated animation playback settings");
     return true;
 }
@@ -863,23 +857,71 @@ bool EditorBackend::setValuesForObject(int category, int objectId, const QVarian
             QStringLiteral("Cannot save the properties of object %1 for this DAT version.").arg(objectId));
         return false;
     }
-    m_undo.push_back({category, row, before, *m_project.dat()->objectAt(category, row)});
-    if (m_undo.size() > 100) m_undo.erase(m_undo.begin());
-    m_redo.clear();
-    refresh();
+    rememberObject(category, row, before);
     return true;
 }
 
 void EditorBackend::remember(const ClientItem &before)
 {
-    if (textureEditPending()) {
-        refresh();
-        return;
-    }
-    m_undo.push_back({m_category, m_selected, before, *m_project.dat()->objectAt(m_category, m_selected)});
-    if (m_undo.size() > 100) m_undo.erase(m_undo.begin());
+    rememberObject(m_category, m_selected, before);
+}
+
+void EditorBackend::rememberObject(int category, int row, const ClientItem &before)
+{
+    if (!m_textureEdits.contains(textureEditKey(category, row)))
+        pushEdit({category, row, before, *m_project.dat()->objectAt(category, row)});
     m_redo.clear();
     refresh();
+}
+
+void EditorBackend::pushEdit(Edit edit)
+{
+    if (edit.kind == EditKind::Change && edit.category == 0 && m_project.otbLoaded()) {
+        auto *otb = m_project.otb();
+        const int serverRow = otb->rowForClientId(edit.after.id);
+        if (serverRow >= 0) {
+            const QVariantMap current = otb->detailsAt(serverRow);
+            const QVariantMap changed = otb->changedClientAttributes(edit.before, edit.after);
+            for (auto it = changed.cbegin(); it != changed.cend(); ++it) {
+                if (current.value(it.key()) == it.value()) continue;
+                edit.serverBefore.insert(it.key(), current.value(it.key()));
+                edit.serverAfter.insert(it.key(), it.value());
+                otb->setValue(serverRow, it.key(), it.value());
+            }
+        }
+    }
+    m_undo.push_back(std::move(edit));
+    if (m_undo.size() > 100) m_undo.erase(m_undo.begin());
+}
+
+void EditorBackend::swapServerAttributes(int clientId, const QVariantMap &from, const QVariantMap &to)
+{
+    if (from.isEmpty() || !m_project.otbLoaded()) return;
+    auto *otb = m_project.otb();
+    const int row = otb->rowForClientId(clientId);
+    if (row < 0) return;
+    const QVariantMap current = otb->detailsAt(row);
+    for (auto it = from.cbegin(); it != from.cend(); ++it)
+        if (current.value(it.key()) == it.value()) otb->setValue(row, it.key(), to.value(it.key()));
+}
+
+QSet<quint32> EditorBackend::referencedSpriteIds() const
+{
+    QSet<quint32> ids = m_project.dat()->usedSpriteIds();
+    const auto collect = [&ids](const ClientItem &item) {
+        for (const quint32 id : item.sprite_ids) ids.insert(id);
+        for (const auto &group : item.frame_groups)
+            for (const quint32 id : group.sprite_ids) ids.insert(id);
+    };
+    for (const auto *history : {&m_undo, &m_redo})
+        for (const Edit &edit : *history) {
+            collect(edit.before);
+            collect(edit.after);
+        }
+    for (const ClientItem &item : m_textureEdits) collect(item);
+    for (const auto *copy : {&m_objectCopy, &m_patternsCopy, &m_propertiesCopy})
+        if (copy->has_value()) collect(**copy);
+    return ids;
 }
 
 bool EditorBackend::convertFrameDurations(bool enabled, int minimum, int maximum)
@@ -955,7 +997,8 @@ bool EditorBackend::setTextureValue(int groupIndex, const QString &key, int valu
             if (key == QLatin1String("layers")) return assign(layers, 1, 16);
             if (key == QLatin1String("patternX")) return assign(patternX, 1, 32);
             if (key == QLatin1String("patternY")) return assign(patternY, 1, 32);
-            if (key == QLatin1String("patternZ")) return assign(patternZ, 1, 32);
+            if (key == QLatin1String("patternZ"))
+                return assign(patternZ, 1, m_project.dat()->legacyLayout() ? 1 : 32);
             if (key == QLatin1String("frames")) return assign(frames, 1, 255);
             return false;
         };
@@ -1017,6 +1060,7 @@ void EditorBackend::create(bool duplicate)
 {
     if (!loaded() || (duplicate && m_selected < 0)) return;
     commitTextureEdits();
+    const bool firstObject = m_project.dat()->categoryCount(m_category) == 0;
     const int row = m_project.dat()->createObject(m_category, duplicate ? m_selected : -1);
     if (row < 0) {
         message("Cannot create object");
@@ -1027,7 +1071,10 @@ void EditorBackend::create(bool duplicate)
     m_selectedRows = {row};
     m_selectionAnchor = row;
     notifySelection();
-    m_undo.clear();
+    if (firstObject)
+        m_undo.clear();
+    else
+        pushEdit({m_category, row, {}, *m_project.dat()->objectAt(m_category, row), EditKind::Create});
     m_redo.clear();
     refresh();
     message(QString("Created object %1%2")
@@ -1048,42 +1095,47 @@ void EditorBackend::clearObject()
     message("Object cleared; its ID is preserved.");
 }
 
+bool EditorBackend::dropObject(Edit &edit)
+{
+    const int objectId = edit.row + (edit.category == 0 ? 100 : 1);
+    if (!m_project.dat()->removeObject(edit.category, edit.row)) return false;
+    if (edit.category == 0 && m_project.otbLoaded())
+        edit.serverItems = m_project.otb()->takeItemsForClientId(objectId);
+    m_textureEdits.remove(textureEditKey(edit.category, edit.row));
+    m_textureImportedSprites.remove(textureEditKey(edit.category, edit.row));
+    emit objectRemoved(edit.category, objectId);
+    return true;
+}
+
+void EditorBackend::bringBackObject(const Edit &edit, const ClientItem &object)
+{
+    if (edit.row == m_project.dat()->categoryCount(edit.category))
+        m_project.dat()->createObject(edit.category, -1);
+    m_project.dat()->restoreObject(edit.category, edit.row, object);
+    if (m_project.otbLoaded()) m_project.otb()->restoreItems(edit.serverItems);
+}
+
 bool EditorBackend::removeObject()
 {
     if (!loaded() || m_selected < 0) return false;
     commitTextureEdits();
-    const int removedRow = m_selected;
-    const int removedId = removedRow + (m_category == 0 ? 100 : 1);
-    beginResetModel();
-    m_selected = -1;
-    m_selectedRows.clear();
-    if (!m_project.dat()->removeObject(m_category, removedRow)) {
-        endResetModel();
-        return false;
-    }
-    if (m_category == 0 && m_project.otbLoaded()) {
-        auto *otb = m_project.otb();
-        int row = otb->rowForClientId(removedId);
-        while (row >= 0) {
-            if (!otb->removeItem(row)) break;
-            row = otb->rowForClientId(removedId);
-        }
-    }
-    m_undo.clear();
+    const auto *object = m_project.dat()->objectAt(m_category, m_selected);
+    if (!object) return false;
+    Edit edit{m_category, m_selected, *object, {}, EditKind::Remove};
+    if (!dropObject(edit)) return false;
+    const int removedId = edit.before.id;
+    const int removedRow = edit.row;
+    pushEdit(std::move(edit));
     m_redo.clear();
+    beginResetModel();
     const int count = m_project.dat()->categoryCount(m_category);
     m_selected = count > 0 ? qMin(removedRow, count - 1) : -1;
     populateRows();
     endResetModel();
-    if (!m_visiblePositions.contains(m_selected)) {
-        m_selected = m_rows.isEmpty() ? -1 : m_rows.front();
-        m_selectedRows.clear();
-        if (m_selected >= 0) m_selectedRows.insert(m_selected);
-        m_selectionAnchor = m_selected;
-    } else {
-        m_selectedRows.insert(m_selected);
-        m_selectionAnchor = m_selected;
-    }
+    if (!m_visiblePositions.contains(m_selected)) m_selected = m_rows.isEmpty() ? -1 : m_rows.front();
+    m_selectedRows.clear();
+    if (m_selected >= 0) m_selectedRows.insert(m_selected);
+    m_selectionAnchor = m_selected;
     ++m_revision;
     notifySelection();
     emit changed();
@@ -1176,12 +1228,11 @@ bool EditorBackend::copyServerAttributes()
     const QVariantMap attributes = serverAttributes();
     if (attributes.isEmpty()) return false;
     m_serverAttributesCopy.clear();
-    const QStringList keys = {"name", "description", "groupId", "speed", "maxReadWriteLength", "serverId",
-        "clientId", "maxReadLength", "minimapColor", "wareId", "lightLevel", "lightColor", "stackOrder",
-        "unpassable", "blockMissiles", "blockPathfinder", "hasElevation", "useable", "pickupable", "moveable",
-        "stackable", "alwaysOnTop", "readable", "rotatable", "hangable", "hookEast", "hookSouth",
-        "allowDistRead", "clientDuration", "clientCharges", "ignoreLook", "animation", "fullGround",
-        "forceUse"};
+    const QStringList keys = {"name", "description", "groupId", "speed", "maxReadWriteLength",
+        "maxReadLength", "minimapColor", "wareId", "lightLevel", "lightColor", "stackOrder", "unpassable",
+        "blockMissiles", "blockPathfinder", "hasElevation", "useable", "pickupable", "moveable", "stackable",
+        "alwaysOnTop", "readable", "rotatable", "hangable", "hookEast", "hookSouth", "allowDistRead",
+        "clientDuration", "clientCharges", "ignoreLook", "animation", "fullGround", "forceUse"};
     for (const QString &key : keys) m_serverAttributesCopy.insert(key, attributes.value(key));
     emit changed();
     message("Copied server attributes");
@@ -1192,7 +1243,8 @@ bool EditorBackend::pasteServerAttributes()
 {
     if (m_serverAttributesCopy.isEmpty()) return false;
     const bool ok = setServerAttributes(m_serverAttributesCopy);
-    if (ok) message("Pasted server attributes");
+    message(ok ? "Pasted server attributes; server and client IDs preserved"
+               : "Cannot paste: the selected item has no items.otb entry.");
     return ok;
 }
 
@@ -1203,7 +1255,7 @@ bool EditorBackend::createServerItemForRow(int datRow)
     if (!item || m_project.otb()->rowForClientId(item->id) >= 0) return false;
     const int row = m_project.otb()->createItem(item->id);
     if (row < 0) return false;
-    m_project.otb()->reloadItem(row);
+    m_project.otb()->initializeFromClient(row);
     return true;
 }
 
@@ -1702,6 +1754,16 @@ int EditorBackend::importItemGraphicsRange(
     return sources.size();
 }
 
+void EditorBackend::selectAfterHistory(const Edit &edit)
+{
+    m_category = edit.category;
+    m_selected = qMin(edit.row, m_project.dat()->categoryCount(edit.category) - 1);
+    m_selectedRows = {m_selected};
+    m_selectionAnchor = m_selected;
+    notifySelection();
+    refresh();
+}
+
 void EditorBackend::undo()
 {
     if (textureEditPending()) {
@@ -1709,31 +1771,35 @@ void EditorBackend::undo()
         return;
     }
     if (!canUndo()) return;
-    auto e = m_undo.back();
+    Edit edit = std::move(m_undo.back());
     m_undo.pop_back();
-    m_project.dat()->restoreObject(e.category, e.row, e.before);
-    m_redo.push_back(e);
-    m_category = e.category;
-    m_selected = e.row;
-    m_selectedRows = {m_selected};
-    m_selectionAnchor = m_selected;
-    notifySelection();
-    refresh();
+    if (edit.kind == EditKind::Create)
+        dropObject(edit);
+    else if (edit.kind == EditKind::Remove)
+        bringBackObject(edit, edit.before);
+    else {
+        m_project.dat()->restoreObject(edit.category, edit.row, edit.before);
+        swapServerAttributes(edit.before.id, edit.serverAfter, edit.serverBefore);
+    }
+    m_redo.push_back(std::move(edit));
+    selectAfterHistory(m_redo.back());
 }
 
 void EditorBackend::redo()
 {
     if (!canRedo()) return;
-    auto e = m_redo.back();
+    Edit edit = std::move(m_redo.back());
     m_redo.pop_back();
-    m_project.dat()->restoreObject(e.category, e.row, e.after);
-    m_undo.push_back(e);
-    m_category = e.category;
-    m_selected = e.row;
-    m_selectedRows = {m_selected};
-    m_selectionAnchor = m_selected;
-    notifySelection();
-    refresh();
+    if (edit.kind == EditKind::Create)
+        bringBackObject(edit, edit.after);
+    else if (edit.kind == EditKind::Remove)
+        dropObject(edit);
+    else {
+        m_project.dat()->restoreObject(edit.category, edit.row, edit.after);
+        swapServerAttributes(edit.after.id, edit.serverBefore, edit.serverAfter);
+    }
+    m_undo.push_back(std::move(edit));
+    selectAfterHistory(m_undo.back());
 }
 
 bool EditorBackend::compile()
@@ -1751,11 +1817,11 @@ bool EditorBackend::compile()
         emit compileProgressChanged();
         QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
     };
+    commitTextureEdits();
     QString error;
     const bool ok = m_project.compile(&error, progress);
     m_compiling = false;
     emit compileProgressChanged();
-    if (ok) commitTextureEdits();
     message(ok ? QStringLiteral("Project compiled: DAT, SPR%1%2")
                      .arg(m_project.otbLoaded() ? QStringLiteral(", OTB") : QString())
                      .arg(m_project.itemsXmlLoaded() ? QStringLiteral(", items.xml") : QString())
@@ -1778,11 +1844,11 @@ bool EditorBackend::compileAs(const QString &folderUrl)
         emit compileProgressChanged();
         QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
     };
+    commitTextureEdits();
     QString error;
     const bool ok = m_project.compileAs(path(folderUrl), &error, progress);
     m_compiling = false;
     emit compileProgressChanged();
-    if (ok) commitTextureEdits();
     if (ok) m_folder = m_project.folder();
     message(ok ? QStringLiteral("Project compiled to %1").arg(m_project.folder()) : error);
     return ok;

@@ -22,7 +22,11 @@ Item {
     }
     /** Light and offset are DAT attributes of every object category; the other properties exist only on items. */
     readonly property var sharedAttributeFields: ["hasLight", "lightLevel", "lightColor", "hasOffset", "offsetX", "offsetY"]
+    /** Clients before 7.55 store no pattern Z and always offset objects by 8 px. */
+    readonly property bool legacyLayout: clientVersion < 755
     function fieldEditable(field) {
+        if (legacyLayout && ["offsetX", "offsetY", "patternZ"].indexOf(field) >= 0)
+            return false;
         if (editable)
             return true;
         return Backend.objectEditor.loaded && Backend.objectEditor.selected >= 0 && sharedAttributeFields.indexOf(field) >= 0;
@@ -62,6 +66,19 @@ Item {
         pendingDrafts = remaining;
         return saveError.length === 0;
     }
+    /** Drops the unapplied edits of an object that no longer exists. */
+    function discardDraft(key) {
+        if (key === selectedKey) {
+            changes = ({});
+            serverChanges = ({});
+            saveError = "";
+        }
+        if (pendingDrafts[key] === undefined)
+            return;
+        let drafts = Object.assign({}, pendingDrafts);
+        delete drafts[key];
+        pendingDrafts = drafts;
+    }
     function syncSelection() {
         if (tabIndex === 1 && (!isItem || !Boolean(Backend.objectEditor.info.otb)))
             tabIndex = 0;
@@ -96,6 +113,9 @@ Item {
     }
     Connections {
         target: Backend.objectEditor
+        function onObjectRemoved(category, objectId) {
+            inspector.discardDraft(category + ":" + objectId);
+        }
         function onChanged() {
             inspector.syncSelection();
             inspector.syncDurationFields();
@@ -285,7 +305,7 @@ Item {
         colorPicker.open();
     }
     function placement(value) {
-        edit("isGroundBorder", value === 1);
+        edit("isGroundBorder", value === 1 && !legacyLayout);
         edit("isOnBottom", value === 2);
         edit("isOnTop", value === 3);
     }
@@ -300,7 +320,7 @@ Item {
         if (clientVersion >= 1010)
             flags.push(["No Move Animation", "noMoveAnimation"]);
         flags.push(["Pickupable", "isPickupable"]);
-        if (clientVersion >= 755)
+        if (clientVersion >= 740)
             flags.push(["Hangable", "isHangable"], ["Hook East", "isHorizontal"], ["Hook South", "isVertical"]);
         flags.push(["Rotatable", "isRotatable"]);
         if (clientVersion >= 780)
@@ -973,7 +993,7 @@ Item {
                             fieldWidth: 108
                             textureField: true
                             dataSource: field === "frameGroupCount" ? inspector.draft : inspector.activeFrameGroup
-                            available: field !== "cropSize" || dataSource.itemWidth > 1 || dataSource.itemHeight > 1
+                            available: field === "patternZ" ? !inspector.legacyLayout : field !== "cropSize" || dataSource.itemWidth > 1 || dataSource.itemHeight > 1
                         }
                     }
                 }

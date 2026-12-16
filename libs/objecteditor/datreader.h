@@ -155,6 +155,9 @@ public:
 
     int clientVersion() const { return m_clientVersion; }
 
+    /** Whether the DAT uses the layout before 7.55: other flag codes, a fixed 8 px offset and no pattern Z. */
+    bool legacyLayout() const { return m_clientVersion < 755; }
+
     Q_INVOKABLE void setClientVersion(int v);
 
     Q_INVOKABLE void setOtfiOverrides(bool has, bool extended, bool frameDurations, bool frameGroups)

@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <vector>
 #include <functional>
+#include <utility>
 
 namespace ObjectEditor {
 
@@ -75,6 +76,8 @@ struct OtbItem {
     bool force_use = false;
     QVector<QPair<uint8_t, QByteArray>> raw_attributes;
 };
+
+struct ClientItem;
 
 class OtbReader : public QAbstractListModel {
     Q_OBJECT
@@ -158,6 +161,14 @@ public:
     Q_INVOKABLE int duplicateItem(int row);
     Q_INVOKABLE bool removeItem(int row);
     Q_INVOKABLE bool reloadItem(int row);
+    /** Sets the group of a new item from its client object and copies the client attributes into it. */
+    bool initializeFromClient(int row);
+    /** Server attributes whose value derived from the client object differs between two states of it. */
+    QVariantMap changedClientAttributes(const ClientItem &before, const ClientItem &after) const;
+    /** Removes every item bound to a client ID and returns them with the rows they were removed from. */
+    std::vector<std::pair<int, OtbItem>> takeItemsForClientId(int clientId);
+    /** Puts back items returned by takeItemsForClientId(). */
+    void restoreItems(const std::vector<std::pair<int, OtbItem>> &items);
     Q_INVOKABLE int reloadAllItems();
     Q_INVOKABLE int createMissingItems();
     int createMissingItems(const std::function<void(int, int)> &progress);
@@ -178,6 +189,9 @@ private:
     void setError(const QString &message);
     void refreshDatRoles();
     bool reloadItemFields(int row);
+    void rebuildRows();
+    /** Lowest server ID above every used one, the first free one once 65535 is taken, or 0 when none is left. */
+    uint16_t nextServerId() const;
     bool writeFile(const QString &target);
 
     std::vector<OtbItem> m_items;

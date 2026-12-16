@@ -349,6 +349,7 @@ QtObject {
     }
     property QtObject objectEditor: QtObject {
         signal changed()
+        signal objectRemoved(int category, int objectId)
         property bool loaded: true
         property int category: 0
         property int selected: 0

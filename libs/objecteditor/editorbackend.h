@@ -245,10 +245,16 @@ private:
     bool convertProjectTo(const QString &folderUrl, const QString &baseName, int targetVersion, bool extended,
         bool transparency, bool durations, bool groups, bool exportServer, bool compileAsRequest);
 
+    enum class EditKind { Change, Create, Remove };
+
+    /** One undo step, with the server attributes or items.otb entries that changed along with the object. */
     struct Edit {
-        int category;
-        int row;
-        ClientItem before, after;
+        int category = 0;
+        int row = 0;
+        ClientItem before = {}, after = {};
+        EditKind kind = EditKind::Change;
+        QVariantMap serverBefore = {}, serverAfter = {};
+        std::vector<std::pair<int, OtbItem>> serverItems = {};
     };
 
     static QString path(const QString &url);
@@ -261,9 +267,23 @@ private:
     bool matchesQuery(const ClientItem &item) const;
     void notifySelection();
     void remember(const ClientItem &before);
+    /** Records an edit of any object; while its texture edit is pending the change becomes part of that edit. */
+    void rememberObject(int category, int row, const ClientItem &before);
+    /** Adds an undo step and carries changed client attributes over to the object's server item. */
+    void pushEdit(Edit edit);
+    /** Replaces server attributes still holding the values in from; ones edited since then are kept. */
+    void swapServerAttributes(int clientId, const QVariantMap &from, const QVariantMap &to);
+    /** Removes an object with its server items; only the last object's ID is released. */
+    bool dropObject(Edit &edit);
+    /** Brings back an object removed by dropObject() with its server items. */
+    void bringBackObject(const Edit &edit, const ClientItem &object);
+    void selectAfterHistory(const Edit &edit);
+    /** Sprites used by the DAT, the undo history, the pending texture edits or the object clipboard. */
+    QSet<quint32> referencedSpriteIds() const;
     void stageTextureEdit(const ClientItem &before);
     void commitTextureEdits();
     quint64 textureEditKey() const;
+    static quint64 textureEditKey(int category, int row);
     bool applyObject(ClientItem item);
     bool exportPngAt(const QString &filePath, bool sheet, int row);
     QImage renderObjectAt(bool sheet, int row, int category = -1);
@@ -300,6 +320,8 @@ private:
     QString m_slicerLastCut;
 signals:
     void changed();
+    /** An object was removed or emptied, so edits prepared for it are obsolete. */
+    void objectRemoved(int category, int objectId);
     void selectionChanged();
     void logChanged();
     void compileProgressChanged();

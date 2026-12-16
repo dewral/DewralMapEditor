@@ -58,7 +58,7 @@ bool EditorBackend::importObd(const QString &fileUrl)
         const int count = qMin(256, pictures.size() - first);
         const int targetFirst = m_project.sprites()->addSprites(pictures.mid(first, count));
         if (targetFirst < 1) {
-            m_project.sprites()->discardImportedSprites(imported, m_project.dat()->usedSpriteIds());
+            m_project.sprites()->discardImportedSprites(imported, referencedSpriteIds());
             message(m_project.sprites()->errorString());
             return false;
         }
@@ -72,7 +72,7 @@ bool EditorBackend::importObd(const QString &fileUrl)
     const ClientItem before = *current;
     replacement.id = before.id;
     if (!m_project.frameDurations()) replacement.animation_data.clear();
-    if (m_category == 0) m_project.dat()->adaptImportedItem(replacement);
+    m_project.dat()->adaptImportedItem(replacement);
     for (auto &id : replacement.sprite_ids)
         if (id) id = mapping.value(id, 0);
     for (auto &group : replacement.frame_groups) {

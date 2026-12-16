@@ -40,8 +40,8 @@ enum ItemFlag : uint32_t {
     Readable = 1u << 14,
     Rotatable = 1u << 15,
     Hangable = 1u << 16,
-    HookSouth = 1u << 17,
-    HookEast = 1u << 18,
+    HookEast = 1u << 17,
+    HookSouth = 1u << 18,
     AllowDistRead = 1u << 20,
     ClientDuration = 1u << 21,
     ClientCharges = 1u << 22,
@@ -814,10 +814,21 @@ void OtbReader::syncNamesToItemsXml()
     }
 }
 
+uint16_t OtbReader::nextServerId() const
+{
+    uint16_t highest = 99;
+    for (const OtbItem &item : m_items) highest = std::max(highest, item.server_id);
+    if (highest < 65535) return static_cast<uint16_t>(highest + 1);
+    for (int id = 100; id < 65535; ++id)
+        if (!m_serverIdToRow.contains(static_cast<uint16_t>(id))) return static_cast<uint16_t>(id);
+    return 0;
+}
+
 int OtbReader::createItem(int clientId)
 {
     OtbItem item;
-    item.server_id = m_items.empty() ? 100 : static_cast<uint16_t>(m_items.back().server_id + 1);
+    item.server_id = nextServerId();
+    if (item.server_id == 0) return -1;
     item.client_id = static_cast<uint16_t>(std::clamp(clientId, 0, 65535));
     const int row = static_cast<int>(m_items.size());
     beginInsertRows(QModelIndex(), row, row);
@@ -835,7 +846,8 @@ int OtbReader::duplicateItem(int row)
 {
     if (row < 0 || row >= static_cast<int>(m_items.size())) return -1;
     OtbItem copy = m_items[static_cast<size_t>(row)];
-    copy.server_id = m_items.empty() ? 100 : static_cast<uint16_t>(m_items.back().server_id + 1);
+    copy.server_id = nextServerId();
+    if (copy.server_id == 0) return -1;
     const int newRow = static_cast<int>(m_items.size());
     beginInsertRows(QModelIndex(), newRow, newRow);
     m_items.push_back(copy);
@@ -847,12 +859,8 @@ int OtbReader::duplicateItem(int row)
     return newRow;
 }
 
-bool OtbReader::removeItem(int row)
+void OtbReader::rebuildRows()
 {
-    if (row < 0 || row >= static_cast<int>(m_items.size())) return false;
-    beginRemoveRows(QModelIndex(), row, row);
-    m_items.erase(m_items.begin() + row);
-    endRemoveRows();
     m_serverIdToRow.clear();
     m_clientIdToRow.clear();
     for (int i = 0; i < static_cast<int>(m_items.size()); ++i) {
@@ -860,42 +868,78 @@ bool OtbReader::removeItem(int row)
         if (item.server_id) m_serverIdToRow.insert(item.server_id, i);
         if (item.client_id) m_clientIdToRow.insert(item.client_id, i);
     }
+}
+
+std::vector<std::pair<int, OtbItem>> OtbReader::takeItemsForClientId(int clientId)
+{
+    std::vector<std::pair<int, OtbItem>> taken;
+    for (int row = rowForClientId(clientId); row >= 0; row = rowForClientId(clientId)) {
+        taken.emplace_back(row, m_items[static_cast<size_t>(row)]);
+        removeItem(row);
+    }
+    return taken;
+}
+
+void OtbReader::restoreItems(const std::vector<std::pair<int, OtbItem>> &items)
+{
+    if (items.empty()) return;
+    for (auto it = items.rbegin(); it != items.rend(); ++it) {
+        const int row = std::clamp(it->first, 0, static_cast<int>(m_items.size()));
+        beginInsertRows(QModelIndex(), row, row);
+        m_items.insert(m_items.begin() + row, it->second);
+        endInsertRows();
+    }
+    rebuildRows();
+    m_dirty = true;
+    emit itemCountChanged();
+    emit dirtyChanged();
+}
+
+bool OtbReader::removeItem(int row)
+{
+    if (row < 0 || row >= static_cast<int>(m_items.size())) return false;
+    beginRemoveRows(QModelIndex(), row, row);
+    m_items.erase(m_items.begin() + row);
+    endRemoveRows();
+    rebuildRows();
     m_dirty = true;
     emit itemCountChanged();
     emit dirtyChanged();
     return true;
 }
 
-bool OtbReader::reloadItemFields(int row)
+namespace {
+/** Copies the attributes items.otb derives from the client object, by the rules of Object Builder's OtbSync. */
+void syncFromClient(OtbItem &item, const ClientItem &client, int clientVersion)
 {
-    if (!m_datReader || row < 0 || row >= static_cast<int>(m_items.size())) return false;
-    OtbItem &item = m_items[static_cast<size_t>(row)];
-    const ClientItem *client = m_datReader->itemByClientId(item.client_id);
-    if (!client) return false;
-    item.is_unpassable = client->is_unpassable;
-    item.blocks_missiles = client->blocks_missiles;
-    item.blocks_pathfinder = client->blocks_pathfinder;
-    item.is_useable = client->is_useable;
-    item.is_pickupable = client->is_pickupable;
-    item.is_moveable = !client->is_unmoveable;
-    item.is_stackable = client->is_stackable;
-    item.always_on_top = client->is_ground_border || client->is_on_bottom || client->is_on_top;
-    item.stack_order = client->is_on_top ? 3 : client->is_on_bottom ? 2 : client->is_ground_border ? 1 : 0;
-    item.is_readable = client->is_writable;
-    item.is_rotatable = client->is_rotatable;
-    item.is_hangable = client->is_hangable;
-    item.hook_east = client->is_horizontal;
-    item.hook_south = client->is_vertical;
-    item.has_elevation = client->has_elevation;
-    item.ignore_look = client->ignore_look;
-    item.animation = client->animate_always;
-    item.full_ground = client->full_ground;
-    item.speed = client->ground_speed;
-    item.light_level = static_cast<uint8_t>(client->light_level);
-    item.light_color = static_cast<uint8_t>(client->light_color);
-    item.max_read_write_length = client->max_text_length;
-    uint32_t flags = item.flags;
-    auto set = [&flags](uint32_t bit, bool on) { flags = on ? flags | bit : flags & ~bit; };
+    constexpr uint16_t readableLensHelp = 1112;
+    const bool storesUseFlags = clientVersion >= 1010;
+    item.is_unpassable = client.is_unpassable;
+    item.blocks_missiles = client.blocks_missiles;
+    item.blocks_pathfinder = client.blocks_pathfinder;
+    item.is_useable = client.is_useable;
+    item.is_pickupable = client.is_pickupable;
+    item.is_moveable = !client.is_unmoveable;
+    item.is_stackable = client.is_stackable;
+    item.always_on_top = client.is_ground_border || client.is_on_bottom || client.is_on_top;
+    item.stack_order = client.is_on_top ? 3 : client.is_on_bottom ? 2 : client.is_ground_border ? 1 : 0;
+    item.is_readable = client.is_writable || client.lens_help == readableLensHelp;
+    item.is_rotatable = client.is_rotatable;
+    item.is_hangable = client.is_hangable;
+    item.hook_east = client.is_horizontal;
+    item.hook_south = client.is_vertical;
+    item.has_elevation = client.has_elevation;
+    item.ignore_look = client.ignore_look;
+    item.animation = client.frames > 1;
+    item.full_ground = storesUseFlags && client.full_ground;
+    item.force_use = storesUseFlags && client.extra_properties.value(QStringLiteral("forceUse")).toBool();
+    if (client.is_ground) item.speed = client.ground_speed;
+    item.light_level = client.has_light ? static_cast<uint8_t>(std::min<int>(client.light_level, 255)) : 0;
+    item.light_color = client.has_light ? static_cast<uint8_t>(std::min<int>(client.light_color, 255)) : 0;
+    item.max_read_write_length = client.is_writable && !client.writable_once ? client.max_text_length : 0;
+    item.max_read_length = client.is_writable && client.writable_once ? client.max_text_length : 0;
+    const auto set
+        = [&item](uint32_t bit, bool on) { item.flags = on ? item.flags | bit : item.flags & ~bit; };
     set(Unpassable, item.is_unpassable);
     set(BlockMissiles, item.blocks_missiles);
     set(BlockPathfinder, item.blocks_pathfinder);
@@ -910,14 +954,70 @@ bool OtbReader::reloadItemFields(int row)
     set(HookEast, item.hook_east);
     set(HookSouth, item.hook_south);
     set(HasElevation, item.has_elevation);
-    set(AllowDistRead, item.allow_dist_read);
-    set(ClientDuration, item.client_duration);
-    set(ClientCharges, item.client_charges);
     set(LookThrough, item.ignore_look);
     set(Animation, item.animation);
     set(FullTile, item.full_ground);
     set(ForceUse, item.force_use);
-    item.flags = flags;
+}
+
+/** Every attribute written by syncFromClient(), keyed as in OtbReader::setValue(). */
+QVariantMap syncedAttributes(const OtbItem &item)
+{
+    return {{"unpassable", item.is_unpassable}, {"blockMissiles", item.blocks_missiles},
+        {"blockPathfinder", item.blocks_pathfinder}, {"useable", item.is_useable},
+        {"pickupable", item.is_pickupable}, {"moveable", item.is_moveable}, {"stackable", item.is_stackable},
+        {"alwaysOnTop", item.always_on_top}, {"stackOrder", item.stack_order}, {"readable", item.is_readable},
+        {"rotatable", item.is_rotatable}, {"hangable", item.is_hangable}, {"hookEast", item.hook_east},
+        {"hookSouth", item.hook_south}, {"hasElevation", item.has_elevation},
+        {"ignoreLook", item.ignore_look}, {"animation", item.animation}, {"fullGround", item.full_ground},
+        {"forceUse", item.force_use}, {"speed", item.speed}, {"lightLevel", item.light_level},
+        {"lightColor", item.light_color}, {"maxReadWriteLength", item.max_read_write_length},
+        {"maxReadLength", item.max_read_length}};
+}
+
+uint8_t groupFromClient(const ClientItem &client)
+{
+    const OtbItemGroup group = client.is_ground ? OtbItemGroup::Ground
+        : client.is_container                   ? OtbItemGroup::Container
+        : client.is_fluid_container             ? OtbItemGroup::Fluid
+        : client.is_fluid                       ? OtbItemGroup::Splash
+                                                : OtbItemGroup::None;
+    return static_cast<uint8_t>(group);
+}
+}
+
+QVariantMap OtbReader::changedClientAttributes(const ClientItem &before, const ClientItem &after) const
+{
+    const int clientVersion = m_datReader ? m_datReader->clientVersion() : 0;
+    OtbItem previous;
+    OtbItem current;
+    syncFromClient(previous, before, clientVersion);
+    syncFromClient(current, after, clientVersion);
+    const QVariantMap previousValues = syncedAttributes(previous);
+    QVariantMap changed = syncedAttributes(current);
+    for (auto it = changed.begin(); it != changed.end();)
+        it = it.value() == previousValues.value(it.key()) ? changed.erase(it) : std::next(it);
+    return changed;
+}
+
+bool OtbReader::reloadItemFields(int row)
+{
+    if (!m_datReader || row < 0 || row >= static_cast<int>(m_items.size())) return false;
+    OtbItem &item = m_items[static_cast<size_t>(row)];
+    const ClientItem *client = m_datReader->itemByClientId(item.client_id);
+    if (!client) return false;
+    syncFromClient(item, *client, m_datReader->clientVersion());
+    return true;
+}
+
+bool OtbReader::initializeFromClient(int row)
+{
+    if (!reloadItemFields(row)) return false;
+    OtbItem &item = m_items[static_cast<size_t>(row)];
+    item.group = groupFromClient(*m_datReader->itemByClientId(item.client_id));
+    m_dirty = true;
+    emit dirtyChanged();
+    emit dataChanged(index(row), index(row));
     return true;
 }
 
@@ -963,7 +1063,9 @@ int OtbReader::createMissingItems(const std::function<void(int, int)> &progress)
         if (!m_datReader->itemByClientId(static_cast<uint16_t>(clientId))) break;
         if (!m_clientIdToRow.contains(static_cast<uint16_t>(clientId))) missing.append(clientId);
     }
-    const int total = missing.size();
+    uint16_t serverId = nextServerId();
+    const int freeIds = serverId == 0 ? 0 : 65536 - serverId;
+    const int total = std::min(static_cast<int>(missing.size()), freeIds);
     if (progress) progress(0, total);
     int count = 0;
     constexpr int batchSize = 256;
@@ -973,7 +1075,7 @@ int OtbReader::createMissingItems(const std::function<void(int, int)> &progress)
         beginInsertRows(QModelIndex(), first, first + batch - 1);
         for (int offset = 0; offset < batch; ++offset) {
             OtbItem item;
-            item.server_id = m_items.empty() ? 100 : static_cast<uint16_t>(m_items.back().server_id + 1);
+            item.server_id = serverId++;
             item.client_id = static_cast<uint16_t>(missing[count + offset]);
             m_serverIdToRow.insert(item.server_id, first + offset);
             m_clientIdToRow.insert(item.client_id, first + offset);
@@ -982,7 +1084,7 @@ int OtbReader::createMissingItems(const std::function<void(int, int)> &progress)
         endInsertRows();
         {
             QSignalBlocker blocker(this);
-            for (int row = first; row < first + batch; ++row) reloadItem(row);
+            for (int row = first; row < first + batch; ++row) initializeFromClient(row);
         }
         m_dirty = true;
         emit dataChanged(index(first), index(first + batch - 1));
@@ -1037,20 +1139,12 @@ bool OtbReader::isMismatched(int row) const
     const OtbItem &item = m_items[static_cast<size_t>(row)];
     const ClientItem *client = m_datReader->itemByClientId(item.client_id);
     if (!client) return true;
-    const bool alwaysOnTop = client->is_ground_border || client->is_on_bottom || client->is_on_top;
-    const uint8_t stackOrder = client->is_on_top ? 3 : client->is_on_bottom ? 2 : client->is_ground_border ? 1 : 0;
-    return item.is_unpassable != client->is_unpassable || item.blocks_missiles != client->blocks_missiles
-        || item.blocks_pathfinder != client->blocks_pathfinder || item.is_useable != client->is_useable
-        || item.is_pickupable != client->is_pickupable || item.is_moveable == client->is_unmoveable
-        || item.is_stackable != client->is_stackable || item.always_on_top != alwaysOnTop
-        || item.stack_order != stackOrder || item.is_readable != client->is_writable
-        || item.is_rotatable != client->is_rotatable || item.is_hangable != client->is_hangable
-        || item.hook_east != client->is_horizontal || item.hook_south != client->is_vertical
-        || item.has_elevation != client->has_elevation || item.ignore_look != client->ignore_look
-        || item.animation != client->animate_always || item.full_ground != client->full_ground
-        || item.speed != client->ground_speed || item.light_level != static_cast<uint8_t>(client->light_level)
-        || item.light_color != static_cast<uint8_t>(client->light_color)
-        || item.max_read_write_length != client->max_text_length;
+    OtbItem synced = item;
+    syncFromClient(synced, *client, m_datReader->clientVersion());
+    return synced.flags != item.flags || synced.stack_order != item.stack_order || synced.speed != item.speed
+        || synced.light_level != item.light_level || synced.light_color != item.light_color
+        || synced.max_read_write_length != item.max_read_write_length
+        || synced.max_read_length != item.max_read_length;
 }
 
 int OtbReader::rowCount(const QModelIndex &parent) const

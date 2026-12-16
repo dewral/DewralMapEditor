@@ -31,12 +31,10 @@ Control {
     readonly property bool compileAvailable: backend.loaded && !backend.compiling && !Backend.clientLoader.busy && (backend.dirty || inspector.pendingObjectCount > 0)
     /** Keys ("category:clientId") of objects with unapplied edits, for marking them in the browser. */
     readonly property var pendingObjects: inspector.pendingObjectKeys
-    /** Applies the selected object's pending edits, syncs OTB attributes from client.dat, writes the client files and asks for a reload. */
+    /** Applies the pending edits, writes the client files and asks for a reload. Server attributes follow the edited client properties only; the rest of items.otb is left as it is. */
     function compileClient() {
         if (!compileAvailable || !inspector.applyPending())
             return false;
-        if (backend.info.otb)
-            backend.reloadItemAttributes();
         Backend.clientLoader.releaseSpriteFile();
         const success = backend.compile();
         clientCompiled(success);

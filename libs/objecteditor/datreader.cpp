@@ -1,6 +1,7 @@
 #include "datreader.h"
 #include "canonicalflags.h"
 #include <algorithm>
+#include <array>
 #include <QDataStream>
 #include <QSaveFile>
 #include <QSignalBlocker>
@@ -69,8 +70,21 @@ QStringList collectDatFlags(const ClientItem &item)
 
 }
 
+namespace {
+/** Canonical flags of the 7.40-7.50 wire codes; those clients have no border, don't-hide or ignore-look flags. */
+constexpr std::array<uint8_t, 30> kLegacyFlags
+    = {GROUND, ON_BOTTOM, ON_TOP, CONTAINER, STACKABLE, MULTI_USE, FORCE_USE, WRITABLE, WRITABLE_ONCE,
+        FLUID_CONTAINER, FLUID, UNPASSABLE, UNMOVEABLE, BLOCK_MISSILE, BLOCK_PATHFINDER, PICKUPABLE,
+        HAS_LIGHT, FLOOR_CHANGE, FULL_GROUND, HAS_ELEVATION, HAS_OFFSET, UNKNOWN_FLAG, MINI_MAP, ROTATABLE,
+        LYING_OBJECT, HANGABLE, HOOK_SOUTH, HOOK_EAST, ANIMATE_ALWAYS, LENS_HELP};
+}
+
 uint8_t DatReader::transformFlag(uint8_t raw) const
 {
+    if (legacyLayout()) {
+        if (raw < kLegacyFlags.size()) return kLegacyFlags[raw];
+        return raw >= 0x24 && raw <= 0x26 ? static_cast<uint8_t>(raw - 1) : UNKNOWN_FLAG;
+    }
     if (raw == 0x27 && m_clientVersion >= 780) return HAS_BONES;
 
     if (m_clientVersion >= 1010) {
@@ -86,6 +100,7 @@ uint8_t DatReader::transformFlag(uint8_t raw) const
     if (m_clientVersion >= 780) {
 
         if (raw == 8) return CHARGEABLE;
+        if (raw == 0x18) return FLOOR_CHANGE;
         if (raw > 8) return raw - 1;
         return raw;
     }
@@ -95,6 +110,11 @@ uint8_t DatReader::transformFlag(uint8_t raw) const
 
 uint8_t DatReader::encodeFlag(uint8_t flag) const
 {
+    if (legacyLayout()) {
+        const auto found = std::find(kLegacyFlags.begin(), kLegacyFlags.end(), flag);
+        return found != kLegacyFlags.end() ? static_cast<uint8_t>(found - kLegacyFlags.begin())
+                                           : static_cast<uint8_t>(flag + 1);
+    }
     if (flag == HAS_BONES) return 0x27;
     if (m_clientVersion >= 1010) {
         if (flag == USABLE) return 0xFE;
@@ -104,6 +124,7 @@ uint8_t DatReader::encodeFlag(uint8_t flag) const
     if (m_clientVersion >= 860) return flag;
     if (m_clientVersion >= 780) {
         if (flag == CHARGEABLE) return 8;
+        if (flag == FLOOR_CHANGE) return 0x18;
         return flag >= 8 ? static_cast<uint8_t>(flag + 1) : flag;
     }
     return flag == FLOOR_CHANGE ? 23 : flag;
@@ -285,7 +306,8 @@ bool DatReader::saveFile(const QString &path)
             if (item.is_translucent) flag(TRANSLUCENT);
             if (item.has_offset) {
                 flag(HAS_OFFSET);
-                out << static_cast<quint16>(item.offset_x) << static_cast<quint16>(item.offset_y);
+                if (!legacyLayout())
+                    out << static_cast<quint16>(item.offset_x) << static_cast<quint16>(item.offset_y);
             }
             if (item.has_bones) {
                 flag(HAS_BONES);
@@ -319,8 +341,9 @@ bool DatReader::saveFile(const QString &path)
             out << static_cast<quint8>(group.width) << static_cast<quint8>(group.height);
             if (group.width > 1 || group.height > 1) out << static_cast<quint8>(group.exact_size);
             out << static_cast<quint8>(group.layers) << static_cast<quint8>(group.pattern_x)
-                << static_cast<quint8>(group.pattern_y) << static_cast<quint8>(group.pattern_z)
-                << static_cast<quint8>(group.frames);
+                << static_cast<quint8>(group.pattern_y);
+            if (!legacyLayout()) out << static_cast<quint8>(group.pattern_z);
+            out << static_cast<quint8>(group.frames);
             if (group.frames > 1 && frameDurations()) {
                 if (group.animation_data.size() == 6 + group.frames * 8) {
                     out.writeRawData(group.animation_data.constData(), group.animation_data.size());
@@ -331,7 +354,11 @@ bool DatReader::saveFile(const QString &path)
                 }
             }
             const uint32_t count = group.getTotalSprites();
+            const uint32_t frameSprites = count / std::max<uint32_t>(1, group.frames);
+            const uint32_t storedSprites
+                = legacyLayout() ? frameSprites / std::max<uint32_t>(1, group.pattern_z) : frameSprites;
             for (uint32_t i = 0; i < count; ++i) {
+                if (i % frameSprites >= storedSprites) continue;
                 const uint32_t id = i < group.sprite_ids.size() ? group.sprite_ids[i] : 0;
                 if (extendedSprites())
                     out << static_cast<quint32>(id);
@@ -472,8 +499,8 @@ void DatReader::readItemFlags(ClientItem &item, BinaryReader &reader)
         case TRANSLUCENT: item.is_translucent = true; break;
         case HAS_OFFSET:
             item.has_offset = true;
-            item.offset_x = static_cast<int16_t>(reader.readU16());
-            item.offset_y = static_cast<int16_t>(reader.readU16());
+            item.offset_x = legacyLayout() ? 8 : static_cast<int16_t>(reader.readU16());
+            item.offset_y = legacyLayout() ? 8 : static_cast<int16_t>(reader.readU16());
             break;
         case HAS_BONES:
             item.has_bones = true;
@@ -561,7 +588,7 @@ void DatReader::readSpriteData(ClientItem &item, BinaryReader &reader, bool outf
         group.layers = reader.readU8();
         group.pattern_x = reader.readU8();
         group.pattern_y = reader.readU8();
-        group.pattern_z = reader.readU8();
+        group.pattern_z = legacyLayout() ? 1 : reader.readU8();
         group.frames = reader.readU8();
 
         if (group.frames > 1 && frameDurations()) {
@@ -808,8 +835,9 @@ QVariantMap DatReader::detailsAt(int row) const
 bool DatReader::setValue(int row, const QString &key, const QVariant &value)
 {
     if (row < 0 || row >= static_cast<int>(m_items.size())) return false;
-    if ((QStringList{"isGroundBorder", "isHangable", "isHorizontal", "isVertical", "patternZ"}.contains(key)
-            && m_clientVersion < 755)
+    if ((key == "isGroundBorder" && value.toBool() && legacyLayout())
+        || (key == "patternZ" && value.toInt() > 1 && legacyLayout())
+        || (QStringList{"offsetX", "offsetY"}.contains(key) && value.toInt() != 8 && legacyLayout())
         || (QStringList{"dontHide", "ignoreLook"}.contains(key) && m_clientVersion < 780)
         || (key == "floorChange" && (m_clientVersion < 710 || m_clientVersion > 854))
         || (key == "isTranslucent" && m_clientVersion < 860))
@@ -867,9 +895,10 @@ bool DatReader::setValue(int row, const QString &key, const QVariant &value)
         item.dont_hide = value.toBool();
     else if (key == QStringLiteral("isTranslucent"))
         item.is_translucent = value.toBool();
-    else if (key == QStringLiteral("hasOffset"))
+    else if (key == QStringLiteral("hasOffset")) {
         item.has_offset = value.toBool();
-    else if (key == QStringLiteral("offsetX"))
+        if (legacyLayout() && item.has_offset) item.offset_x = item.offset_y = 8;
+    } else if (key == QStringLiteral("offsetX"))
         item.offset_x = static_cast<int16_t>(qBound(-32768, value.toInt(), 32767));
     else if (key == QStringLiteral("offsetY"))
         item.offset_y = static_cast<int16_t>(qBound(-32768, value.toInt(), 32767));
@@ -1268,13 +1297,9 @@ void DatReader::adaptImportedItem(ClientItem &item) const
     item.modified = true;
     item.raw_record.clear();
     item.raw_flags.clear();
-    if (m_clientVersion < 755) {
-        item.is_ground_border = false;
-        item.is_hangable = false;
-        item.is_horizontal = false;
-        item.is_vertical = false;
-    }
+    if (legacyLayout()) item.is_ground_border = false;
     if (m_clientVersion < 780) {
+        item.has_bones = false;
         item.dont_hide = false;
         item.ignore_look = false;
     }

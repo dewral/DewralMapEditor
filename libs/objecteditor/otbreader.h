@@ -177,6 +177,7 @@ private:
     void reset();
     void setError(const QString &message);
     void refreshDatRoles();
+    bool reloadItemFields(int row);
     bool writeFile(const QString &target);
 
     std::vector<OtbItem> m_items;

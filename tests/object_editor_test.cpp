@@ -868,6 +868,13 @@ private slots:
     QCOMPARE(backend.createMissingOtbItems(),1);
     QCOMPARE(backend.createMissingOtbItems(),0);
     QVERIFY(backend.reloadItemAttributes()>=0);
+    QVERIFY(backend.setValues({{"isRotatable",true},{"isGround",true},{"groundSpeed",150},{"hasLight",true},{"lightLevel",4},{"lightColor",210}}));
+    QCOMPARE(backend.reloadItemAttributes(),1);
+    QVERIFY(backend.serverAttributes().value("rotatable").toBool());
+    QCOMPARE(backend.serverAttributes().value("speed").toInt(),150);
+    QCOMPARE(backend.serverAttributes().value("lightLevel").toInt(),4);
+    QCOMPARE(backend.serverAttributes().value("lightColor").toInt(),210);
+    QCOMPARE(backend.reloadItemAttributes(),0);
     QVERIFY(backend.serverId()>=0);
     QVERIFY(backend.setServerAttributes({{"name",QStringLiteral("Test Sword")},{"speed",321},{"pickupable",true}}));
     QVERIFY(backend.copyServerAttributes());

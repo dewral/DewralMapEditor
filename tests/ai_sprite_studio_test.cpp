@@ -175,6 +175,16 @@ private slots:
         QVERIFY(studio.jobs().isEmpty());
     }
 
+    void tracksGeminiApiKey()
+    {
+        AiSpriteStudio studio;
+        QVERIFY(!studio.saveGeminiApiKey(QStringLiteral("   ")));
+        qputenv("GEMINI_API_KEY", "test-gemini-key");
+        QVERIFY(studio.geminiConfigured());
+        QCOMPARE(studio.geminiKeySource(), QStringLiteral("environment"));
+        qunsetenv("GEMINI_API_KEY");
+    }
+
     void generatesPollsAndDownloadsEachOption()
     {
         FakeApi api;

@@ -1819,8 +1819,10 @@ int EditorBackend::reloadItemAttributes()
 {
     if (!m_project.otbLoaded()) return 0;
     const int count = m_project.otb()->reloadAllItems();
-    ++m_revision;
-    emit changed();
+    if (count > 0) {
+        ++m_revision;
+        emit changed();
+    }
     message(QString("Reloaded attributes for %1 OTB item(s).").arg(count));
     return count;
 }

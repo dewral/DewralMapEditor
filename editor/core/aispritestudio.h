@@ -24,8 +24,9 @@ class QTimer;
  * dialog closes; finished images and a JSON line per job are kept in
  * historyFolder() so paid results are never lost.
  *
- * The API key comes from AISPRITESTUDIO_API_KEY when set, otherwise from the key
+ * The AI Sprite Studio API key comes from AISPRITESTUDIO_API_KEY when set, otherwise from the key
  * saved with saveApiKey() (Windows Credential Manager; QSettings elsewhere).
+ * The optional Gemini API key comes from GEMINI_API_KEY when set, otherwise from saveGeminiApiKey().
  * AISPRITESTUDIO_API_URL replaces the API base URL, for tests against a local server.
  */
 class AiSpriteStudio : public QObject {
@@ -33,6 +34,8 @@ class AiSpriteStudio : public QObject {
     QML_ANONYMOUS
     Q_PROPERTY(bool configured READ configured NOTIFY keyChanged)
     Q_PROPERTY(QString keySource READ keySource NOTIFY keyChanged)
+    Q_PROPERTY(bool geminiConfigured READ geminiConfigured NOTIFY geminiKeyChanged)
+    Q_PROPERTY(QString geminiKeySource READ geminiKeySource NOTIFY geminiKeyChanged)
     Q_PROPERTY(QString keyStorage READ keyStorage CONSTANT)
     Q_PROPERTY(int credits READ credits NOTIFY accountChanged)
     Q_PROPERTY(bool checkingAccount READ checkingAccount NOTIFY accountChanged)
@@ -91,6 +94,10 @@ public:
     bool configured() const { return !apiKey().isEmpty(); }
 
     QString keySource() const;
+
+    bool geminiConfigured() const { return !geminiApiKey().isEmpty(); }
+
+    QString geminiKeySource() const;
     QString keyStorage() const;
 
     int credits() const { return m_credits; }
@@ -108,14 +115,14 @@ public:
 
     Q_INVOKABLE bool saveApiKey(const QString &key);
     Q_INVOKABLE void forgetApiKey();
+    Q_INVOKABLE bool saveGeminiApiKey(const QString &key);
+    Q_INVOKABLE void forgetGeminiApiKey();
     Q_INVOKABLE void refreshCredits();
 
     Q_INVOKABLE QString suggestModel(const QVariantMap &details) const { return suggestModelFor(details); }
 
     /** Colour words for an image://itempreview source of the object editor. */
     Q_INVOKABLE QString colorWords(const QString &imageSource) const;
-    Q_INVOKABLE QString styleSuffix(const QString &profile) const;
-    Q_INVOKABLE void setStyleSuffix(const QString &profile, const QString &suffix);
     /** Queues count generations; returns an empty string or a user-visible error. */
     Q_INVOKABLE QString generate(const QString &prompt, const QString &modelId, int count);
     Q_INVOKABLE void cancel(const QString &localId);
@@ -129,6 +136,7 @@ public:
 
 signals:
     void keyChanged();
+    void geminiKeyChanged();
     void accountChanged();
     void jobsChanged();
     void jobFinished(const QString &localId, bool success);
@@ -136,6 +144,8 @@ signals:
 private:
     QString apiKey() const;
     QString savedKey() const;
+    QString geminiApiKey() const;
+    QString savedGeminiKey() const;
     QNetworkReply *send(const QString &method, const QString &path, const QByteArray &body = {},
         const QByteArray &idempotencyKey = {});
     void pump();

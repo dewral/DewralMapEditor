@@ -12,25 +12,24 @@ hid that item. Nothing is sent until you press **Generate**.
 ## Workflow
 
 1. The account line shows whether a key is set and the remaining credits
-   (`GET /credits`, free). Paste a key under **Account…**. On Windows it is
-   stored in Windows Credential Manager; elsewhere in the application settings.
-   `AISPRITESTUDIO_API_KEY` takes precedence when it is set.
-2. The description is filled from the item name (items.xml or items.otb), its
-   flags (ground, wall, container, liquid container, hangable) and two or three
-   colour words taken from the current sprite. **Refill** rebuilds it.
-3. **Style suffix** is appended to every prompt and saved per client version, so
-   a set of items keeps one style.
-4. The model is suggested from the object: ground → Grounds sheet (256×256),
+   (`GET /credits`, free). Paste your **AI Sprite Studio API Key** (and optional
+   **Gemini API Key**) under **Account…**. On Windows they are stored in Windows
+   Credential Manager; elsewhere in the application settings.
+   `AISPRITESTUDIO_API_KEY` and `GEMINI_API_KEY` take precedence when set.
+2. The model is suggested from the object: ground → Grounds sheet (256×256),
    wall → Walls sheet (128×128), larger than 1×1 → Oblique object (64×64),
    otherwise Flat 2D item (32×32). The cost is shown before generating.
-5. Each option is its own generation. Options appear as soon as they finish and
+3. **Visual Description** is filled from the item name (items.xml or items.otb),
+   its flags (ground, wall, container, liquid container, hangable) and two or
+   three colour words taken from the current sprite. **Refill** rebuilds it.
+4. Each option is its own generation. Options appear as soon as they finish and
    can be compared with the current sprite on a checker, grass, dark or light
    background at 1×, 2× or 4×.
-6. **Fit into the object** keeps the size, scales with nearest-neighbour or crops
+5. **Fit into the object** keeps the size, scales with nearest-neighbour or crops
    the centre. Grounds sheets default to a centre crop, because the sheet's
    centre is filled terrain. **Remove semi-transparent pixels** makes every pixel
    fully opaque or fully transparent.
-7. **Replace sprite** imports the image into the frame and pattern shown in the
+6. **Replace sprite** imports the image into the frame and pattern shown in the
    preview. **Create as new object** duplicates the object first. Both stage a
    texture edit like dropping a PNG on the preview: press **Apply**, then
    **Compile client** to write the client files. Undo works as for any other

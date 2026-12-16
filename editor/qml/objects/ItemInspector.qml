@@ -1507,6 +1507,33 @@ Item {
                                 enabled: inspector.editable && Number(inspector.draft.itemId || 0) <= 65535
                                 onClicked: Backend.objectEditor.createServerItem()
                             }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                visible: Backend.objectEditor.serverId >= 0
+                                spacing: 6
+                                Tool {
+                                    objectName: "reloadSelectedOtbButton"
+                                    text: "Reload from .dat"
+                                    tip: "Sync this item's server (.otb) attributes from its client (.dat) properties"
+                                    Layout.fillWidth: true
+                                    enabled: inspector.editable && !Backend.objectEditor.compiling
+                                    onClicked: {
+                                        if (Backend.objectEditor.reloadSelectedOtbItem())
+                                            inspector.resetServer();
+                                    }
+                                }
+                                Tool {
+                                    objectName: "reloadAllOtbButton"
+                                    text: "Reload all from .dat"
+                                    tip: "Sync all mismatched server (.otb) items from client (.dat) properties"
+                                    Layout.fillWidth: true
+                                    enabled: inspector.editable && !Backend.objectEditor.compiling
+                                    onClicked: {
+                                        Backend.objectEditor.reloadItemAttributes();
+                                        inspector.resetServer();
+                                    }
+                                }
+                            }
                             ServerAttributesPanel {
                                 Layout.fillWidth: true
                                 visible: Backend.objectEditor.serverId >= 0

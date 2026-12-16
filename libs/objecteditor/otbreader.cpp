@@ -866,7 +866,7 @@ bool OtbReader::removeItem(int row)
     return true;
 }
 
-bool OtbReader::reloadItem(int row)
+bool OtbReader::reloadItemFields(int row)
 {
     if (!m_datReader || row < 0 || row >= static_cast<int>(m_items.size())) return false;
     OtbItem &item = m_items[static_cast<size_t>(row)];
@@ -918,6 +918,12 @@ bool OtbReader::reloadItem(int row)
     set(FullTile, item.full_ground);
     set(ForceUse, item.force_use);
     item.flags = flags;
+    return true;
+}
+
+bool OtbReader::reloadItem(int row)
+{
+    if (!reloadItemFields(row)) return false;
     m_dirty = true;
     emit dirtyChanged();
     emit dataChanged(index(row), index(row));
@@ -927,8 +933,20 @@ bool OtbReader::reloadItem(int row)
 int OtbReader::reloadAllItems()
 {
     int count = 0;
-    for (int row = 0; row < static_cast<int>(m_items.size()); ++row)
-        if (isMismatched(row) && reloadItem(row)) ++count;
+    int firstChanged = -1;
+    int lastChanged = -1;
+    for (int row = 0; row < static_cast<int>(m_items.size()); ++row) {
+        if (isMismatched(row) && reloadItemFields(row)) {
+            if (firstChanged < 0) firstChanged = row;
+            lastChanged = row;
+            ++count;
+        }
+    }
+    if (count > 0) {
+        m_dirty = true;
+        emit dirtyChanged();
+        emit dataChanged(index(firstChanged), index(lastChanged));
+    }
     return count;
 }
 
@@ -1019,15 +1037,20 @@ bool OtbReader::isMismatched(int row) const
     const OtbItem &item = m_items[static_cast<size_t>(row)];
     const ClientItem *client = m_datReader->itemByClientId(item.client_id);
     if (!client) return true;
+    const bool alwaysOnTop = client->is_ground_border || client->is_on_bottom || client->is_on_top;
+    const uint8_t stackOrder = client->is_on_top ? 3 : client->is_on_bottom ? 2 : client->is_ground_border ? 1 : 0;
     return item.is_unpassable != client->is_unpassable || item.blocks_missiles != client->blocks_missiles
-        || item.blocks_pathfinder != client->blocks_pathfinder || item.is_pickupable != client->is_pickupable
-        || item.is_moveable == client->is_unmoveable || item.is_stackable != client->is_stackable
-        || item.always_on_top != (client->is_ground_border || client->is_on_bottom || client->is_on_top)
-        || item.stack_order
-        != (client->is_on_top              ? 3
-                : client->is_on_bottom     ? 2
-                : client->is_ground_border ? 1
-                                           : 0);
+        || item.blocks_pathfinder != client->blocks_pathfinder || item.is_useable != client->is_useable
+        || item.is_pickupable != client->is_pickupable || item.is_moveable == client->is_unmoveable
+        || item.is_stackable != client->is_stackable || item.always_on_top != alwaysOnTop
+        || item.stack_order != stackOrder || item.is_readable != client->is_writable
+        || item.is_rotatable != client->is_rotatable || item.is_hangable != client->is_hangable
+        || item.hook_east != client->is_horizontal || item.hook_south != client->is_vertical
+        || item.has_elevation != client->has_elevation || item.ignore_look != client->ignore_look
+        || item.animation != client->animate_always || item.full_ground != client->full_ground
+        || item.speed != client->ground_speed || item.light_level != static_cast<uint8_t>(client->light_level)
+        || item.light_color != static_cast<uint8_t>(client->light_color)
+        || item.max_read_write_length != client->max_text_length;
 }
 
 int OtbReader::rowCount(const QModelIndex &parent) const

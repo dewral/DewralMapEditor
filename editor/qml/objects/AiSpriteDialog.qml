@@ -50,11 +50,7 @@ DmeDialog {
     readonly property var selected: jobs.find(job => job.id === selectedJob) || null
     readonly property int cost: (model.credits || 0) * options
     readonly property bool enoughCredits: service.credits < 0 || service.credits >= cost
-    readonly property string profileKey: String(backend && backend.info.version || "default")
-    readonly property string fullPrompt: {
-        const parts = [description.text.trim(), styleField.text.trim()].filter(part => part.length);
-        return parts.join(", ");
-    }
+    readonly property string fullPrompt: description.text.trim()
     readonly property bool canApply: selected !== null && selected.state === "completed" && backend.category !== 1
                                      && jobsTarget === objectKey
 
@@ -113,7 +109,6 @@ DmeDialog {
         statusText = error;
         if (!statusError) {
             jobsTarget = objectKey;
-            service.setStyleSuffix(profileKey, styleField.text);
             selectedJob = "";
             editingRequest = false;
         }
@@ -149,7 +144,6 @@ DmeDialog {
         editingRequest = !sameObject || (!service.busy && jobs.length === 0);
         if (!sameObject && service.busy)
             statusText = "Options for another object are still being generated; you can start new ones when they finish.";
-        styleField.text = service.styleSuffix(profileKey);
         modelIndex = suggestedIndex();
         refill();
         if (service.configured && service.credits < 0)
@@ -285,11 +279,14 @@ DmeDialog {
                         onClicked: dialog.accountExpanded = !dialog.accountExpanded
                     }
                 }
-                RowLayout {
+                GridLayout {
                     visible: dialog.accountExpanded
                     Layout.fillWidth: true
-                    spacing: 6
-                    Caption { text: "API key" }
+                    columns: 4
+                    columnSpacing: 6
+                    rowSpacing: 6
+
+                    Caption { text: "AI Sprite Studio API Key" }
                     Field {
                         Layout.fillWidth: true
                         implicitHeight: 24
@@ -298,7 +295,7 @@ DmeDialog {
                             objectName: "aiSpriteKeyField"
                             anchors.fill: parent
                             echoMode: TextInput.Password
-                            placeholderText: dialog.service.keySource === "saved" ? "Saved. Paste a new key to replace it." : "Paste your API key"
+                            placeholderText: dialog.service.keySource === "saved" ? "Saved. Paste a new key to replace it." : "Paste your AI Sprite Studio API key"
                             color: Colors.c("text")
                             placeholderTextColor: Colors.c("placeholder")
                             font.family: Colors.family()
@@ -312,10 +309,8 @@ DmeDialog {
                         text: "Save"
                         enabled: keyField.text.trim().length > 0
                         onClicked: {
-                            if (dialog.service.saveApiKey(keyField.text)) {
+                            if (dialog.service.saveApiKey(keyField.text))
                                 keyField.text = "";
-                                dialog.accountExpanded = false;
-                            }
                         }
                     }
                     DmeButton {
@@ -323,94 +318,53 @@ DmeDialog {
                         enabled: dialog.service.keySource === "saved"
                         onClicked: dialog.service.forgetApiKey()
                     }
+
+                    Caption { text: "Gemini API Key" }
+                    Field {
+                        Layout.fillWidth: true
+                        implicitHeight: 24
+                        TextField {
+                            id: geminiKeyField
+                            objectName: "aiSpriteGeminiKeyField"
+                            anchors.fill: parent
+                            echoMode: TextInput.Password
+                            placeholderText: dialog.service.geminiKeySource === "saved"
+                                             ? "Saved. Paste a new key to replace it."
+                                             : dialog.service.geminiKeySource === "environment"
+                                               ? "Using GEMINI_API_KEY from environment"
+                                               : "Paste your Gemini API key (optional)"
+                            color: Colors.c("text")
+                            placeholderTextColor: Colors.c("placeholder")
+                            font.family: Colors.family()
+                            font.pixelSize: Colors.size(12)
+                            background: null
+                            onAccepted: saveGeminiKey.clicked()
+                        }
+                    }
+                    DmeButton {
+                        id: saveGeminiKey
+                        text: "Save"
+                        enabled: geminiKeyField.text.trim().length > 0
+                        onClicked: {
+                            if (dialog.service.saveGeminiApiKey(geminiKeyField.text))
+                                geminiKeyField.text = "";
+                        }
+                    }
+                    DmeButton {
+                        text: "Forget"
+                        enabled: dialog.service.geminiKeySource === "saved"
+                        onClicked: dialog.service.forgetGeminiApiKey()
+                    }
                 }
                 Caption {
                     visible: dialog.accountExpanded
                     Layout.fillWidth: true
                     textFormat: Text.StyledText
                     linkColor: Colors.c("accent")
-                    text: "Get a key at <a href=\"https://aispritestudio.com/settings/api\">aispritestudio.com/settings/api</a>. "
-                          + "It is stored in " + dialog.service.keyStorage + "; AISPRITESTUDIO_API_KEY wins when set."
+                    text: "Get keys at <a href=\"https://aispritestudio.com/settings/api\">aispritestudio.com/settings/api</a> "
+                          + "and <a href=\"https://aistudio.google.com/apikey\">aistudio.google.com/apikey</a>. "
+                          + "Stored in " + dialog.service.keyStorage + "; AISPRITESTUDIO_API_KEY and GEMINI_API_KEY win when set."
                     onLinkActivated: link => Qt.openUrlExternally(link)
-                }
-            }
-        }
-
-        RowLayout {
-            visible: dialog.editingRequest
-            Layout.fillWidth: true
-            spacing: 14
-
-            ColumnLayout {
-                Layout.preferredWidth: 170
-                Layout.alignment: Qt.AlignTop
-                spacing: 6
-                Heading { text: "Current sprite" }
-                SpritePreview {
-                    Layout.preferredWidth: 170
-                    Layout.preferredHeight: 128
-                    source: dialog.owner ? dialog.owner.currentImage : ""
-                    scale: dialog.frameWidth > 32 ? 2 : 3
-                }
-                Caption {
-                    Layout.fillWidth: true
-                    text: dialog.frameWidth + "×" + dialog.frameHeight + " · " + (dialog.details.frames || 1) + " frame(s)\n"
-                          + "Not sent: AI Sprite Studio accepts text only."
-                }
-            }
-
-            ColumnLayout {
-                Layout.fillWidth: true
-                Layout.alignment: Qt.AlignTop
-                spacing: 6
-                RowLayout {
-                    Layout.fillWidth: true
-                    Heading { text: "Description" }
-                    Item { Layout.fillWidth: true }
-                    Caption { text: "English works best · " + dialog.fullPrompt.length + " / 2000" }
-                }
-                Field {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 56
-                    border.color: description.activeFocus ? Colors.c("accent") : Colors.c("border")
-                    TextArea {
-                        id: description
-                        objectName: "aiSpriteDescription"
-                        anchors.fill: parent
-                        anchors.margins: 2
-                        wrapMode: TextEdit.Wrap
-                        color: Colors.c("text")
-                        placeholderText: "What to draw: shape, material, colours"
-                        placeholderTextColor: Colors.c("placeholder")
-                        font.family: Colors.family()
-                        font.pixelSize: Colors.size(12)
-                        background: null
-                        selectByMouse: true
-                    }
-                }
-                Flow {
-                    Layout.fillWidth: true
-                    spacing: 4
-                    Caption { text: "Filled from:" }
-                    Repeater {
-                        model: dialog.sourceTags
-                        Tag { required property string modelData; text: modelData }
-                    }
-                    DmeButton {
-                        text: "↺ Refill"
-                        onClicked: dialog.refill()
-                    }
-                }
-                Heading { text: "Style suffix" }
-                DmeTextField {
-                    id: styleField
-                    objectName: "aiSpriteStyle"
-                    Layout.fillWidth: true
-                    placeholderText: "e.g. old-school pixel art, muted palette"
-                }
-                Caption {
-                    Layout.fillWidth: true
-                    text: "Saved per client version. Skip camera angle and frame counts; the model sets them."
                 }
             }
         }
@@ -462,6 +416,74 @@ DmeDialog {
                 text: "Cost " + dialog.cost + " credits"
                       + (dialog.service.credits >= 0 ? " · balance after " + (dialog.service.credits - dialog.cost) : "")
                       + (dialog.enoughCredits ? "" : " · not enough credits")
+            }
+        }
+
+        RowLayout {
+            visible: dialog.editingRequest
+            Layout.fillWidth: true
+            spacing: 14
+
+            ColumnLayout {
+                Layout.preferredWidth: 170
+                Layout.alignment: Qt.AlignTop
+                spacing: 6
+                Heading { text: "Current sprite" }
+                SpritePreview {
+                    Layout.preferredWidth: 170
+                    Layout.preferredHeight: 128
+                    source: dialog.owner ? dialog.owner.currentImage : ""
+                    scale: dialog.frameWidth > 32 ? 2 : 3
+                }
+                Caption {
+                    Layout.fillWidth: true
+                    text: dialog.frameWidth + "×" + dialog.frameHeight + " · " + (dialog.details.frames || 1) + " frame(s)\n"
+                          + "Not sent: AI Sprite Studio accepts text only."
+                }
+            }
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                Layout.alignment: Qt.AlignTop
+                spacing: 6
+                RowLayout {
+                    Layout.fillWidth: true
+                    Heading { text: "Visual Description" }
+                    Item { Layout.fillWidth: true }
+                    Caption { text: "English works best · " + dialog.fullPrompt.length + " / 2000" }
+                }
+                Field {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 96
+                    border.color: description.activeFocus ? Colors.c("accent") : Colors.c("border")
+                    TextArea {
+                        id: description
+                        objectName: "aiSpriteDescription"
+                        anchors.fill: parent
+                        anchors.margins: 2
+                        wrapMode: TextEdit.Wrap
+                        color: Colors.c("text")
+                        placeholderText: "What to draw: shape, material, colours"
+                        placeholderTextColor: Colors.c("placeholder")
+                        font.family: Colors.family()
+                        font.pixelSize: Colors.size(12)
+                        background: null
+                        selectByMouse: true
+                    }
+                }
+                Flow {
+                    Layout.fillWidth: true
+                    spacing: 4
+                    Caption { text: "Filled from:" }
+                    Repeater {
+                        model: dialog.sourceTags
+                        Tag { required property string modelData; text: modelData }
+                    }
+                    DmeButton {
+                        text: "↺ Refill"
+                        onClicked: dialog.refill()
+                    }
+                }
             }
         }
 

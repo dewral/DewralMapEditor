@@ -28,6 +28,7 @@ namespace {
 
 const QString kApiBase = QStringLiteral("https://aispritestudio.com/api/v1");
 const QString kSettingsKey = QStringLiteral("aiSpriteStudio/apiKey");
+const QString kGeminiSettingsKey = QStringLiteral("aiSpriteStudio/geminiApiKey");
 const QString kHistoryFile = QStringLiteral("history.jsonl");
 constexpr int kPollIntervalMs = 3000;
 constexpr int kSubmissionsPerMinute = 10;
@@ -37,7 +38,70 @@ constexpr int kMaxPromptLength = 2000;
 
 #ifdef Q_OS_WIN
 const wchar_t *kCredentialTarget = L"DewralMapEditor:AISpriteStudio";
+const wchar_t *kGeminiCredentialTarget = L"DewralMapEditor:Gemini";
 #endif
+
+QString readStoredSecret(
+#ifdef Q_OS_WIN
+    const wchar_t *target,
+#endif
+    const QString &settingsKey)
+{
+#ifdef Q_OS_WIN
+    Q_UNUSED(settingsKey);
+    PCREDENTIALW credential = nullptr;
+    if (!CredReadW(target, CRED_TYPE_GENERIC, 0, &credential)) return {};
+    const QString key = QString::fromUtf8(
+        reinterpret_cast<const char *>(credential->CredentialBlob), int(credential->CredentialBlobSize));
+    CredFree(credential);
+    return key.trimmed();
+#else
+    return QSettings().value(settingsKey).toString().trimmed();
+#endif
+}
+
+bool writeStoredSecret(
+#ifdef Q_OS_WIN
+    const wchar_t *target,
+#endif
+    const QString &settingsKey, const QByteArray &secret, QString *errorOut)
+{
+#ifdef Q_OS_WIN
+    Q_UNUSED(settingsKey);
+    CREDENTIALW credential{};
+    credential.Type = CRED_TYPE_GENERIC;
+    credential.TargetName = const_cast<LPWSTR>(target);
+    credential.CredentialBlobSize = DWORD(secret.size());
+    credential.CredentialBlob = reinterpret_cast<LPBYTE>(const_cast<char *>(secret.constData()));
+    credential.Persist = CRED_PERSIST_LOCAL_MACHINE;
+    credential.UserName = const_cast<LPWSTR>(L"api-key");
+    if (!CredWriteW(&credential, 0)) {
+        if (errorOut) {
+            *errorOut = QStringLiteral("Windows Credential Manager refused the key (error %1).")
+                            .arg(GetLastError());
+        }
+        return false;
+    }
+#else
+    Q_UNUSED(errorOut);
+    QSettings().setValue(settingsKey, QString::fromUtf8(secret));
+#endif
+    return true;
+}
+
+void deleteStoredSecret(
+#ifdef Q_OS_WIN
+    const wchar_t *target,
+#endif
+    const QString &settingsKey)
+{
+#ifdef Q_OS_WIN
+    Q_UNUSED(settingsKey);
+    CredDeleteW(target, CRED_TYPE_GENERIC, 0);
+#else
+    QSettings().remove(settingsKey);
+#endif
+}
 
 QString stateName(AiSpriteStudio::JobState state)
 {
@@ -226,14 +290,9 @@ QString AiSpriteStudio::keyStorage() const
 QString AiSpriteStudio::savedKey() const
 {
 #ifdef Q_OS_WIN
-    PCREDENTIALW credential = nullptr;
-    if (!CredReadW(kCredentialTarget, CRED_TYPE_GENERIC, 0, &credential)) return {};
-    const QString key = QString::fromUtf8(
-        reinterpret_cast<const char *>(credential->CredentialBlob), int(credential->CredentialBlobSize));
-    CredFree(credential);
-    return key.trimmed();
+    return readStoredSecret(kCredentialTarget, kSettingsKey);
 #else
-    return QSettings().value(kSettingsKey).toString().trimmed();
+    return readStoredSecret(kSettingsKey);
 #endif
 }
 
@@ -241,23 +300,17 @@ bool AiSpriteStudio::saveApiKey(const QString &key)
 {
     const QByteArray secret = key.trimmed().toUtf8();
     if (secret.isEmpty()) return false;
+    QString error;
 #ifdef Q_OS_WIN
-    CREDENTIALW credential{};
-    credential.Type = CRED_TYPE_GENERIC;
-    credential.TargetName = const_cast<LPWSTR>(kCredentialTarget);
-    credential.CredentialBlobSize = DWORD(secret.size());
-    credential.CredentialBlob = reinterpret_cast<LPBYTE>(const_cast<char *>(secret.constData()));
-    credential.Persist = CRED_PERSIST_LOCAL_MACHINE;
-    credential.UserName = const_cast<LPWSTR>(L"api-key");
-    if (!CredWriteW(&credential, 0)) {
-        m_accountError
-            = QStringLiteral("Windows Credential Manager refused the key (error %1).").arg(GetLastError());
+    const bool ok = writeStoredSecret(kCredentialTarget, kSettingsKey, secret, &error);
+#else
+    const bool ok = writeStoredSecret(kSettingsKey, secret, &error);
+#endif
+    if (!ok) {
+        m_accountError = error;
         emit accountChanged();
         return false;
     }
-#else
-    QSettings().setValue(kSettingsKey, QString::fromUtf8(secret));
-#endif
     emit keyChanged();
     refreshCredits();
     return true;
@@ -266,14 +319,65 @@ bool AiSpriteStudio::saveApiKey(const QString &key)
 void AiSpriteStudio::forgetApiKey()
 {
 #ifdef Q_OS_WIN
-    CredDeleteW(kCredentialTarget, CRED_TYPE_GENERIC, 0);
+    deleteStoredSecret(kCredentialTarget, kSettingsKey);
 #else
-    QSettings().remove(kSettingsKey);
+    deleteStoredSecret(kSettingsKey);
 #endif
     m_credits = -1;
     m_accountError.clear();
     emit keyChanged();
     emit accountChanged();
+}
+
+QString AiSpriteStudio::geminiApiKey() const
+{
+    const QString fromEnvironment = qEnvironmentVariable("GEMINI_API_KEY").trimmed();
+    return fromEnvironment.isEmpty() ? savedGeminiKey() : fromEnvironment;
+}
+
+QString AiSpriteStudio::geminiKeySource() const
+{
+    if (!qEnvironmentVariable("GEMINI_API_KEY").trimmed().isEmpty())
+        return QStringLiteral("environment");
+    return savedGeminiKey().isEmpty() ? QString() : QStringLiteral("saved");
+}
+
+QString AiSpriteStudio::savedGeminiKey() const
+{
+#ifdef Q_OS_WIN
+    return readStoredSecret(kGeminiCredentialTarget, kGeminiSettingsKey);
+#else
+    return readStoredSecret(kGeminiSettingsKey);
+#endif
+}
+
+bool AiSpriteStudio::saveGeminiApiKey(const QString &key)
+{
+    const QByteArray secret = key.trimmed().toUtf8();
+    if (secret.isEmpty()) return false;
+    QString error;
+#ifdef Q_OS_WIN
+    const bool ok = writeStoredSecret(kGeminiCredentialTarget, kGeminiSettingsKey, secret, &error);
+#else
+    const bool ok = writeStoredSecret(kGeminiSettingsKey, secret, &error);
+#endif
+    if (!ok) {
+        m_accountError = error;
+        emit accountChanged();
+        return false;
+    }
+    emit geminiKeyChanged();
+    return true;
+}
+
+void AiSpriteStudio::forgetGeminiApiKey()
+{
+#ifdef Q_OS_WIN
+    deleteStoredSecret(kGeminiCredentialTarget, kGeminiSettingsKey);
+#else
+    deleteStoredSecret(kGeminiSettingsKey);
+#endif
+    emit geminiKeyChanged();
 }
 
 QNetworkReply *AiSpriteStudio::send(
@@ -343,16 +447,6 @@ QString AiSpriteStudio::colorWords(const QString &imageSource) const
     static const QString prefix = QStringLiteral("image://itempreview/");
     if (!imageSource.startsWith(prefix)) return {};
     return describeColors(m_imageResolver(imageSource.mid(prefix.size())));
-}
-
-QString AiSpriteStudio::styleSuffix(const QString &profile) const
-{
-    return QSettings().value(QStringLiteral("aiSpriteStudio/style/") + profile).toString();
-}
-
-void AiSpriteStudio::setStyleSuffix(const QString &profile, const QString &suffix)
-{
-    QSettings().setValue(QStringLiteral("aiSpriteStudio/style/") + profile, suffix.trimmed());
 }
 
 QVariantList AiSpriteStudio::models() const

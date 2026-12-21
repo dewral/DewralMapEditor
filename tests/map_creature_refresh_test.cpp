@@ -239,6 +239,7 @@ bool atlasBudget(const QTemporaryDir &directory)
 #include "map_legacy_subtype_checks.h"
 #include "map_hangable_checks.h"
 #include "map_selection_delete_checks.h"
+#include "map_selection_replace_checks.h"
 #include "map_pixel_selection_checks.h"
 #include "map_preview_renderer_checks.h"
 #include "map_view_position_checks.h"
@@ -387,6 +388,7 @@ int main(int argc, char **argv)
     if(application.arguments().contains("--generation-only"))return testGenerationTransaction(otb,dat,spr,directory.path())?0:1;
     if (!animationDependencies(directory,otb,spr)) return 1;
     if (!testSelectionDelete(otb, dat, spr)) return 1;
+    if (!testSelectionReplace(otb, dat, spr)) return 1;
     if (!testPixelSelection(otb, dat, spr)) return 1;
     if (!testClientPreviewComposition(directory, dat, spr)) return 1;
     if (!testPreviewWalkAnimation(directory, dat, spr)) return 1;

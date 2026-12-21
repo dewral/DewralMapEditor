@@ -1049,6 +1049,7 @@ DmeWindow {
         settings: prefs
         propertiesDialog: propsDialog
         browseFieldDialog: browseFieldDialog
+        selectionItemDialog: selItemDialog
         paletteNavigator: palette
     }
 

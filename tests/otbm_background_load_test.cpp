@@ -2,6 +2,7 @@
 
 #include <QCoreApplication>
 #include <QEventLoop>
+#include <QFile>
 #include <QMetaObject>
 #include <QTemporaryDir>
 #include <QDebug>
@@ -103,5 +104,40 @@ int main(int argc, char **argv)
     if (!require(document.loadingProgress() == 95 && document.loadingStage() == QStringLiteral("Atlas"),
                  "Late worker progress moved the loading stage backwards")) return 1;
     document.finishLoading(false);
+
+    // Streaming parser edge cases: trailing bytes after root node and missing MapData must fail cleanly.
+    {
+        QFile validFile(path);
+        if (!require(validFile.open(QIODevice::ReadOnly), "Could not read saved test map")) return 1;
+        QByteArray trailing = validFile.readAll();
+        trailing.append('\x01');
+        const QString trailingPath = directory.filePath(QStringLiteral("trailing.otbm"));
+        QFile trailingFile(trailingPath);
+        if (!require(trailingFile.open(QIODevice::WriteOnly), "Could not write trailing test map")) return 1;
+        trailingFile.write(trailing);
+        trailingFile.close();
+
+        OtbmReader badTrailing;
+        if (!require(!badTrailing.loadFile(trailingPath), "Streaming parser accepted trailing bytes after root"))
+            return 1;
+    }
+    {
+        // Valid OTBM root header with no MapData child.
+        QByteArray noMapData;
+        noMapData.append("OTBM", 4);
+        noMapData.append(char(0xFE));
+        noMapData.append(char(0x00)); // RootHeader
+        noMapData.append(QByteArray::fromHex("02000000000400040300000039000000"));
+        noMapData.append(char(0xFF));
+        const QString noMapDataPath = directory.filePath(QStringLiteral("no-mapdata.otbm"));
+        QFile noMapDataFile(noMapDataPath);
+        if (!require(noMapDataFile.open(QIODevice::WriteOnly), "Could not write no-mapdata test")) return 1;
+        noMapDataFile.write(noMapData);
+        noMapDataFile.close();
+
+        OtbmReader missingMapData;
+        if (!require(!missingMapData.loadFile(noMapDataPath), "Streaming parser accepted OTBM without MapData"))
+            return 1;
+    }
     return 0;
 }

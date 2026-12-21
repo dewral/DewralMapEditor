@@ -295,3 +295,217 @@ void NodeFileReader::setError(const QString &message)
     m_errorString = message;
     m_ok = false;
 }
+
+NodeStreamReader::~NodeStreamReader()
+{
+    close();
+}
+
+void NodeStreamReader::close()
+{
+    if (m_mapped) {
+        m_file.unmap(m_mapped);
+        m_mapped = nullptr;
+    }
+    if (m_file.isOpen()) m_file.close();
+    m_fallback.clear();
+    m_data = {};
+    m_pos = 0;
+    m_depth = 0;
+}
+
+bool NodeStreamReader::open(const QString &path,
+                            const QVector<QByteArray> &acceptedIdentifiers,
+                            BinaryNode &rootNode,
+                            ProgressCallback progressCallback,
+                            CancelCallback cancelCallback)
+{
+    close();
+    rootNode = BinaryNode();
+    m_errorString.clear();
+    m_progressCallback = std::move(progressCallback);
+    m_cancelCallback = std::move(cancelCallback);
+    m_lastProgressPosition = 0;
+    reportProgress(0, 1);
+
+    m_file.setFileName(path);
+    if (!m_file.open(QIODevice::ReadOnly)) {
+        setError(QStringLiteral("Cannot open file: %1").arg(path));
+        return false;
+    }
+
+    const qint64 fileSize = m_file.size();
+    if (fileSize < 5) {
+        setError(QStringLiteral("The file is too small to be a valid node file"));
+        close();
+        return false;
+    }
+    if (static_cast<quint64>(fileSize) > std::numeric_limits<uint32_t>::max()) {
+        setError(QStringLiteral("Node files larger than 4 GiB are not supported"));
+        close();
+        return false;
+    }
+
+    m_mapped = m_file.map(0, fileSize);
+    if (!m_mapped) {
+        m_fallback = m_file.readAll();
+        if (m_fallback.size() != fileSize) {
+            setError(QStringLiteral("Could not read the complete node file"));
+            close();
+            return false;
+        }
+    }
+    m_data = m_mapped
+        ? QByteArrayView(reinterpret_cast<const char *>(m_mapped), static_cast<qsizetype>(fileSize))
+        : QByteArrayView(m_fallback);
+
+    const QByteArrayView identifier = m_data.first(4);
+    const bool wildcardIdentifier = identifier[0] == '\0' && identifier[1] == '\0'
+                                 && identifier[2] == '\0' && identifier[3] == '\0';
+    bool accepted = wildcardIdentifier || acceptedIdentifiers.isEmpty();
+    for (const QByteArray &candidate : acceptedIdentifiers) {
+        if (candidate.size() == 4 && identifier == QByteArrayView(candidate)) {
+            accepted = true;
+            break;
+        }
+    }
+    if (!accepted) {
+        setError(QStringLiteral("Invalid file identifier"));
+        close();
+        return false;
+    }
+
+    m_pos = 4;
+    if (static_cast<uint8_t>(m_data.at(m_pos)) != Start) {
+        setError(QStringLiteral("Invalid node file structure"));
+        close();
+        return false;
+    }
+    ++m_pos;
+    m_depth = 0;
+
+    if (!readPayload(0, rootNode)) {
+        close();
+        return false;
+    }
+    return true;
+}
+
+bool NodeStreamReader::readPayload(int depth, BinaryNode &node)
+{
+    if (depth > kMaxDepth) {
+        setError(QStringLiteral("Node nesting is too deep (corrupt file?)"));
+        return false;
+    }
+
+    if (static_cast<size_t>(depth) >= m_buffers.size()) {
+        m_buffers.resize(static_cast<size_t>(depth) + 1);
+    }
+    QByteArray &buffer = m_buffers[static_cast<size_t>(depth)];
+    buffer.resize(0);
+
+    const qsizetype size = m_data.size();
+    while (m_pos < size) {
+        if ((m_pos & 0xFFFF) == 0 && m_cancelCallback && m_cancelCallback()) {
+            setError(QStringLiteral("Loading cancelled"));
+            return false;
+        }
+        const uint8_t byte = static_cast<uint8_t>(m_data.at(m_pos));
+        ++m_pos;
+
+        if (byte == Escape) {
+            if (m_pos >= size) {
+                setError(QStringLiteral("Truncated escape sequence in node file"));
+                return false;
+            }
+            buffer.append(m_data.at(m_pos));
+            ++m_pos;
+            continue;
+        }
+
+        if (byte == Start || byte == End) {
+            --m_pos;
+            node.m_storage = &buffer;
+            node.m_children.reset();
+            node.m_dataStart = 0;
+            node.m_dataSize = static_cast<uint32_t>(buffer.size());
+            node.m_readOffset = 0;
+            return true;
+        }
+
+        buffer.append(static_cast<char>(byte));
+    }
+
+    setError(QStringLiteral("Unexpected end of node file"));
+    return false;
+}
+
+NodeStreamReader::ChildStatus NodeStreamReader::nextChild(BinaryNode &childNode)
+{
+    const qsizetype size = m_data.size();
+    if ((m_pos & 0xFFFF) == 0 && m_cancelCallback && m_cancelCallback()) {
+        setError(QStringLiteral("Loading cancelled"));
+        return ChildStatus::Error;
+    }
+    reportProgress(m_pos, size);
+
+    if (m_pos >= size) {
+        setError(QStringLiteral("Unexpected end of child list in node file"));
+        return ChildStatus::Error;
+    }
+
+    const uint8_t marker = static_cast<uint8_t>(m_data.at(m_pos));
+    ++m_pos;
+
+    if (marker == End) {
+        if (m_depth > 0) --m_depth;
+        return ChildStatus::End;
+    }
+
+    if (marker == Start) {
+        ++m_depth;
+        if (!readPayload(m_depth, childNode)) return ChildStatus::Error;
+        return ChildStatus::Child;
+    }
+
+    setError(QStringLiteral("Invalid child marker in node file"));
+    return ChildStatus::Error;
+}
+
+bool NodeStreamReader::finishNode()
+{
+    BinaryNode ignored;
+    while (true) {
+        const ChildStatus status = nextChild(ignored);
+        if (status == ChildStatus::End) return true;
+        if (status == ChildStatus::Error) return false;
+        if (!finishNode()) return false;
+    }
+}
+
+bool NodeStreamReader::finishRoot()
+{
+    if (m_pos != m_data.size()) {
+        setError(QStringLiteral("Unexpected data after the root node"));
+        close();
+        return false;
+    }
+    reportProgress(m_data.size(), m_data.size());
+    close();
+    return true;
+}
+
+void NodeStreamReader::reportProgress(qsizetype position, qsizetype total)
+{
+    if (!m_progressCallback || total <= 0) return;
+    constexpr qsizetype kReportInterval = 256 * 1024;
+    if (position < total && position - m_lastProgressPosition < kReportInterval) return;
+    m_lastProgressPosition = position;
+    m_progressCallback(std::clamp(static_cast<double>(position) / static_cast<double>(total),
+                                  0.0, 1.0));
+}
+
+void NodeStreamReader::setError(const QString &message)
+{
+    m_errorString = message;
+}

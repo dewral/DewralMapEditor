@@ -46,8 +46,14 @@ Item {
             const preferred = controller.activePreferredProfileKey;
             controller.activeLoadPath = "";
             controller.activePreferredProfileKey = "";
-            if (!success)
+            if (!success) {
+                const message = error || "Could not load map.";
+                if (!controller.started && startupWindow && typeof startupWindow.showError === "function")
+                    startupWindow.showError(message);
+                else
+                    controller.showToast(message);
                 return;
+            }
             controller.completeLoadedMap(path, preferred);
         }
         function onAtlasBuildFinished(success, error) {

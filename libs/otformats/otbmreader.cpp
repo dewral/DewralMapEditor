@@ -656,33 +656,50 @@ bool OtbmReader::loadFile(const QString &path)
     reset();
 
     {
-        NodeFileReader file;
+        NodeStreamReader stream;
+        BinaryNode root;
 
-        if (!file.loadFile(path,
-                           {QByteArrayLiteral("OTBM"), QByteArray(4, '\0')},
-                           [this](double progress) {
-                               reportLoadingProgress(2 + static_cast<int>(progress * 28.0),
-                                                     QStringLiteral("Reading OTBM structure..."));
-                           }, [this] { return loadCancelled(); })) {
-            return abortLoad(file.errorString());
+        if (!stream.open(path,
+                         {QByteArrayLiteral("OTBM"), QByteArray(4, '\0')},
+                         root,
+                         [this](double progress) {
+                             reportLoadingProgress(2 + static_cast<int>(progress * 56.0),
+                                                   QStringLiteral("Reading map tiles..."));
+                         },
+                         [this] { return loadCancelled(); })) {
+            return abortLoad(stream.errorString());
         }
 
-        reportLoadingProgress(31, QStringLiteral("Reading map header..."));
-        BinaryNode &root = file.rootNode();
+        reportLoadingProgress(2, QStringLiteral("Reading map header..."));
         if (!parseRootHeader(root)) {
             return abortLoad(m_errorString);
         }
 
-        if (root.children().size() != 1) {
-            return abortLoad(root.children().isEmpty()
-                ? QStringLiteral("Missing MapData node in the OTBM file")
-                : QStringLiteral("Invalid number of MapData nodes in the OTBM file"));
+        BinaryNode mapData;
+        const auto mapDataStatus = stream.nextChild(mapData);
+        if (mapDataStatus == NodeStreamReader::ChildStatus::Error) {
+            return abortLoad(stream.errorString());
+        }
+        if (mapDataStatus == NodeStreamReader::ChildStatus::End) {
+            return abortLoad(QStringLiteral("Missing MapData node in the OTBM file"));
         }
 
-        BinaryNode mapData = root.children().first();
-        reportLoadingProgress(34, QStringLiteral("Reading map tiles..."));
-        if (!parseMapData(mapData)) {
+        reportLoadingProgress(3, QStringLiteral("Reading map tiles..."));
+        if (!parseMapData(stream, mapData)) {
             return abortLoad(m_errorString);
+        }
+
+        BinaryNode extraChild;
+        const auto extraStatus = stream.nextChild(extraChild);
+        if (extraStatus == NodeStreamReader::ChildStatus::Error) {
+            return abortLoad(stream.errorString());
+        }
+        if (extraStatus == NodeStreamReader::ChildStatus::Child) {
+            return abortLoad(QStringLiteral("Invalid number of MapData nodes in the OTBM file"));
+        }
+
+        if (!stream.finishRoot()) {
+            return abortLoad(stream.errorString());
         }
     }
 
@@ -954,7 +971,7 @@ bool OtbmReader::parseRootHeader(BinaryNode &root)
     return true;
 }
 
-bool OtbmReader::parseMapData(BinaryNode &mapData)
+bool OtbmReader::parseMapData(NodeStreamReader &stream, BinaryNode &mapData)
 {
     uint8_t mapNodeType = 0;
     if (!mapData.getU8(mapNodeType)
@@ -1013,10 +1030,14 @@ bool OtbmReader::parseMapData(BinaryNode &mapData)
         }
     }
 
-    const auto &mapChildren = mapData.children();
-    qsizetype parsedChildren = 0;
-    for (const BinaryNode &sourceChild : mapChildren) {
-        BinaryNode child = sourceChild;
+    BinaryNode child;
+    while (true) {
+        const auto status = stream.nextChild(child);
+        if (status == NodeStreamReader::ChildStatus::End) break;
+        if (status == NodeStreamReader::ChildStatus::Error) {
+            setError(stream.errorString());
+            return false;
+        }
         uint8_t nodeType = 0;
         if (!child.getU8(nodeType)) {
             setError(QStringLiteral("Empty or corrupt node inside MapData"));
@@ -1025,31 +1046,25 @@ bool OtbmReader::parseMapData(BinaryNode &mapData)
 
         switch (static_cast<OtbmNode>(nodeType)) {
         case OtbmNode::TileArea:
-            if (!parseTileArea(child)) return false;
+            if (!parseTileArea(stream, child)) return false;
             break;
         case OtbmNode::Towns:
-            if (!parseTowns(child)) return false;
+            if (!parseTowns(stream, child)) return false;
             break;
         case OtbmNode::Waypoints:
-            if (!parseWaypoints(child)) return false;
+            if (!parseWaypoints(stream, child)) return false;
             break;
         default:
             setError(QStringLiteral("Unsupported node in MapData: %1").arg(nodeType));
             return false;
-        }
-        ++parsedChildren;
-        if (!mapChildren.isEmpty()) {
-            reportLoadingProgress(34 + static_cast<int>(24.0 * parsedChildren / mapChildren.size()),
-                                  QStringLiteral("Reading map tiles..."));
         }
     }
 
     return true;
 }
 
-bool OtbmReader::parseTileArea(BinaryNode &area)
+bool OtbmReader::parseTileArea(NodeStreamReader &stream, BinaryNode &area)
 {
-
     uint16_t baseX = 0;
     uint16_t baseY = 0;
     uint8_t baseZ = 0;
@@ -1063,18 +1078,24 @@ bool OtbmReader::parseTileArea(BinaryNode &area)
         return false;
     }
 
-    for (const BinaryNode &sourceTile : area.children()) {
+    BinaryNode tile;
+    while (true) {
         if (loadCancelled()) {
             setError(QStringLiteral("Loading cancelled"));
             return false;
         }
-        BinaryNode tile = sourceTile;
-        if (!parseTile(tile, baseX, baseY, baseZ)) return false;
+        const auto status = stream.nextChild(tile);
+        if (status == NodeStreamReader::ChildStatus::End) break;
+        if (status == NodeStreamReader::ChildStatus::Error) {
+            setError(stream.errorString());
+            return false;
+        }
+        if (!parseTile(stream, tile, baseX, baseY, baseZ)) return false;
     }
     return true;
 }
 
-bool OtbmReader::parseTile(BinaryNode &tile, uint16_t baseX, uint16_t baseY, uint8_t baseZ)
+bool OtbmReader::parseTile(NodeStreamReader &stream, BinaryNode &tile, uint16_t baseX, uint16_t baseY, uint8_t baseZ)
 {
     uint8_t nodeType = 0;
     if (!tile.getU8(nodeType)) {
@@ -1150,7 +1171,6 @@ bool OtbmReader::parseTile(BinaryNode &tile, uint16_t baseX, uint16_t baseY, uin
             OtbmMapItem ground;
             ground.server_id = serverId;
             ground.is_ground = true;
-            result.items.reserve(result.items.size() + tile.children().size() + 1);
             result.items.push_back(std::move(ground));
         } else {
             setError(QStringLiteral("Unsupported tile attribute: %1").arg(attrType));
@@ -1158,9 +1178,14 @@ bool OtbmReader::parseTile(BinaryNode &tile, uint16_t baseX, uint16_t baseY, uin
         }
     }
 
-    result.items.reserve(result.items.size() + tile.children().size());
-    for (const BinaryNode &sourceItem : tile.children()) {
-        BinaryNode itemNode = sourceItem;
+    BinaryNode itemNode;
+    while (true) {
+        const auto status = stream.nextChild(itemNode);
+        if (status == NodeStreamReader::ChildStatus::End) break;
+        if (status == NodeStreamReader::ChildStatus::Error) {
+            setError(stream.errorString());
+            return false;
+        }
         uint8_t itemType = 0;
         if (itemNode.getU8(itemType) && static_cast<OtbmNode>(itemType) == OtbmNode::TileZone) {
             // Canary: u16 count followed by u16 zone ids.
@@ -1179,6 +1204,10 @@ bool OtbmReader::parseTile(BinaryNode &tile, uint16_t baseX, uint16_t baseY, uin
                 }
                 result.zone_ids.add(id);
             }
+            if (!stream.finishNode()) {
+                setError(stream.errorString());
+                return false;
+            }
             m_numberedZonesEnabled = true;
             m_canary.tileZoneNodes = true;
             continue;
@@ -1189,7 +1218,7 @@ bool OtbmReader::parseTile(BinaryNode &tile, uint16_t baseX, uint16_t baseY, uin
             return false;
         }
         OtbmMapItem item;
-        if (!parseItem(itemNode, item)) return false;
+        if (!parseItem(stream, itemNode, item)) return false;
         result.items.push_back(std::move(item));
     }
 
@@ -1198,7 +1227,7 @@ bool OtbmReader::parseTile(BinaryNode &tile, uint16_t baseX, uint16_t baseY, uin
     return true;
 }
 
-bool OtbmReader::parseItem(BinaryNode &itemNode, OtbmMapItem &item)
+bool OtbmReader::parseItem(NodeStreamReader &stream, BinaryNode &itemNode, OtbmMapItem &item)
 {
 
     if (!itemNode.getU16(item.server_id) || item.server_id == 0) {
@@ -1240,8 +1269,14 @@ bool OtbmReader::parseItem(BinaryNode &itemNode, OtbmMapItem &item)
         }
     }
 
-    for (const BinaryNode &sourceChild : itemNode.children()) {
-        BinaryNode childNode = sourceChild;
+    BinaryNode childNode;
+    while (true) {
+        const auto status = stream.nextChild(childNode);
+        if (status == NodeStreamReader::ChildStatus::End) break;
+        if (status == NodeStreamReader::ChildStatus::Error) {
+            setError(stream.errorString());
+            return false;
+        }
         uint8_t childType = 0;
         if (!childNode.getU8(childType)
             || static_cast<OtbmNode>(childType) != OtbmNode::Item) {
@@ -1250,22 +1285,28 @@ bool OtbmReader::parseItem(BinaryNode &itemNode, OtbmMapItem &item)
             return false;
         }
         OtbmMapItem child;
-        if (!parseItem(childNode, child)) return false;
+        if (!parseItem(stream, childNode, child)) return false;
         item.ensureChildren().push_back(std::move(child));
     }
 
     return true;
 }
 
-bool OtbmReader::parseTowns(BinaryNode &townsNode)
+bool OtbmReader::parseTowns(NodeStreamReader &stream, BinaryNode &townsNode)
 {
     if (townsNode.bytesRemaining() != 0) {
         setError(QStringLiteral("Unsupported data in the Towns node"));
         return false;
     }
     QSet<uint32_t> townIds;
-    for (const BinaryNode &sourceTown : townsNode.children()) {
-        BinaryNode townNode = sourceTown;
+    BinaryNode townNode;
+    while (true) {
+        const auto status = stream.nextChild(townNode);
+        if (status == NodeStreamReader::ChildStatus::End) break;
+        if (status == NodeStreamReader::ChildStatus::Error) {
+            setError(stream.errorString());
+            return false;
+        }
         uint8_t nodeType = 0;
         if (!townNode.getU8(nodeType)
             || static_cast<OtbmNode>(nodeType) != OtbmNode::Town) {
@@ -1287,20 +1328,30 @@ bool OtbmReader::parseTowns(BinaryNode &townsNode)
                                .arg(town.id));
             return false;
         }
+        if (!stream.finishNode()) {
+            setError(stream.errorString());
+            return false;
+        }
         townIds.insert(town.id);
         m_towns.push_back(std::move(town));
     }
     return true;
 }
 
-bool OtbmReader::parseWaypoints(BinaryNode &waypointsNode)
+bool OtbmReader::parseWaypoints(NodeStreamReader &stream, BinaryNode &waypointsNode)
 {
     if (waypointsNode.bytesRemaining() != 0) {
         setError(QStringLiteral("Unsupported data in the Waypoints node"));
         return false;
     }
-    for (const BinaryNode &sourceWaypoint : waypointsNode.children()) {
-        BinaryNode wpNode = sourceWaypoint;
+    BinaryNode wpNode;
+    while (true) {
+        const auto status = stream.nextChild(wpNode);
+        if (status == NodeStreamReader::ChildStatus::End) break;
+        if (status == NodeStreamReader::ChildStatus::Error) {
+            setError(stream.errorString());
+            return false;
+        }
         uint8_t nodeType = 0;
         if (!wpNode.getU8(nodeType)
             || static_cast<OtbmNode>(nodeType) != OtbmNode::Waypoint) {
@@ -1317,6 +1368,10 @@ bool OtbmReader::parseWaypoints(BinaryNode &waypointsNode)
         if (wp.z > 15 || wpNode.bytesRemaining() != 0) {
             setError(QStringLiteral("Invalid or unsupported data for waypoint '%1'")
                          .arg(wp.name));
+            return false;
+        }
+        if (!stream.finishNode()) {
+            setError(stream.errorString());
             return false;
         }
         m_waypoints.push_back(std::move(wp));
@@ -1480,6 +1535,33 @@ int replaceMatches(ItemContainer &items, uint16_t fromId, uint16_t toId)
     return n;
 }
 
+template <typename ItemContainer>
+bool hasAnyMatch(const ItemContainer &items, const QHash<uint16_t, uint16_t> &replacements)
+{
+    for (const OtbmMapItem &item : items) {
+        const auto match = replacements.constFind(item.server_id);
+        if (match != replacements.constEnd() && match.value() != 0 && match.value() != item.server_id)
+            return true;
+        if (hasAnyMatch(item.childItems(), replacements)) return true;
+    }
+    return false;
+}
+
+template <typename ItemContainer>
+int replaceMatchesByMap(ItemContainer &items, const QHash<uint16_t, uint16_t> &replacements)
+{
+    int replaced = 0;
+    for (OtbmMapItem &item : items) {
+        const auto match = replacements.constFind(item.server_id);
+        if (match != replacements.constEnd() && match.value() != 0 && match.value() != item.server_id) {
+            item.server_id = match.value();
+            ++replaced;
+        }
+        if (item.children()) replaced += replaceMatchesByMap(*item.children(), replacements);
+    }
+    return replaced;
+}
+
 int countNodes(const OtbmMapItem &item)
 {
     int total = 1;
@@ -1520,6 +1602,21 @@ int OtbmReader::replaceItemsById(int x, int y, int z, uint16_t fromId, uint16_t 
     const int n = replaceMatches(tile.items, fromId, toId);
     if (!m_undoGrouping) emit mapChanged();
     return n;
+}
+
+int OtbmReader::replaceItemsByMap(int x, int y, int z, const QHash<uint16_t, uint16_t> &replacements)
+{
+    if (replacements.isEmpty()) return 0;
+    auto it = m_posIndex.find(posKey3d(x, y, z));
+    if (it == m_posIndex.end()) return 0;
+    OtbmTile &tile = m_tiles[static_cast<size_t>(it.value())];
+
+    if (!hasAnyMatch(tile.items, replacements)) return 0;
+
+    recordTile(x, y, z);
+    const int replaced = replaceMatchesByMap(tile.items, replacements);
+    if (!m_undoGrouping) emit mapChanged();
+    return replaced;
 }
 
 OtbmTile *OtbmReader::getOrCreateTileRaw(int x, int y, int z)

@@ -24,6 +24,7 @@
 #include "tilepositionindex.h"
 
 class BinaryNode;
+class NodeStreamReader;
 
 enum class OtbmNode : uint8_t {
     RootHeader = 0,
@@ -494,6 +495,7 @@ public:
     uint32_t tileFlags(int x, int y, int z) const;
 
     int replaceItemsById(int x, int y, int z, uint16_t fromId, uint16_t toId);
+    int replaceItemsByMap(int x, int y, int z, const QHash<uint16_t, uint16_t> &replacements);
 
     Q_INVOKABLE QVariantList housesList() const;
     Q_INVOKABLE int addHouse(int townId);
@@ -595,12 +597,12 @@ private:
     void setDirty(bool d);
 
     bool parseRootHeader(BinaryNode &root);
-    bool parseMapData(BinaryNode &mapData);
-    bool parseTileArea(BinaryNode &area);
-    bool parseTile(BinaryNode &tile, uint16_t baseX, uint16_t baseY, uint8_t baseZ);
-    bool parseItem(BinaryNode &itemNode, OtbmMapItem &item);
-    bool parseTowns(BinaryNode &townsNode);
-    bool parseWaypoints(BinaryNode &waypointsNode);
+    bool parseMapData(NodeStreamReader &stream, BinaryNode &mapData);
+    bool parseTileArea(NodeStreamReader &stream, BinaryNode &area);
+    bool parseTile(NodeStreamReader &stream, BinaryNode &tile, uint16_t baseX, uint16_t baseY, uint8_t baseZ);
+    bool parseItem(NodeStreamReader &stream, BinaryNode &itemNode, OtbmMapItem &item);
+    bool parseTowns(NodeStreamReader &stream, BinaryNode &townsNode);
+    bool parseWaypoints(NodeStreamReader &stream, BinaryNode &waypointsNode);
 
     int countItems(const OtbmMapItem &item) const;
 

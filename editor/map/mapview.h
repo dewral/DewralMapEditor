@@ -688,6 +688,7 @@ public:
 
     Q_INVOKABLE void copySelection();
     Q_INVOKABLE QVariantList selectionItemIds();
+    Q_INVOKABLE QVariantList selectionItemSummary() const;
     Q_INVOKABLE QString selectedPositionsText() const;
     Q_INVOKABLE void rotateSelection(int quarterTurns = 1);
     QVariantList generationMask() const;
@@ -767,6 +768,7 @@ public:
     Q_INVOKABLE int removeItemOnSelection(int serverId);
 
     Q_INVOKABLE int replaceItemsOnSelection(int fromId, int toId);
+    Q_INVOKABLE int replaceItemsBatchOnSelection(const QVariantList &rules);
 
     Q_INVOKABLE int countItemOnSelection(int serverId) const;
     Q_INVOKABLE QVariantList previewMonsterLabels(int centerX, int centerY, int z, int columns, int rows) const;

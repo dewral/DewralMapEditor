@@ -15,6 +15,7 @@
 #include <QDebug>
 #include <QDir>
 #include <QFileInfo>
+#include <QHash>
 #include <QSet>
 #include <algorithm>
 #include <cmath>
@@ -150,6 +151,39 @@ QVariantList MapView::selectionItemIds()
     QVariantList result;
     result.reserve(ids.size());
     for (int id : ids) result.append(id);
+    return result;
+}
+
+QVariantList MapView::selectionItemSummary() const
+{
+    if (!m_otbm || m_selectionController.selected().isEmpty()) return {};
+
+    QHash<uint16_t, int> counts;
+    const std::function<void(const OtbmMapItem &)> collectItem = [&](const OtbmMapItem &item) {
+        if (item.server_id > 0) counts[item.server_id] += 1;
+        for (const OtbmMapItem &child : item.childItems()) collectItem(child);
+    };
+
+    {
+        std::lock_guard<std::recursive_mutex> lock(m_dataMutex);
+        for (quint64 key : m_selectionController.selected()) {
+            const auto *tile = m_otbm->tileAt(selX(key), selY(key), selZ(key));
+            if (!tile) continue;
+            for (const OtbmMapItem &item : tile->items) collectItem(item);
+        }
+    }
+
+    auto ids = counts.keys();
+    std::sort(ids.begin(), ids.end());
+
+    QVariantList result;
+    result.reserve(ids.size());
+    for (uint16_t id : ids) {
+        QVariantMap entry;
+        entry.insert(QStringLiteral("serverId"), static_cast<int>(id));
+        entry.insert(QStringLiteral("count"), counts.value(id));
+        result.append(entry);
+    }
     return result;
 }
 
@@ -934,6 +968,45 @@ int MapView::replaceItemsOnSelection(int fromId, int toId)
     endEditBatch();
     if (n > 0) refreshAfterEdit(0);
     return n;
+}
+
+int MapView::replaceItemsBatchOnSelection(const QVariantList &rules)
+{
+    if (!m_otbm || m_selectionController.selected().isEmpty() || rules.isEmpty()) return 0;
+
+    QHash<uint16_t, uint16_t> replacements;
+    replacements.reserve(rules.size());
+    for (const QVariant &entryValue : rules) {
+        const QVariantMap entry = entryValue.toMap();
+        const int fromId = entry.value(QStringLiteral("fromId")).toInt();
+        const int toId = entry.value(QStringLiteral("toId")).toInt();
+        if (fromId <= 0 || fromId > 65535 || toId <= 0 || toId > 65535 || fromId == toId)
+            continue;
+        replacements.insert(static_cast<uint16_t>(fromId), static_cast<uint16_t>(toId));
+    }
+    if (replacements.isEmpty()) return 0;
+
+    std::lock_guard<std::recursive_mutex> dlk(m_dataMutex);
+    QSet<uint16_t> targetIds;
+    for (auto it = replacements.cbegin(); it != replacements.cend(); ++it)
+        targetIds.insert(it.value());
+    for (uint16_t targetId : targetIds) ensureItemSprites(targetId);
+
+    beginEditBatch();
+    m_otbm->beginUndoGroup();
+    int totalReplaced = 0;
+    for (quint64 key : m_selectionController.selected()) {
+        const int x = selX(key), y = selY(key), z = selZ(key);
+        const int count = m_otbm->replaceItemsByMap(x, y, z, replacements);
+        if (count > 0) {
+            totalReplaced += count;
+            onTileEdited(x, y, z);
+        }
+    }
+    m_otbm->endUndoGroup();
+    endEditBatch();
+    if (totalReplaced > 0) refreshAfterEdit(0);
+    return totalReplaced;
 }
 
 void MapView::startPasting()

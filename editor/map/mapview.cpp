@@ -248,95 +248,119 @@ bool MapView::loadMap(const QString &path)
     // Qt-managed workers also own Qt thread-local state during teardown.
     (void)QtConcurrent::run([guard, targetGuard, lifetime, dispatcher, guiThread, generation, path, result,
                                 cancel, itemTypes]() mutable {
-        result->reader = std::make_unique<OtbmReader>();
-        result->reader->setItemTypes(itemTypes);
-        const auto publishProgress = [guard, targetGuard, lifetime, dispatcher, generation](
-                                         int value, const QString &stage) {
-            if (lifetime.expired()) return;
-            QMetaObject::invokeMethod(
-                dispatcher,
-                [guard, targetGuard, generation, value, stage] {
-                    if (!guard || !targetGuard
-                        || guard->m_mapLoadGeneration.load(std::memory_order_acquire) != generation)
-                        return;
-                    targetGuard->reportLoadingProgress(value, stage);
-                },
-                Qt::QueuedConnection);
-        };
-        const auto parserProgress = [publishProgress, lastValue = -1, lastStage = QString()](
-                                        int value, const QString &stage) mutable {
-            const int cappedValue = std::min(value, 70);
-            if (cappedValue == lastValue && stage == lastStage) return;
-            lastValue = cappedValue;
-            lastStage = stage;
-            publishProgress(cappedValue, stage);
-        };
+        try {
+            result->reader = std::make_unique<OtbmReader>();
+            result->reader->setItemTypes(itemTypes);
+            const auto publishProgress = [guard, targetGuard, lifetime, dispatcher, generation](
+                                             int value, const QString &stage) {
+                if (lifetime.expired()) return;
+                QMetaObject::invokeMethod(
+                    dispatcher,
+                    [guard, targetGuard, generation, value, stage] {
+                        if (!guard || !targetGuard
+                            || guard->m_mapLoadGeneration.load(std::memory_order_acquire) != generation)
+                            return;
+                        targetGuard->reportLoadingProgress(value, stage);
+                    },
+                    Qt::QueuedConnection);
+            };
+            const auto parserProgress = [publishProgress, lastValue = -1, lastStage = QString()](
+                                            int value, const QString &stage) mutable {
+                const int cappedValue = std::min(value, 70);
+                if (cappedValue == lastValue && stage == lastStage) return;
+                lastValue = cappedValue;
+                lastStage = stage;
+                publishProgress(cappedValue, stage);
+            };
 
-        if (!result->reader->loadFileDetached(
-                path, parserProgress, [cancel] { return cancel->load(std::memory_order_acquire); })) {
-            result->error = result->reader->errorString();
-        } else {
-            publishProgress(71, QStringLiteral("Building renderer tile index..."));
-            LoadProfile::Scope timing(QStringLiteral("renderer_index"));
-            const qsizetype totalTiles = static_cast<qsizetype>(result->reader->tiles().size());
-            qsizetype indexedTiles = 0;
-            int lastIndexProgress = -1;
-            for (const OtbmTile &tile : result->reader->tiles()) {
-                if ((indexedTiles++ & 0xFFF) == 0 && cancel->load(std::memory_order_acquire)) {
-                    result->error = QStringLiteral("Loading cancelled");
-                    result->floorIndex.clear();
-                    break;
-                }
-                const int cx = static_cast<int>(tile.x) / 32;
-                const int cy = static_cast<int>(tile.y) / 32;
-                const quint64 key = (static_cast<quint64>(static_cast<quint32>(cx)) << 32)
-                    | static_cast<quint64>(static_cast<quint32>(cy));
-                result->floorIndex[tile.z][key].push_back(&tile);
-                result->bounds[tile.z].include(tile.x, tile.y);
-                for (const OtbmMapItem &item : tile.items)
-                    if (item.server_id != 0) result->serverIdBits.set(item.server_id);
-                auto &floorSpawns = result->spawnCenters[tile.z];
-                if (tile.spawn_radius > 0) floorSpawns.push_back({tile.x, tile.y, tile.spawn_radius});
-                if ((indexedTiles & 0x3FFF) == 0 && totalTiles > 0) {
-                    const int progress = 71 + static_cast<int>(4 * indexedTiles / totalTiles);
-                    if (progress != lastIndexProgress) {
-                        lastIndexProgress = progress;
-                        publishProgress(progress, QStringLiteral("Building renderer tile index..."));
+            if (!result->reader->loadFileDetached(
+                    path, parserProgress, [cancel] { return cancel->load(std::memory_order_acquire); })) {
+                result->error = result->reader->errorString();
+            } else {
+                publishProgress(71, QStringLiteral("Building renderer tile index..."));
+                LoadProfile::Scope timing(QStringLiteral("renderer_index"));
+                const qsizetype totalTiles = static_cast<qsizetype>(result->reader->tiles().size());
+                qsizetype indexedTiles = 0;
+                int lastIndexProgress = -1;
+                for (const OtbmTile &tile : result->reader->tiles()) {
+                    if ((indexedTiles++ & 0xFFF) == 0 && cancel->load(std::memory_order_acquire)) {
+                        result->error = QStringLiteral("Loading cancelled");
+                        result->floorIndex.clear();
+                        break;
                     }
-                }
-            }
-            result->serverIds.reserve(static_cast<qsizetype>(result->serverIdBits.count()));
-            for (size_t serverId = 1; serverId < result->serverIdBits.size(); ++serverId)
-                if (result->serverIdBits.test(serverId))
-                    result->serverIds.push_back(static_cast<uint16_t>(serverId));
-            qsizetype totalChunks = 0;
-            for (auto floorIt = result->floorIndex.cbegin(); floorIt != result->floorIndex.cend(); ++floorIt)
-                totalChunks += floorIt->size();
-            qsizetype sortedChunks = 0;
-            int lastSortProgress = -1;
-            publishProgress(75, QStringLiteral("Sorting renderer chunks..."));
-            for (auto floorIt = result->floorIndex.begin();
-                result->error.isEmpty() && floorIt != result->floorIndex.end(); ++floorIt) {
-                for (auto chunkIt = floorIt->begin(); chunkIt != floorIt->end(); ++chunkIt) {
-                    auto &tiles = chunkIt.value();
-                    std::sort(tiles.begin(), tiles.end(), [](const OtbmTile *a, const OtbmTile *b) {
-                        return a->y != b->y ? a->y < b->y : a->x < b->x;
-                    });
-                    ++sortedChunks;
-                    if ((sortedChunks & 0xFF) == 0 && totalChunks > 0) {
-                        const int progress = 75 + static_cast<int>(2 * sortedChunks / totalChunks);
-                        if (progress != lastSortProgress) {
-                            lastSortProgress = progress;
-                            publishProgress(progress, QStringLiteral("Sorting renderer chunks..."));
+                    const int cx = static_cast<int>(tile.x) / 32;
+                    const int cy = static_cast<int>(tile.y) / 32;
+                    const quint64 key = (static_cast<quint64>(static_cast<quint32>(cx)) << 32)
+                        | static_cast<quint64>(static_cast<quint32>(cy));
+                    result->floorIndex[tile.z][key].push_back(&tile);
+                    result->bounds[tile.z].include(tile.x, tile.y);
+                    for (const OtbmMapItem &item : tile.items)
+                        if (item.server_id != 0) result->serverIdBits.set(item.server_id);
+                    auto &floorSpawns = result->spawnCenters[tile.z];
+                    if (tile.spawn_radius > 0) floorSpawns.push_back({tile.x, tile.y, tile.spawn_radius});
+                    if ((indexedTiles & 0x3FFF) == 0 && totalTiles > 0) {
+                        const int progress = 71 + static_cast<int>(4 * indexedTiles / totalTiles);
+                        if (progress != lastIndexProgress) {
+                            lastIndexProgress = progress;
+                            publishProgress(progress, QStringLiteral("Building renderer tile index..."));
                         }
                     }
                 }
+                result->serverIds.reserve(static_cast<qsizetype>(result->serverIdBits.count()));
+                for (size_t serverId = 1; serverId < result->serverIdBits.size(); ++serverId)
+                    if (result->serverIdBits.test(serverId))
+                        result->serverIds.push_back(static_cast<uint16_t>(serverId));
+                qsizetype totalChunks = 0;
+                for (auto floorIt = result->floorIndex.cbegin(); floorIt != result->floorIndex.cend(); ++floorIt)
+                    totalChunks += floorIt->size();
+                qsizetype sortedChunks = 0;
+                int lastSortProgress = -1;
+                publishProgress(75, QStringLiteral("Sorting renderer chunks..."));
+                for (auto floorIt = result->floorIndex.begin();
+                    result->error.isEmpty() && floorIt != result->floorIndex.end(); ++floorIt) {
+                    for (auto chunkIt = floorIt->begin(); chunkIt != floorIt->end(); ++chunkIt) {
+                        auto &tiles = chunkIt.value();
+                        std::sort(tiles.begin(), tiles.end(), [](const OtbmTile *a, const OtbmTile *b) {
+                            return a->y != b->y ? a->y < b->y : a->x < b->x;
+                        });
+                        ++sortedChunks;
+                        if ((sortedChunks & 0xFF) == 0 && totalChunks > 0) {
+                            const int progress = 75 + static_cast<int>(2 * sortedChunks / totalChunks);
+                            if (progress != lastSortProgress) {
+                                lastSortProgress = progress;
+                                publishProgress(progress, QStringLiteral("Sorting renderer chunks..."));
+                            }
+                        }
+                    }
+                }
+                publishProgress(77, QStringLiteral("Attaching map document..."));
             }
-            publishProgress(77, QStringLiteral("Attaching map document..."));
+        } catch (const std::bad_alloc &) {
+            result->floorIndex.clear();
+            result->bounds = {};
+            result->spawnCenters = {};
+            result->serverIds.clear();
+            result->reader.reset();
+            result->error = QStringLiteral("Out of memory while loading map");
+        } catch (const std::exception &ex) {
+            result->floorIndex.clear();
+            result->bounds = {};
+            result->spawnCenters = {};
+            result->serverIds.clear();
+            result->reader.reset();
+            const QString detail = QString::fromUtf8(ex.what());
+            result->error = detail.isEmpty() ? QStringLiteral("Failed to load map") : detail;
+        } catch (...) {
+            result->floorIndex.clear();
+            result->bounds = {};
+            result->spawnCenters = {};
+            result->serverIds.clear();
+            result->reader.reset();
+            result->error = QStringLiteral("Unexpected error while loading map");
         }
 
         if (lifetime.expired()) return;
-        result->reader->moveToThread(guiThread);
+        if (result->reader) result->reader->moveToThread(guiThread);
         // The GUI-thread handler owns the last reference, so the reader, now
         // GUI-affine, is never destroyed on this worker.
         QMetaObject::invokeMethod(

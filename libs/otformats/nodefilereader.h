@@ -3,9 +3,11 @@
 
 #include <QByteArray>
 #include <QByteArrayView>
+#include <QFile>
 #include <QString>
 #include <QVector>
 #include <cstdint>
+#include <deque>
 #include <functional>
 #include <memory>
 
@@ -30,6 +32,62 @@ private:
     uint32_t m_readOffset = 0;
 
     friend class NodeFileReader;
+    friend class NodeStreamReader;
+};
+
+class NodeStreamReader
+{
+public:
+    using ProgressCallback = std::function<void(double)>;
+    using CancelCallback = std::function<bool()>;
+
+    enum class ChildStatus {
+        Child,
+        End,
+        Error
+    };
+
+    NodeStreamReader() = default;
+    ~NodeStreamReader();
+    NodeStreamReader(const NodeStreamReader &) = delete;
+    NodeStreamReader &operator=(const NodeStreamReader &) = delete;
+
+    bool open(const QString &path,
+              const QVector<QByteArray> &acceptedIdentifiers,
+              BinaryNode &rootNode,
+              ProgressCallback progressCallback = {},
+              CancelCallback cancelCallback = {});
+
+    ChildStatus nextChild(BinaryNode &childNode);
+    bool finishNode();
+    bool finishRoot();
+    void close();
+
+    QString errorString() const { return m_errorString; }
+
+private:
+    enum Marker : uint8_t {
+        Start = 0xFE,
+        End = 0xFF,
+        Escape = 0xFD
+    };
+
+    static constexpr int kMaxDepth = 512;
+    bool readPayload(int depth, BinaryNode &node);
+    void reportProgress(qsizetype position, qsizetype total);
+    void setError(const QString &message);
+
+    QFile m_file;
+    uchar *m_mapped = nullptr;
+    QByteArray m_fallback;
+    QByteArrayView m_data;
+    qsizetype m_pos = 0;
+    int m_depth = 0;
+    std::deque<QByteArray> m_buffers;
+    QString m_errorString;
+    ProgressCallback m_progressCallback;
+    CancelCallback m_cancelCallback;
+    qsizetype m_lastProgressPosition = 0;
 };
 
 class NodeFileReader

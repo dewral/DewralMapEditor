@@ -17,6 +17,7 @@ Item {
     required property var paletteNavigator
 
     property var workTimerPopupHost
+    property var selectionItemDialog: null
     property var proceduralBrushSession: null
     property Item previewDockHost: null
     property alias mapView: mapView
@@ -312,6 +313,16 @@ Item {
                 onTriggered: mapView.deleteSelectedTop()
             }
             MenuSeparator {}
+            Action {
+                objectName: "replaceItemsOnSelectionAction"
+                text: "Replace Items on Selection..."
+                enabled: mapView.selectionCount > 0 && !!workspace.selectionItemDialog
+                onTriggered: {
+                    workspace.selectionItemDialog.mode = "replace";
+                    workspace.selectionItemDialog.scope = "selection";
+                    workspace.selectionItemDialog.open();
+                }
+            }
             Action {
                 objectName: "createCollectionAction"
                 text: "Create Collection..."

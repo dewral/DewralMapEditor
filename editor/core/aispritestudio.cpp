@@ -9,6 +9,7 @@
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
+#include <QSaveFile>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QTimer>
@@ -30,7 +31,7 @@ const QString kApiBase = QStringLiteral("https://aispritestudio.com/api/v1");
 const QString kSettingsKey = QStringLiteral("aiSpriteStudio/apiKey");
 const QString kGeminiSettingsKey = QStringLiteral("aiSpriteStudio/geminiApiKey");
 const QString kHistoryFile = QStringLiteral("history.jsonl");
-constexpr int kPollIntervalMs = 3000;
+constexpr int kMaxFailedRequests = 20;
 constexpr int kSubmissionsPerMinute = 10;
 constexpr int kMaxSubmitAttempts = 3;
 constexpr int kMaxOptions = 4;
@@ -501,6 +502,7 @@ QString AiSpriteStudio::generate(const QString &prompt, const QString &modelId, 
     if (busy()) return QStringLiteral("Wait until the current options finish.");
 
     m_jobs.clear();
+    m_submittedBalance = -1;
     for (int index = 0; index < count; ++index) {
         Job job;
         job.localId = QString::number(m_nextJob++);
@@ -576,9 +578,11 @@ void AiSpriteStudio::submit(Job &job)
             const QJsonObject response = QJsonDocument::fromJson(payload).object();
             job->remoteId = response.value(QStringLiteral("jobId")).toString();
             job->state = JobState::Queued;
-            job->nextPoll = QDateTime::currentDateTimeUtc().addMSecs(kPollIntervalMs);
-            if (response.contains(QStringLiteral("creditsRemaining"))) {
-                m_credits = response.value(QStringLiteral("creditsRemaining")).toInt(m_credits);
+            job->nextPoll = QDateTime::currentDateTimeUtc().addMSecs(m_pollInterval);
+            const int balance = response.value(QStringLiteral("creditsRemaining")).toInt(-1);
+            if (balance >= 0) {
+                m_submittedBalance = m_submittedBalance < 0 ? balance : qMin(m_submittedBalance, balance);
+                m_credits = m_submittedBalance;
                 emit accountChanged();
             }
             if (job->remoteId.isEmpty())
@@ -613,11 +617,9 @@ void AiSpriteStudio::poll(Job &job)
         Job *job = jobById(localId);
         if (!job || isFinished(job->state)) return;
         const QByteArray payload = reply->readAll();
-        job->nextPoll = QDateTime::currentDateTimeUtc().addMSecs(kPollIntervalMs);
+        job->nextPoll = QDateTime::currentDateTimeUtc().addMSecs(m_pollInterval);
         if (reply->error() != QNetworkReply::NoError) {
-            const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-            if (status == 429) handleRetryAfter(reply);
-            if (status == 404) finishJob(*job, JobState::Failed, errorMessage(reply, payload));
+            retryOrFail(*job, reply, payload);
             return;
         }
         const QJsonObject response = QJsonDocument::fromJson(payload).object();
@@ -633,6 +635,10 @@ void AiSpriteStudio::poll(Job &job)
         } else if (status == QLatin1String("cancelled")) {
             finishJob(*job, JobState::Cancelled, QStringLiteral("Cancelled; the credits are refunded."));
         } else {
+            if (job->failedRequests > 0) {
+                job->failedRequests = 0;
+                job->message.clear();
+            }
             job->state = status == QLatin1String("processing") || status == QLatin1String("running")
                 ? JobState::Running
                 : JobState::Queued;
@@ -653,14 +659,12 @@ void AiSpriteStudio::download(Job &job)
         reply->deleteLater();
         m_inFlight.remove(localId);
         Job *job = jobById(localId);
-        if (!job) return;
+        if (!job || isFinished(job->state)) return;
         const QByteArray payload = reply->readAll();
         QImage image;
         if (reply->error() != QNetworkReply::NoError || !image.loadFromData(payload, "PNG")) {
             job->state = JobState::Running;
-            job->nextPoll = QDateTime::currentDateTimeUtc().addMSecs(kPollIntervalMs);
-            job->message = errorMessage(reply, payload);
-            emit jobsChanged();
+            retryOrFail(*job, reply, payload);
             return;
         }
         QDir().mkpath(historyFolder());
@@ -678,6 +682,34 @@ void AiSpriteStudio::download(Job &job)
         finishJob(
             *job, JobState::Completed, QStringLiteral("%1×%2 PNG").arg(image.width()).arg(image.height()));
     });
+}
+
+void AiSpriteStudio::retryOrFail(Job &job, QNetworkReply *reply, const QByteArray &payload)
+{
+    const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+    const QString message = reply->error() == QNetworkReply::NoError
+        ? QStringLiteral("The server did not return a PNG image.")
+        : errorMessage(reply, payload);
+    if (status == 429) handleRetryAfter(reply);
+    if (status == 401) {
+        m_accountError = message;
+        emit accountChanged();
+    }
+    const bool permanent = status >= 400 && status < 500 && status != 408 && status != 429;
+    if (permanent || ++job.failedRequests >= kMaxFailedRequests) {
+        finishJob(job, JobState::Failed, message);
+        return;
+    }
+    job.nextPoll = QDateTime::currentDateTimeUtc().addMSecs(m_pollInterval);
+    if (status == 429) job.nextPoll = qMax(job.nextPoll, m_pausedUntil);
+    job.message = message;
+    emit jobsChanged();
+}
+
+void AiSpriteStudio::setPollInterval(int milliseconds)
+{
+    m_pollInterval = qMax(1, milliseconds);
+    m_pump->setInterval(qMin(1000, m_pollInterval));
 }
 
 void AiSpriteStudio::finishJob(Job &job, JobState state, const QString &message)
@@ -774,8 +806,14 @@ QString AiSpriteStudio::exportResult(const QString &localId, const QString &file
     if (!job || job->imagePath.isEmpty()) return QStringLiteral("Choose a finished option first.");
     const QUrl url(fileUrl);
     const QString target = url.isLocalFile() ? url.toLocalFile() : fileUrl;
-    if (QFile::exists(target)) QFile::remove(target);
-    return QFile::copy(job->imagePath, target)
-        ? QString()
-        : QStringLiteral("Cannot write %1").arg(QDir::toNativeSeparators(target));
+    QFile source(job->imagePath);
+    if (!source.open(QIODevice::ReadOnly))
+        return QStringLiteral("Cannot read %1").arg(QDir::toNativeSeparators(job->imagePath));
+    const QByteArray png = source.readAll();
+    source.close();
+    // Written atomically, so a failed export or one over the history file itself keeps the existing image.
+    QSaveFile output(target);
+    const bool ok = !png.isEmpty() && output.open(QIODevice::WriteOnly) && output.write(png) == png.size()
+        && output.commit();
+    return ok ? QString() : QStringLiteral("Cannot write %1").arg(QDir::toNativeSeparators(target));
 }

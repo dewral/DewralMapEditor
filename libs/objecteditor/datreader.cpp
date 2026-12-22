@@ -405,9 +405,9 @@ bool DatReader::saveFile(const QString &path)
     }
     m_filePath = target;
     m_dirty = false;
-    m_categoryStructureChanged = false;
     // Modified records continue to serialize from current state on subsequent saves.
     // Keeping old raw_record with modified=false would silently revert edits.
+    // m_categoryStructureChanged stays set for the same reason: m_categoryTail still holds the loaded objects.
     emit dirtyChanged();
     emit loadedChanged();
     return true;

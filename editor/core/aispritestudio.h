@@ -66,6 +66,8 @@ public:
         int progress = 0;
         int attempts = 0;
         int credits = 0;
+        /** Consecutive failed status or image requests; the job fails after kMaxFailedRequests. */
+        int failedRequests = 0;
         QString message;
         QString imagePath;
         QSize imageSize;
@@ -111,6 +113,9 @@ public:
     bool busy() const;
     QString historyFolder() const;
 
+    /** Time between status requests of one job, 3 s by default; the tests shorten it. */
+    void setPollInterval(int milliseconds);
+
     void setImageResolver(ImageResolver resolver) { m_imageResolver = std::move(resolver); }
 
     Q_INVOKABLE bool saveApiKey(const QString &key);
@@ -152,6 +157,11 @@ private:
     void submit(Job &job);
     void poll(Job &job);
     void download(Job &job);
+    /**
+     * Schedules another try after a failed status or image request, or fails the job when the error
+     * is permanent or has repeated kMaxFailedRequests times, so it cannot block new generations.
+     */
+    void retryOrFail(Job &job, QNetworkReply *reply, const QByteArray &payload);
     void finishJob(Job &job, JobState state, const QString &message);
     Job *jobById(const QString &localId);
     bool rateLimited() const;
@@ -168,6 +178,9 @@ private:
     QDateTime m_pausedUntil;
     QString m_accountError;
     int m_credits = -1;
+    /** Lowest balance reported by the current submissions, as their replies can arrive out of order; -1 before any. */
+    int m_submittedBalance = -1;
+    int m_pollInterval = 3000;
     int m_nextJob = 1;
     ImageResolver m_imageResolver;
 };

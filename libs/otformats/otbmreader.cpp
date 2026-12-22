@@ -1222,6 +1222,7 @@ bool OtbmReader::parseTile(NodeStreamReader &stream, BinaryNode &tile, uint16_t 
         result.items.push_back(std::move(item));
     }
 
+    result.items.shrink_to_fit();
     for (const OtbmMapItem &item : result.items) m_itemCount += countItems(item);
     m_tiles.push_back(std::move(result));
     return true;

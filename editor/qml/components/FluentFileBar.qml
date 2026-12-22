@@ -35,9 +35,13 @@ Rectangle {
     signal openRequested
     signal saveRequested
     signal saveAsRequested
-    /** True while the main window shows the object editor instead of the map. */
-    property bool objectMode: false
-    signal objectModeRequested(bool enabled)
+    /** Editors shown by the main window: "map", "split" or "objects". */
+    property string workspaceMode: "map"
+    /** False while the window is too narrow to show both editors. */
+    property bool splitAvailable: true
+    /** True while the object editor replaces the map, so map commands have no target. */
+    readonly property bool objectMode: workspaceMode === "objects"
+    signal workspaceModeRequested(string mode)
     color: tibiaUi ? "transparent" : Colors.c("toolbar")
     Rectangle {
         visible: !root.tibiaUi
@@ -251,18 +255,22 @@ Rectangle {
                 x: root.tibiaUi ? 0 : 13
                 spacing: root.tibiaUi ? 4 : 2
                 Repeater {
-                    model: [{name: "Map", objects: false}, {name: "Objects", objects: true}]
+                    model: [
+                        {name: "Map", mode: "map", tip: "Edit the map"},
+                        {name: "Split", mode: "split", tip: "Show the map and the object editor side by side"},
+                        {name: "Objects", mode: "objects", tip: "Edit client objects (DAT/SPR, items.otb, items.xml)"}
+                    ]
                     delegate: ToolButton {
                         id: modeButton
                         required property var modelData
-                        objectName: "topbarMode_" + (modelData.objects ? "objects" : "map")
+                        objectName: "topbarMode_" + modelData.mode
                         focusPolicy: Qt.NoFocus
                         width: Math.max(root.commandWidth, modeLabel.implicitWidth + 20)
                         height: root.commandHeight
                         checkable: true
-                        checked: root.objectMode === modelData.objects
-                        enabled: modelData.objects ? Backend.datReader.loaded : true
-                        onClicked: root.objectModeRequested(modelData.objects)
+                        checked: root.workspaceMode === modelData.mode
+                        enabled: modelData.mode === "map" || (Backend.datReader.loaded && (modelData.mode !== "split" || root.splitAvailable))
+                        onClicked: root.workspaceModeRequested(modelData.mode)
                         contentItem: Text {
                             id: modeLabel
                             text: modeButton.modelData.name
@@ -282,10 +290,10 @@ Rectangle {
                             TibiaSkin.TibiaSkin { anchors.fill: parent; kind: "button"; selected: modeButton.checked; hovered: modeButton.hovered; pressed: modeButton.down; visible: !root.tibiaUi }
                             Loader { anchors.fill: parent; active: root.tibiaUi; sourceComponent: TibiaSkin.TibiaClassicFrame { kind: "button"; pressed: modeButton.down || modeButton.checked } }
                         }
-                        Accessible.name: modelData.objects ? "Edit client objects" : "Edit the map"
+                        Accessible.name: modelData.tip
                         ToolTip.visible: hovered
                         ToolTip.delay: 500
-                        ToolTip.text: modelData.objects ? "Edit client objects (DAT/SPR, items.otb, items.xml)" : "Edit the map"
+                        ToolTip.text: modelData.tip
                     }
                 }
             }

@@ -524,7 +524,11 @@ bool EditorBackend::savePixelEdit()
     const ClientItem *current = m_project.dat()->objectAt(m_pixelEditCategory, m_pixelEditRow);
     if (!current) return false;
     if (m_pixelEditSpriteId > 0) {
-        if (!m_project.sprites()->replaceSprite(m_pixelEditSpriteId, m_pixelEditImage)) return false;
+        if (m_pixelEditImage == m_pixelEditOriginal) {
+            cancelPixelEdit();
+            return true;
+        }
+        if (!editSprite(m_pixelEditSpriteId, m_pixelEditImage)) return false;
     } else {
         const int spriteId = m_project.sprites()->addSprite(m_pixelEditImage);
         if (spriteId < 1) return false;
@@ -541,7 +545,8 @@ bool EditorBackend::savePixelEdit()
         if (m_category == m_pixelEditCategory && m_selected == m_pixelEditRow) {
             stageTextureEdit(before);
             m_textureImportedSprites[textureEditKey()].insert(quint32(spriteId));
-        }
+        } else
+            rememberObject(m_pixelEditCategory, m_pixelEditRow, before);
     }
     const int savedId = m_pixelEditSpriteId;
     cancelPixelEdit();

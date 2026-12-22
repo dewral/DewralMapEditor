@@ -245,7 +245,7 @@ private:
     bool convertProjectTo(const QString &folderUrl, const QString &baseName, int targetVersion, bool extended,
         bool transparency, bool durations, bool groups, bool exportServer, bool compileAsRequest);
 
-    enum class EditKind { Change, Create, Remove };
+    enum class EditKind { Change, Create, Remove, Sprite };
 
     /** One undo step, with the server attributes or items.otb entries that changed along with the object. */
     struct Edit {
@@ -255,6 +255,9 @@ private:
         EditKind kind = EditKind::Change;
         QVariantMap serverBefore = {}, serverAfter = {};
         std::vector<std::pair<int, OtbItem>> serverItems = {};
+        /** For EditKind::Sprite: the sprite whose pixels changed; a null image is a cleared sprite. */
+        int spriteId = 0;
+        QImage spriteBefore = {}, spriteAfter = {};
     };
 
     static QString path(const QString &url);
@@ -269,6 +272,12 @@ private:
     void remember(const ClientItem &before);
     /** Records an edit of any object; while its texture edit is pending the change becomes part of that edit. */
     void rememberObject(int category, int row, const ClientItem &before);
+    /** Replaces the pixels of a sprite, or clears it for a null image. */
+    bool writeSprite(int spriteId, const QImage &image);
+    /** Changes a sprite through writeSprite() as one undo step. */
+    bool editSprite(int spriteId, const QImage &image);
+    /** Drops undo steps that describe objects or sprite IDs from before a project-wide change. */
+    void clearHistory();
     /** Adds an undo step and carries changed client attributes over to the object's server item. */
     void pushEdit(Edit edit);
     /** Replaces server attributes still holding the values in from; ones edited since then are kept. */

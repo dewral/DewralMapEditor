@@ -807,6 +807,122 @@ private slots:
     reopened.jump(54999);
     QCOMPARE(reopened.details().value("spriteIds").toList().at(0).toUInt(),quint32(0));
  }
+private:
+ /** The fixture with three effects and three sprites of different colours. */
+ void effectsFixture(const QString &folder) {
+    fixture(folder);
+    QFile dat(folder+"/Tibia.dat");QVERIFY(dat.open(QIODevice::WriteOnly));QDataStream d(&dat);d.setByteOrder(QDataStream::LittleEndian);
+    d<<quint32(0x12345678)<<quint16(101)<<quint16(0)<<quint16(3)<<quint16(1);
+    for(int i=0;i<6;++i){d<<quint8(255);for(int j=0;j<7;++j)d<<quint8(1);d<<quint16(1);}
+    dat.close();
+    EditorBackend backend;QVERIFY(backend.openFolder(folder,860));
+    for(const QColor &color:{QColor(10,200,30),QColor(40,50,220)}){
+        QImage image(32,32,QImage::Format_RGBA8888);image.fill(color);
+        const QString file=folder+"/colour.png";QVERIFY(image.save(file));QVERIFY(backend.addSprite(file)>0);
+    }
+    QVERIFY(backend.compile());
+ }
+ static QByteArray fileBytes(const QString &path) { QFile file(path);return file.open(QIODevice::ReadOnly)?file.readAll():QByteArray(); }
+ static QColor spriteColour(EditorBackend &backend,int id,int x=1,int y=1) {
+    return backend.image(QStringLiteral("sprite/%1").arg(id)).pixelColor(x,y);
+ }
+private slots:
+ void laterCompilesKeepRemovedObjectsRemoved() {
+    QTemporaryDir dir;effectsFixture(dir.path());
+    EditorBackend backend;QVERIFY(backend.openFolder(dir.path(),860));
+    backend.setCategory(2);QCOMPARE(backend.count(),3);
+    backend.select(2);QVERIFY(backend.removeObject());QCOMPARE(backend.count(),2);
+    QVERIFY(backend.compile());
+    const QByteArray first=fileBytes(dir.path()+"/Tibia.dat");
+    QVERIFY(backend.compile());
+    QCOMPARE(fileBytes(dir.path()+"/Tibia.dat"),first);
+    backend.setCategory(0);backend.select(1);QVERIFY(backend.setValue("isStackable",true));
+    QVERIFY(backend.compile());
+    {
+        EditorBackend reopened;QVERIFY2(reopened.openFolder(dir.path(),860),qPrintable(reopened.status()));
+        reopened.select(1);QVERIFY(reopened.details().value("isStackable").toBool());
+        reopened.setCategory(2);QCOMPARE(reopened.count(),2);
+        reopened.setCategory(3);QCOMPARE(reopened.count(),1);
+    }
+    backend.undo();backend.undo();
+    QVERIFY(backend.compile());
+    EditorBackend restored;QVERIFY2(restored.openFolder(dir.path(),860),qPrintable(restored.status()));
+    restored.setCategory(2);QCOMPARE(restored.count(),3);
+ }
+ void spritePixelChangesAreUndoable() {
+    QTemporaryDir dir;effectsFixture(dir.path());
+    EditorBackend backend;QVERIFY(backend.openFolder(dir.path(),860));
+    backend.select(0);
+    const QColor original=spriteColour(backend,1,3,3),painted(1,2,250);
+    QVERIFY(backend.beginPixelEdit(0,0,0,0,0,0));QVERIFY(backend.savePixelEdit());QVERIFY(!backend.canUndo());
+    QVERIFY(backend.beginPixelEdit(0,0,0,0,0,0));QVERIFY(backend.paintPixel(3,3,painted));QVERIFY(backend.savePixelEdit());
+    QCOMPARE(spriteColour(backend,1,3,3),painted);
+    QVERIFY(backend.canUndo());backend.undo();
+    QCOMPARE(spriteColour(backend,1,3,3),original);QVERIFY(!backend.canUndo());
+    backend.redo();QCOMPARE(spriteColour(backend,1,3,3),painted);
+    QImage image(32,32,QImage::Format_RGBA8888);image.fill(QColor(9,8,7));
+    const QString file=dir.path()+"/replacement.png";QVERIFY(image.save(file));
+    QVERIFY(backend.replaceSprite(1,file));QCOMPARE(spriteColour(backend,1,3,3),QColor(9,8,7));
+    QVERIFY(backend.removeSprite(1));QCOMPARE(spriteColour(backend,1,3,3).alpha(),0);
+    backend.undo();QCOMPARE(spriteColour(backend,1,3,3),QColor(9,8,7));
+    backend.undo();QCOMPARE(spriteColour(backend,1,3,3),painted);
+    backend.undo();QCOMPARE(spriteColour(backend,1,3,3),original);
+    QVERIFY(backend.compile());
+    EditorBackend reopened;QVERIFY(reopened.openFolder(dir.path(),860));
+    QCOMPARE(spriteColour(reopened,1,3,3),original);
+ }
+ void pixelChangesUndoBeforeAnEarlierTextureEdit() {
+    QTemporaryDir dir;effectsFixture(dir.path());
+    EditorBackend backend;QVERIFY(backend.openFolder(dir.path(),860));
+    backend.select(0);
+    QImage image(32,32,QImage::Format_RGBA8888);image.fill(QColor(70,80,90));
+    const QString file=dir.path()+"/texture.png";QVERIFY(image.save(file));
+    QVERIFY(backend.importObjectImage(file,0,0,0,0,0,0));QVERIFY(backend.textureEditPending());
+    const int imported=backend.details().value("spriteIds").toList().at(0).toInt();
+    QVERIFY(backend.beginPixelEdit(0,0,0,0,0,0));QVERIFY(backend.paintPixel(3,3,QColor(1,2,250)));QVERIFY(backend.savePixelEdit());
+    backend.undo();
+    QCOMPARE(backend.details().value("spriteIds").toList().at(0).toInt(),imported);
+    QCOMPARE(spriteColour(backend,imported,3,3),QColor(70,80,90));
+    backend.undo();
+    QCOMPARE(backend.details().value("spriteIds").toList().at(0).toInt(),1);
+    QVERIFY(!backend.canUndo());
+ }
+ void frameEditsAreUndoable() {
+    QTemporaryDir dir;effectsFixture(dir.path());
+    EditorBackend backend;QVERIFY(backend.openFolder(dir.path(),860));
+    backend.select(1);
+    QVERIFY(backend.duplicateFrame(0,101,0,0));QCOMPARE(backend.details().value("frames").toInt(),2);
+    backend.undo();QCOMPARE(backend.details().value("frames").toInt(),1);
+    backend.redo();QCOMPARE(backend.details().value("frames").toInt(),2);
+    QVERIFY(backend.deleteFrame(0,101,0,1));QCOMPARE(backend.details().value("frames").toInt(),1);
+    backend.undo();QCOMPARE(backend.details().value("frames").toInt(),2);
+    QVERIFY(!backend.duplicateFrame(0,99,0,0));QVERIFY(!backend.deleteFrame(0,5000,0,0));
+ }
+ void compactingSpritesLeavesNoStaleReferences() {
+    QTemporaryDir dir;effectsFixture(dir.path());
+    EditorBackend backend;QVERIFY(backend.openFolder(dir.path(),860));
+    backend.select(1);QVERIFY(backend.assignSprite(0,3));QVERIFY(backend.copyObjectPart("object"));
+    const QColor colour=spriteColour(backend,3);
+    QVERIFY(backend.setValue("isStackable",true));
+    backend.optimizeSprites(true);
+    QCOMPARE(backend.spriteCount(),2);
+    QVERIFY(!backend.canUndo());backend.undo();
+    const int id=backend.details().value("spriteIds").toList().at(0).toInt();
+    QVERIFY(id>0&&id<=backend.spriteCount());
+    QCOMPARE(spriteColour(backend,id),colour);
+    QVERIFY(!backend.objectClipboard().value("object").toBool());
+ }
+ void missingServerItemsGetUnusedIds() {
+    QTemporaryDir dir;effectsFixture(dir.path());
+    DatReader dat;dat.setClientVersion(860);QVERIFY(dat.loadFile(dir.path()+"/Tibia.dat"));QVERIFY(dat.ensureItemId(105));
+    OtbReader otb;otb.setDatReader(&dat);otb.newFile();
+    const int last=otb.createItem(5000),low=otb.createItem(5001);
+    QVERIFY(otb.setValue(last,"serverId",65535));QVERIFY(otb.setValue(low,"serverId",102));
+    QCOMPARE(otb.createMissingItems(),5);
+    QSet<int> ids;
+    for(int row=0;row<otb.itemCount();++row)ids.insert(otb.detailsAt(row).value("serverId").toInt());
+    QCOMPARE(ids.size(),otb.itemCount());
+ }
  void slicerAndSpriteOptimizer() {
     QTemporaryDir dir; QVERIFY(dir.isValid()); fixture(dir.path());
     QImage sheet(65,33,QImage::Format_RGBA8888);sheet.fill(QColor(230,90,20));

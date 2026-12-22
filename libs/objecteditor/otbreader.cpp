@@ -816,12 +816,20 @@ void OtbReader::syncNamesToItemsXml()
 
 uint16_t OtbReader::nextServerId() const
 {
-    uint16_t highest = 99;
-    for (const OtbItem &item : m_items) highest = std::max(highest, item.server_id);
-    if (highest < 65535) return static_cast<uint16_t>(highest + 1);
-    for (int id = 100; id < 65535; ++id)
-        if (!m_serverIdToRow.contains(static_cast<uint16_t>(id))) return static_cast<uint16_t>(id);
-    return 0;
+    const std::vector<uint16_t> ids = freeServerIds(1);
+    return ids.empty() ? 0 : ids.front();
+}
+
+std::vector<uint16_t> OtbReader::freeServerIds(size_t count) const
+{
+    int highest = 99;
+    for (const OtbItem &item : m_items) highest = std::max<int>(highest, item.server_id);
+    std::vector<uint16_t> ids;
+    for (int id = highest + 1; id <= 65535 && ids.size() < count; ++id)
+        ids.push_back(static_cast<uint16_t>(id));
+    for (int id = 100; id < highest && ids.size() < count; ++id)
+        if (!m_serverIdToRow.contains(static_cast<uint16_t>(id))) ids.push_back(static_cast<uint16_t>(id));
+    return ids;
 }
 
 int OtbReader::createItem(int clientId)
@@ -1063,9 +1071,8 @@ int OtbReader::createMissingItems(const std::function<void(int, int)> &progress)
         if (!m_datReader->itemByClientId(static_cast<uint16_t>(clientId))) break;
         if (!m_clientIdToRow.contains(static_cast<uint16_t>(clientId))) missing.append(clientId);
     }
-    uint16_t serverId = nextServerId();
-    const int freeIds = serverId == 0 ? 0 : 65536 - serverId;
-    const int total = std::min(static_cast<int>(missing.size()), freeIds);
+    const std::vector<uint16_t> serverIds = freeServerIds(static_cast<size_t>(missing.size()));
+    const int total = static_cast<int>(serverIds.size());
     if (progress) progress(0, total);
     int count = 0;
     constexpr int batchSize = 256;
@@ -1075,7 +1082,7 @@ int OtbReader::createMissingItems(const std::function<void(int, int)> &progress)
         beginInsertRows(QModelIndex(), first, first + batch - 1);
         for (int offset = 0; offset < batch; ++offset) {
             OtbItem item;
-            item.server_id = serverId++;
+            item.server_id = serverIds[static_cast<size_t>(count + offset)];
             item.client_id = static_cast<uint16_t>(missing[count + offset]);
             m_serverIdToRow.insert(item.server_id, first + offset);
             m_clientIdToRow.insert(item.client_id, first + offset);

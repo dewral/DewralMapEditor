@@ -16,6 +16,13 @@ public:
     QList<QByteArray> idempotencyKeys;
     int submissions = 0;
     QHash<QString, int> polls;
+    /** Response of image requests: "200 OK" sends a PNG, anything else an error body. */
+    QByteArray imageStatus = "200 OK";
+    /** Response of status requests when it is not "200 OK". */
+    QByteArray pollStatus = "200 OK";
+    /** Holds back the first submission until the second was answered, so the replies arrive swapped. */
+    bool swapSubmissionReplies = false;
+    int imageRequests = 0;
 
     FakeApi()
     {
@@ -65,6 +72,14 @@ private:
                        .arg(++submissions)
                        .arg(100 - 20 * submissions)
                        .toUtf8();
+        } else if (path.endsWith(QLatin1String("/image")) && ++imageRequests > 0 && imageStatus != "200 OK") {
+            status = imageStatus;
+            body = R"({"message":"image unavailable"})";
+        } else if (path.contains(QLatin1String("/generations/job-"))
+            && !path.endsWith(QLatin1String("/image")) && pollStatus != "200 OK") {
+            ++polls[path];
+            status = pollStatus;
+            body = R"({"message":"status unavailable"})";
         } else if (path.endsWith(QLatin1String("/image"))) {
             QImage image(64, 64, QImage::Format_ARGB32);
             image.fill(Qt::transparent);
@@ -81,9 +96,15 @@ private:
             status = "404 Not Found";
             body = R"({"error":"NOT_FOUND","message":"missing"})";
         }
-        socket->write("HTTP/1.1 " + status + "\r\nContent-Type: " + type + "\r\nContent-Length: "
-            + QByteArray::number(body.size()) + "\r\nConnection: close\r\n\r\n" + body);
-        socket->disconnectFromHost();
+        const QByteArray response = "HTTP/1.1 " + status + "\r\nContent-Type: " + type
+            + "\r\nContent-Length: " + QByteArray::number(body.size()) + "\r\nConnection: close\r\n\r\n"
+            + body;
+        const int delay
+            = swapSubmissionReplies && method == QLatin1String("POST") && submissions == 1 ? 300 : 0;
+        QTimer::singleShot(delay, socket, [socket, response] {
+            socket->write(response);
+            socket->disconnectFromHost();
+        });
     }
 
     QHash<QTcpSocket *, QByteArray> pending;
@@ -222,6 +243,82 @@ private slots:
             QString());
         QCOMPARE(QImage(exported).size(), QSize(64, 64));
         QFile::remove(exported);
+        qunsetenv("AISPRITESTUDIO_API_URL");
+    }
+
+    void failedImageDownloadEndsTheJob_data()
+    {
+        QTest::addColumn<QByteArray>("imageStatus");
+        QTest::addColumn<QByteArray>("pollStatus");
+        QTest::addColumn<int>("expectedRequests");
+        QTest::newRow("image gone") << QByteArray("410 Gone") << QByteArray("200 OK") << 1;
+        QTest::newRow("image server error")
+            << QByteArray("500 Internal Server Error") << QByteArray("200 OK") << 20;
+        QTest::newRow("key revoked while polling")
+            << QByteArray("200 OK") << QByteArray("401 Unauthorized") << 1;
+        QTest::newRow("status server error")
+            << QByteArray("200 OK") << QByteArray("503 Service Unavailable") << 20;
+    }
+
+    void failedImageDownloadEndsTheJob()
+    {
+        QFETCH(QByteArray, imageStatus);
+        QFETCH(QByteArray, pollStatus);
+        QFETCH(int, expectedRequests);
+        FakeApi api;
+        api.imageStatus = imageStatus;
+        api.pollStatus = pollStatus;
+        qputenv("AISPRITESTUDIO_API_URL", api.url().toUtf8());
+        qputenv("AISPRITESTUDIO_API_KEY", "test-key");
+        AiSpriteStudio studio;
+        studio.setPollInterval(20);
+        QCOMPARE(studio.generate(QStringLiteral("seaweed"), QStringLiteral("oblique-objects"), 1), QString());
+        QTRY_VERIFY_WITH_TIMEOUT(!studio.busy(), 15000);
+        const QVariantMap job = studio.jobs().first().toMap();
+        QCOMPARE(job.value("state").toString(), QStringLiteral("failed"));
+        QVERIFY(!job.value("message").toString().isEmpty());
+        QCOMPARE(imageStatus == "200 OK" ? api.polls.value(QStringLiteral("/api/v1/generations/job-1"))
+                                         : api.imageRequests,
+            expectedRequests);
+        QCOMPARE(studio.generate(QStringLiteral("seaweed"), QStringLiteral("oblique-objects"), 1), QString());
+        qunsetenv("AISPRITESTUDIO_API_URL");
+    }
+
+    void balanceIgnoresTheOrderOfSubmissionReplies()
+    {
+        FakeApi api;
+        api.swapSubmissionReplies = true;
+        qputenv("AISPRITESTUDIO_API_URL", api.url().toUtf8());
+        qputenv("AISPRITESTUDIO_API_KEY", "test-key");
+        AiSpriteStudio studio;
+        studio.setPollInterval(20);
+        QSignalSpy finished(&studio, &AiSpriteStudio::jobFinished);
+        QCOMPARE(studio.generate(QStringLiteral("seaweed"), QStringLiteral("oblique-objects"), 2), QString());
+        QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 2, 15000);
+        QCOMPARE(studio.credits(), 60);
+        qunsetenv("AISPRITESTUDIO_API_URL");
+    }
+
+    void exportOverTheHistoryFileKeepsTheImage()
+    {
+        FakeApi api;
+        qputenv("AISPRITESTUDIO_API_URL", api.url().toUtf8());
+        qputenv("AISPRITESTUDIO_API_KEY", "test-key");
+        AiSpriteStudio studio;
+        studio.setPollInterval(20);
+        QCOMPARE(studio.generate(QStringLiteral("seaweed"), QStringLiteral("oblique-objects"), 1), QString());
+        QTRY_VERIFY_WITH_TIMEOUT(!studio.busy(), 15000);
+        const QVariantMap job = studio.jobs().first().toMap();
+        const QString original = QUrl(job.value("image").toString()).toLocalFile();
+        QVERIFY(QFile::exists(original));
+        QCOMPARE(studio.exportResult(job.value("id").toString(), QUrl::fromLocalFile(original).toString()),
+            QString());
+        QCOMPARE(QImage(original).size(), QSize(64, 64));
+        QVERIFY(!studio
+                .exportResult(job.value("id").toString(),
+                    QUrl::fromLocalFile(studio.historyFolder() + "/missing/out.png").toString())
+                .isEmpty());
+        QVERIFY(QFile::exists(original));
         qunsetenv("AISPRITESTUDIO_API_URL");
     }
 

@@ -11,6 +11,9 @@ namespace {
 constexpr double kGroveSize = 6.0;
 /** Size of small bays and spits along the edge of a blob. */
 constexpr double kBaySize = 2.5;
+/** Share of the bay noise that may reach outwards; more would be cut off straight at the edge of the area. */
+constexpr double kSpitShare = 0.3;
+constexpr int kLongestStraightEdge = 7;
 constexpr double kPathStep = 0.25;
 
 /** Smooth noise from 0 to 1 with one random value per whole coordinate. */
@@ -46,6 +49,35 @@ QSet<QPoint> smoothed(QSet<QPoint> cells, const QRect &area)
         if (result.isEmpty()) break;
         cells = std::move(result);
     }
+    return cells;
+}
+
+/** Cuts a shallow bay into every long straight stretch of the edge, at a place chosen by the seed. */
+QSet<QPoint> bentEdges(QSet<QPoint> cells, const QRect &area, quint32 seed)
+{
+    const auto bend = [&](const QPoint &along, const QPoint &outwards) {
+        const bool level = along.x() != 0;
+        const int lines = level ? area.height() : area.width(), length = level ? area.width() : area.height();
+        const QPoint across = level ? QPoint(0, 1) : QPoint(1, 0);
+        for (int line = 0; line < lines; ++line) {
+            int run = 0;
+            for (int place = 0; place <= length; ++place) {
+                const QPoint cell = area.topLeft() + across * line + along * place;
+                if (cells.contains(cell) && !cells.contains(cell + outwards)) {
+                    ++run;
+                    continue;
+                }
+                if (run > kLongestStraightEdge) {
+                    const quint32 noise = MapProceduralBrush::noise(cell.x(), cell.y(), seed);
+                    const int bay = run / 3, first = 2 + static_cast<int>(noise % quint32(run - bay - 3));
+                    for (int i = 0; i < bay; ++i) cells.remove(cell - along * (run - first - i));
+                }
+                run = 0;
+            }
+        }
+    };
+    for (const QPoint &outwards : {QPoint(0, -1), QPoint(0, 1)}) bend(QPoint(1, 0), outwards);
+    for (const QPoint &outwards : {QPoint(-1, 0), QPoint(1, 0)}) bend(QPoint(0, 1), outwards);
     return cells;
 }
 
@@ -96,10 +128,11 @@ QVector<QPoint> AiShape::blob(const QRect &area, int roughness, quint32 seed)
             const double down = (y - area.top() + 0.5) / area.height();
             const double dx = std::lerp(furthestWest, furthestEast, across);
             const double dy = std::lerp(furthestNorth, furthestSouth, down);
-            const double bay = (smoothNoise(x / kBaySize, y / kBaySize, ~seed) - 0.5) * strength;
+            const double bay = (smoothNoise(x / kBaySize, y / kBaySize, ~seed) - kSpitShare) * strength;
             if (std::hypot(dx, dy) + bay <= edge(std::atan2(dy, dx))) cells.insert(QPoint(x, y));
         }
-    return ordered(smoothed(std::move(cells), area));
+    cells = smoothed(std::move(cells), area);
+    return ordered(strength > 0 ? bentEdges(std::move(cells), area, seed) : cells);
 }
 
 QVector<QPoint> AiShape::path(const QVector<QPoint> &points, int width, int roughness, quint32 seed)

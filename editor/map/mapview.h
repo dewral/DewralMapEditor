@@ -829,7 +829,11 @@ public:
         QVector<Region> bare;
         /** Reached underground tiles without light. */
         QMap<int, int> dark;
+        /** Long straight runs of a border between two grounds, which look drawn with a ruler. */
+        QVector<Region> straight;
     };
+    /** Straight runs of natural borders on one floor; edges along walls are left out. */
+    QVector<AiAccess::Region> straightBorders(const AiTiles &tileAt, const QRect &area, int z) const;
     /** Bounds, floor and tile count of the area selected for the AI, empty when nothing is selected. */
     QVariantMap aiEditArea() const;
     static bool hasProtectedContent(const OtbmTile &tile);

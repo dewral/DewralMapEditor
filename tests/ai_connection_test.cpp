@@ -247,6 +247,7 @@ private slots:
     void leavesOutBordersOfSingleOperations();
     void repeatsRandomChoicesWithSeed();
     void drawsNaturalShapes();
+    void bendsLongEdges();
     void limitsChangesToGround();
     void clearsBouldersFromStairs();
     void keepsPathsClear();
@@ -257,6 +258,7 @@ private slots:
     void draftsStayHidden();
     void changesEveryFloorOfTheSelection();
     void checksAccess();
+    void findsStraightBorders();
     void drawsLightAndFloorsBelow();
     void showsItems();
     void bridgeProgram();
@@ -805,6 +807,24 @@ void AiConnectionTest::drawsNaturalShapes()
     QVERIFY(chances.count(0) > chances.size() / 8);
 }
 
+void AiConnectionTest::bendsLongEdges()
+{
+    const QRect area(1, 1, 60, 45);
+    int longest = 0;
+    for (quint32 seed = 1; seed <= 20; ++seed) {
+        const QVector<QPoint> cells = AiShape::blob(area, 40, seed);
+        const QSet<QPoint> lake(cells.begin(), cells.end());
+        for (int y = 1; y <= 45; ++y)
+            for (int x = 1, north = 0, south = 0; x <= 60; ++x) {
+                const bool inside = lake.contains(QPoint(x, y));
+                north = inside && !lake.contains(QPoint(x, y - 1)) ? north + 1 : 0;
+                south = inside && !lake.contains(QPoint(x, y + 1)) ? south + 1 : 0;
+                longest = std::max({longest, north, south});
+            }
+    }
+    QVERIFY2(longest < 10, qPrintable(QString::number(longest)));
+}
+
 void AiConnectionTest::limitsChangesToGround()
 {
     useBrushes();
@@ -1009,6 +1029,26 @@ void AiConnectionTest::checksAccess()
         report.contains("- z=7 x=32..37 y=30..35, 6 x 6") || report.contains(", 6 x 6"), qPrintable(report));
     arguments.insert("start_x", 200);
     QVERIFY(failed(m_connection->callTool("check_access", arguments)));
+}
+
+void AiConnectionTest::findsStraightBorders()
+{
+    useBrushes();
+    const QJsonObject arguments{{"x", 40}, {"y", 40}, {"width", 40}, {"height", 40}, {"start_x", 41},
+        {"start_y", 41}, {"start_z", 7}};
+    const auto report = [&] { return text(m_connection->callTool("check_access", arguments)); };
+
+    propose({paint("grass", 40, 40, 40, 40), paint("dirt", 50, 50, 12, 6)});
+    const QString ruler = report();
+    QVERIFY2(ruler.contains("straight borders") && ruler.contains("- z=7 x=50..61 y=49..49: 12 tiles")
+            && ruler.contains("- z=7 x=50..61 y=55..55: 12 tiles") && !ruler.contains(": 6 tiles"),
+        qPrintable(ruler));
+
+    QJsonObject wall = operation("add_wall", 50, 49, 12, 1);
+    wall.insert("brush", "brick");
+    propose({paint("grass", 40, 40, 40, 40), paint("dirt", 50, 50, 12, 6), wall});
+    QVERIFY(!report().contains("y=49..49"));
+    QVERIFY(report().contains("y=55..55"));
 }
 
 void AiConnectionTest::drawsLightAndFloorsBelow()

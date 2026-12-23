@@ -15,6 +15,7 @@ constexpr int kDarkness = 45;
 constexpr int kMinimumLight = 60;
 constexpr int kMinimumBareSide = 5;
 constexpr int kMaxBareSquares = 3;
+constexpr int kMinimumStraightBorder = 9;
 
 int lowestVisibleFloor(int z)
 {
@@ -123,6 +124,62 @@ QImage MapView::renderAiView(const QRect &area, int z, const AiViewOptions &opti
         painter.drawImage(picture.rect(), light);
     }
     return picture;
+}
+
+QVector<MapView::AiAccess::Region> MapView::straightBorders(
+    const AiTiles &tileAt, const QRect &area, int z) const
+{
+    struct Ground {
+        QString brush;
+        bool border = false;
+        bool wall = false;
+        bool operator==(const Ground &) const = default;
+    };
+
+    QVector<AiAccess::Region> runs;
+    const BrushStore *store = m_brushController.store();
+    if (!store) return runs;
+
+    std::vector<Ground> grounds;
+    grounds.reserve(static_cast<size_t>(area.width()) * area.height());
+    for (int y = area.top(); y <= area.bottom(); ++y)
+        for (int x = area.left(); x <= area.right(); ++x) {
+            Ground ground;
+            if (const OtbmTile *tile = tileAt(x, y, z)) {
+                ground.brush = store->groundBrushForServerId(groundServerIdAt(tile));
+                for (const OtbmMapItem &item : tile->items) {
+                    ground.border |= store->isManagedBorderItem(item.server_id);
+                    ground.wall |= store->isWallBrushItem(item.server_id);
+                }
+            }
+            grounds.push_back(std::move(ground));
+        }
+    const auto groundAt = [&](const QPoint &tile) -> const Ground & {
+        return grounds[static_cast<size_t>(tile.y() - area.top()) * area.width() + (tile.x() - area.left())];
+    };
+    const auto isNaturalEdge = [&](const QPoint &tile, const QPoint &across) {
+        const Ground &first = groundAt(tile), &second = groundAt(across);
+        return first.brush != second.brush && (first.border || second.border) && !first.wall && !second.wall;
+    };
+
+    const auto collect = [&](const QPoint &along, const QPoint &across, int lines, int length) {
+        for (int line = 0; line < lines; ++line) {
+            int run = 0;
+            for (int place = 0; place <= length; ++place) {
+                const QPoint tile = area.topLeft() + across * line + along * place;
+                const bool edge = place < length && isNaturalEdge(tile, tile + across);
+                const QPoint previous = tile - along;
+                const bool continues = edge && run > 0 && groundAt(tile).brush == groundAt(previous).brush
+                    && groundAt(tile + across).brush == groundAt(previous + across).brush;
+                if (run >= kMinimumStraightBorder && !continues)
+                    runs.append({z, QRect(tile - along * run, previous), previous, run});
+                run = continues ? run + 1 : edge;
+            }
+        }
+    };
+    collect(QPoint(1, 0), QPoint(0, 1), area.height() - 1, area.width());
+    collect(QPoint(0, 1), QPoint(1, 0), area.width() - 1, area.height());
+    return runs;
 }
 
 MapView::AiAccess MapView::checkAiAccess(
@@ -236,6 +293,7 @@ MapView::AiAccess MapView::checkAiAccess(
         access.unreached += groups(tileZ, [&](int x, int y) {
             return !reached.contains(selKey(x, y, tileZ)) && isAiWalkable(tileAt(x, y, tileZ));
         });
+        access.straight += straightBorders(tileAt, area, tileZ);
         if (!access.reached.contains(tileZ)) continue;
 
         // The side of the largest bare square that ends at each tile, from its western and northern neighbours.
@@ -277,5 +335,6 @@ MapView::AiAccess MapView::checkAiAccess(
             }
     }
     std::sort(access.unreached.begin(), access.unreached.end(), largestFirst);
+    std::sort(access.straight.begin(), access.straight.end(), largestFirst);
     return access;
 }

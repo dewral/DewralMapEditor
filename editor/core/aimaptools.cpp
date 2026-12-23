@@ -576,6 +576,15 @@ QJsonObject AiMapTools::accessResult(const MapView::AiAccess &access, const QRec
                          .arg(square.z)
                          .arg(areaText(square.bounds))
                          .arg(square.bounds.width()));
+    if (!access.straight.isEmpty())
+        lines.append(
+            QStringLiteral("Longest straight borders between grounds. Bend them where they are nature, "
+                           "with small blobs of either ground; roads and floors may be straight:"));
+    for (const auto &border : access.straight.mid(0, kMaxListedRegions))
+        lines.append(QStringLiteral("- z=%1 %2: %3 tiles")
+                         .arg(border.z)
+                         .arg(areaText(border.bounds))
+                         .arg(border.tiles));
     for (auto it = access.dark.cbegin(); it != access.dark.cend(); ++it)
         lines.append(QStringLiteral("Underground z=%1: %2 of %3 reached tiles have no light nearby.")
                          .arg(it.key())

@@ -52,7 +52,7 @@ QString instructions()
         "is walkable ledges of grass, earth or stone. Slopes are doodad brushes such as ramp, which place "
         "their pieces on both floors. Cut caves and tunnels into rock as blobs and paths. Its borders put "
         "boulders on the tiles next to it, so give paths, tunnels and entrances keep_clear. End the map in "
-        "forest, rock or water, not in a straight cut.\n"
+        "forest, rock or water, not in a straight cut. check_access lists borders that run straight for too long.\n"
         "Look at every floor before showing it, name what looks wrong, and correct it at least twice.");
 }
 
@@ -309,7 +309,7 @@ QJsonArray Mcp::toolDefinitions()
             QStringLiteral(
                 "Walks from a start tile through the area on all floors, using stairs, holes, ladders and "
                 "doors, with your draft or proposal in place. Reports tiles that cannot be reached, blocked "
-                "stairs, large bare squares and dark places underground."),
+                "stairs, large bare squares, long straight borders and dark places underground."),
             [] {
                 QJsonObject properties = areaProperties(256);
                 properties.remove(QStringLiteral("z"));

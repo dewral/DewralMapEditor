@@ -15,6 +15,7 @@ Item {
         property bool failSave: false
         property int revision: 0
         signal brushesChanged()
+        function errorString() { return "" }
         function groundBrushNames() { return Object.keys(grounds).sort() }
         function groundBrushEdit(name) { return grounds[name] }
         function wallBrushNames() { return [] }

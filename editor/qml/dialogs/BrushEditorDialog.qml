@@ -615,7 +615,7 @@ DmeDialog {
             refreshDoodads(palette, name);
             return true;
         }
-        doodadSaveError = "Could not save the doodad. Your changes have been kept.";
+        doodadSaveError = (Backend.brushStore.errorString() || "Could not save the doodad.") + " Your changes have been kept.";
         return false;
     }
 
@@ -697,7 +697,7 @@ DmeDialog {
             loadGround(name);
             return true;
         }
-        groundSaveError = "Could not save the ground brush. Your changes have been kept.";
+        groundSaveError = (Backend.brushStore.errorString() || "Could not save the ground brush.") + " Your changes have been kept.";
         return false;
     }
 

@@ -271,6 +271,22 @@ int main(int argc, char **argv)
                             .value(doc->preview().value("presetId").toString())
                             .toObject();
     CHECK(preset.value("fogScale").toDouble() == 1.75 && preset.value("rainColor").toString() == "#123ABC");
+
+    const QByteArray damagedWeather = "{\"regions\": [";
+    CHECK(map.saveFile(dir.filePath("damaged.otbm")));
+    QFile damagedFile(dir.filePath("damaged.otbm.weather.json"));
+    CHECK(damagedFile.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    CHECK(damagedFile.write(damagedWeather) == damagedWeather.size());
+    damagedFile.close();
+    OtbmReader damagedMap;
+    CHECK(damagedMap.loadFile(dir.filePath("damaged.otbm")));
+    WeatherRegionDocument unreadable(&damagedMap);
+    CHECK(unreadable.createRegion("new", "New"));
+    CHECK(!unreadable.save() && unreadable.dirty());
+    CHECK(damagedFile.open(QIODevice::ReadOnly) && damagedFile.readAll() == damagedWeather);
+    damagedFile.close();
+    CHECK(damagedMap.saveFile(dir.filePath("repaired.otbm")));
+    CHECK(!unreadable.dirty() && QFileInfo::exists(dir.filePath("repaired.otbm.weather.json")));
     if (argc > 1) {
         CHECK(map.saveFile(QString::fromLocal8Bit(argv[1]) + ".otbm"));
         CHECK(doc->exportFile(QString::fromLocal8Bit(argv[1])));

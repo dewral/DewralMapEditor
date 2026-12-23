@@ -188,6 +188,21 @@ int main(int argc, char **argv)
     CHECK(store.doodadPreviewTiles("room").size() == 2);
     CHECK(store.doodadPreviewTiles("room")[0].items == QVector<int>({100,101,999}));
     CHECK(store.doodadPreviewTiles("room")[1].dz == 1);
+
+    QTemporaryDir damaged;
+    QFile damagedFile(damaged.filePath("brushes.json"));
+    const QByteArray contents = R"({"grounds":{"grass":{"lookid":1},})";
+    CHECK(damagedFile.open(QIODevice::WriteOnly) && damagedFile.write(contents) == contents.size());
+    damagedFile.close();
+    BrushStore unreadable;
+    CHECK(!unreadable.loadForDir(damaged.path()));
+    CHECK(!unreadable.savePrefab("room", "Structures", tiles));
+    CHECK(unreadable.errorString().contains("could not be read"));
+    CHECK(damagedFile.open(QIODevice::ReadOnly) && damagedFile.readAll() == contents);
+    damagedFile.close();
+    CHECK(damagedFile.remove());
+    CHECK(!unreadable.loadForDir(damaged.path()));
+    CHECK(unreadable.savePrefab("room", "Structures", tiles));
     qInfo() << "Advanced brushes: round trips, renaming, validation, learning and weighted picking passed";
     return 0;
 }

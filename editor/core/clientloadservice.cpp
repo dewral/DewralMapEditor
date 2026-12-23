@@ -70,6 +70,7 @@ struct ClientPreparedState {
 
     struct TilesetStoreState {
         decltype(std::declval<TilesetStore>().m_path) m_path;
+        decltype(std::declval<TilesetStore>().m_unreadableFileError) m_unreadableFileError;
         decltype(std::declval<TilesetStore>().m_names) m_names;
         decltype(std::declval<TilesetStore>().m_items) m_items;
         decltype(std::declval<TilesetStore>().m_collectionMonsters) m_collectionMonsters;
@@ -100,11 +101,13 @@ struct ClientPreparedState {
         decltype(std::declval<BrushStore>().m_tableByServerId) m_tableByServerId;
         decltype(std::declval<BrushStore>().m_rawRoot) m_rawRoot;
         decltype(std::declval<BrushStore>().m_path) m_path;
+        decltype(std::declval<BrushStore>().m_unreadableFileError) m_unreadableFileError;
     } brushes;
 
     struct CreatureStoreState {
         decltype(std::declval<CreatureStore>().m_creatures) m_creatures;
         decltype(std::declval<CreatureStore>().m_path) m_path;
+        decltype(std::declval<CreatureStore>().m_unreadableFileError) m_unreadableFileError;
         decltype(std::declval<CreatureStore>().m_errorString) m_errorString;
     } creatures;
 
@@ -551,6 +554,7 @@ std::shared_ptr<ClientPreparedState> ClientLoadService::prepare(const QString &k
         state->spr.m_loaded = std::move(spr.m_loaded);
         state->spr.m_errorString = std::move(spr.m_errorString);
         state->tiles.m_path = std::move(tiles.m_path);
+        state->tiles.m_unreadableFileError = std::move(tiles.m_unreadableFileError);
         state->tiles.m_names = std::move(tiles.m_names);
         state->tiles.m_items = std::move(tiles.m_items);
         state->tiles.m_collectionMonsters = std::move(tiles.m_collectionMonsters);
@@ -578,8 +582,10 @@ std::shared_ptr<ClientPreparedState> ClientLoadService::prepare(const QString &k
         state->brushes.m_tableByServerId = std::move(brushes.m_tableByServerId);
         state->brushes.m_rawRoot = std::move(brushes.m_rawRoot);
         state->brushes.m_path = std::move(brushes.m_path);
+        state->brushes.m_unreadableFileError = std::move(brushes.m_unreadableFileError);
         state->creatures.m_creatures = std::move(creatures.m_creatures);
         state->creatures.m_path = std::move(creatures.m_path);
+        state->creatures.m_unreadableFileError = std::move(creatures.m_unreadableFileError);
         state->creatures.m_errorString = std::move(creatures.m_errorString);
         state->xml.m_items = std::move(xml.m_items);
     } catch (const std::exception &error) {
@@ -724,6 +730,7 @@ void ClientLoadService::publish(quint64 id, const std::shared_ptr<ClientPrepared
     spr.m_loaded = std::move(state->spr.m_loaded);
     spr.m_errorString = std::move(state->spr.m_errorString);
     tiles.m_path = std::move(state->tiles.m_path);
+    tiles.m_unreadableFileError = std::move(state->tiles.m_unreadableFileError);
     tiles.m_names = std::move(state->tiles.m_names);
     tiles.m_items = std::move(state->tiles.m_items);
     tiles.m_collectionMonsters = std::move(state->tiles.m_collectionMonsters);
@@ -751,8 +758,10 @@ void ClientLoadService::publish(quint64 id, const std::shared_ptr<ClientPrepared
     brushes.m_tableByServerId = std::move(state->brushes.m_tableByServerId);
     brushes.m_rawRoot = std::move(state->brushes.m_rawRoot);
     brushes.m_path = std::move(state->brushes.m_path);
+    brushes.m_unreadableFileError = std::move(state->brushes.m_unreadableFileError);
     creatures.m_creatures = std::move(state->creatures.m_creatures);
     creatures.m_path = std::move(state->creatures.m_path);
+    creatures.m_unreadableFileError = std::move(state->creatures.m_unreadableFileError);
     creatures.m_errorString = std::move(state->creatures.m_errorString);
     xml.m_items = std::move(state->xml.m_items);
     spr.publishItemImages(std::move(state->spr.m_itemImageState), std::move(state->spr.m_visibleItemImages));

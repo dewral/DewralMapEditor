@@ -1,4 +1,6 @@
 #include "tilesetstore.h"
+
+#include "profilefile.h"
 #include "otbreader.h"
 
 #include "dmedatadir.h"
@@ -46,10 +48,18 @@ const QString kCollectionMonsters = QStringLiteral("collectionMonsters");
 bool TilesetStore::loadJson()
 {
     QFile f(m_path);
-    if (!f.open(QIODevice::ReadOnly)) return false;
+    if (!f.exists()) return false;
+    if (!f.open(QIODevice::ReadOnly)) {
+        m_unreadableFileError = ProfileFile::unreadableError(m_path, f.errorString());
+        return false;
+    }
 
-    const QJsonDocument doc = QJsonDocument::fromJson(f.readAll());
-    if (!doc.isObject()) return false;
+    QJsonParseError error;
+    const QJsonDocument doc = QJsonDocument::fromJson(f.readAll(), &error);
+    if (!doc.isObject()) {
+        m_unreadableFileError = ProfileFile::unreadableError(m_path, error.errorString());
+        return false;
+    }
     const QJsonObject root = doc.object();
 
     bool any = false;
@@ -94,6 +104,10 @@ bool TilesetStore::saveJson()
 {
     if (m_path.isEmpty()) {
         setErrorString(QStringLiteral("No data profile was selected for tilesets."));
+        return false;
+    }
+    if (!m_unreadableFileError.isEmpty()) {
+        setErrorString(m_unreadableFileError);
         return false;
     }
 
@@ -150,6 +164,7 @@ bool TilesetStore::loadForDir(const QString &dirName)
 {
     clear();
     m_path = QDir(dmeDataDir()).filePath(QStringLiteral("%1/tilesets.json").arg(dirName));
+    m_unreadableFileError.clear();
     const bool has = loadJson();
     bump();
     return has;

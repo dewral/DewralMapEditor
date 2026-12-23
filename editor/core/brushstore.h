@@ -71,6 +71,9 @@ public:
     Q_INVOKABLE bool loadForVersion(int clientVersion);
 
     Q_INVOKABLE bool loadForDir(const QString &dirName);
+
+    /** Reason why the last save could not be written; empty when the brush itself was rejected. */
+    Q_INVOKABLE QString errorString() const { return m_errorString; }
     Q_INVOKABLE void clear();
     Q_INVOKABLE bool hasData() const { return !m_grounds.isEmpty(); }
 
@@ -246,10 +249,13 @@ private:
                           const QString &fallback) const;
 
     void parseRoot(const QJsonObject &root);
-    bool saveJson() const;
+    bool saveJson();
     bool applyRawAndSave();
     QJsonObject m_rawRoot;
     QString m_path;
+    /** Set when the profile file exists but could not be read; saving then would replace it with partial data. */
+    QString m_unreadableFileError;
+    QString m_errorString;
     int m_revision = 0;
 };
 

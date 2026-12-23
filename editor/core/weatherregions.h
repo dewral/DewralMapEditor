@@ -103,6 +103,7 @@ private:
     void commit(const Snapshot &before);
     void applyShape(const QRegion &shape, int floor, bool erase);
     bool load(const QByteArray &bytes);
+    void readCompanion();
     QByteArray serialize(bool editor) const;
     bool write(const QString &file, bool editor);
     bool fail(const QString &message);
@@ -116,6 +117,7 @@ private:
     QJsonObject m_environment;
     QList<Region> m_regions;
     QString m_selected, m_error, m_lastPath;
+    QString m_unreadablePath;
     QList<Snapshot> m_undo, m_redo;
     Snapshot m_before;
     bool m_stroke = false, m_strokeChanged = false, m_dirty = false;

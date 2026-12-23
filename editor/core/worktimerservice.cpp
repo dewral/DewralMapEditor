@@ -21,6 +21,8 @@
 #include <QJsonParseError>
 #include <QtConcurrent/QtConcurrentRun>
 
+#include <utility>
+
 namespace {
 constexpr auto kDuration = "durationMs";
 constexpr auto kOperations = "operations";
@@ -72,7 +74,9 @@ WorkTimerService::WorkTimerService(
         if (running() && currentMapKey() != m_active.value(QStringLiteral("mapKey")).toString())
             pauseAt(m_elapsedNow(), QStringLiteral("Session paused because the active map changed."));
         emit statisticsChanged();
+        trackCurrentMap();
     });
+    trackCurrentMap();
 }
 
 WorkTimerService::~WorkTimerService()
@@ -663,6 +667,27 @@ bool WorkTimerService::eventFilter(QObject *watched, QEvent *event)
     default: break;
     }
     return false;
+}
+
+void WorkTimerService::trackCurrentMap()
+{
+    disconnect(m_mapPathConnection);
+    m_trackedMapKey = currentMapKey();
+    if (OtbmReader *map = m_documents->current())
+        m_mapPathConnection
+            = connect(map, &OtbmReader::filePathChanged, this, &WorkTimerService::followMapPath);
+}
+
+void WorkTimerService::followMapPath()
+{
+    const QString previousKey = std::exchange(m_trackedMapKey, currentMapKey());
+    if (!active() || m_active.value(QStringLiteral("mapKey")).toString() != previousKey) return;
+    m_active.insert(QStringLiteral("mapKey"), m_trackedMapKey);
+    m_active.insert(QStringLiteral("mapName"), currentMapNameValue());
+    m_active.insert(QStringLiteral("mapPath"), m_documents->current()->filePath());
+    save();
+    emit timerChanged();
+    emit statisticsChanged();
 }
 
 QString WorkTimerService::currentMapKey() const

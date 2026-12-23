@@ -52,7 +52,8 @@ DmeDialog {
     function resetFields() {
         countField.from = ctx.subtypeMinimum !== undefined ? ctx.subtypeMinimum : 1;
         countField.to = ctx.subtypeMaximum !== undefined ? ctx.subtypeMaximum : 100;
-        countField.value = ctx.count !== undefined ? ctx.count : countField.from;
+        countField.value = ctx.subtypeValue !== undefined ? ctx.subtypeValue
+                : (ctx.count !== undefined ? ctx.count : countField.from);
         fluidChoices = fluidTypes.slice();
         let fluidIndex = fluidChoices.findIndex(entry => entry.id === countField.value);
         if (fluidIndex < 0) {
@@ -209,6 +210,7 @@ DmeDialog {
                 visible: propsDialog.ctx.hasItem === true
                 DmeSpinBox {
                     id: countField
+                    objectName: "itemSubtypeField"
                     visible: !propsDialog.isFluid
                     width: 100
                     from: 1

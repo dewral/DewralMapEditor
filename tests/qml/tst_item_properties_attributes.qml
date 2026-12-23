@@ -100,6 +100,20 @@ Item {
             dialog.applyAndClose();
             compare(map.received.count, 43);
         }
+        function test_unsetChargesShowServerDefault() {
+            const dialog = createTemporaryObject(dialogComponent, root, {
+                ctx: {hasItem: true, subtypeEditable: true, subtypeLabel: "Charges",
+                      subtypeMinimum: 1, subtypeMaximum: 65535, subtypeValue: 5, count: 1}
+            });
+            verify(dialog !== null);
+            dialog.resetFields();
+            const field = findChild(dialog, "itemSubtypeField");
+            verify(field !== null && field.enabled);
+            compare(field.value, 5);
+            field.value = 3000;
+            dialog.applyAndClose();
+            compare(map.received.count, 3000);
+        }
         function test_editTextWithExplicitLineBreaks() {
             const dialog = createTemporaryObject(dialogComponent, root);
             verify(dialog !== null);

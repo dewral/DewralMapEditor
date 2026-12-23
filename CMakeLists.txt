@@ -5,7 +5,7 @@ cmake_minimum_required(VERSION 3.24)
 set(QT_CREATOR_SKIP_VCPKG_SETUP ON CACHE BOOL
     "Disable Qt Creator package-manager auto setup" FORCE)
 
-project(DewralMapEditor VERSION 1.1.72 LANGUAGES C CXX)
+project(DewralMapEditor VERSION 1.1.73 LANGUAGES C CXX)
 
 if(MSVC AND CMAKE_GENERATOR MATCHES "Visual Studio")
     add_compile_options(/MP)
@@ -371,7 +371,10 @@ if(BUILD_TESTING)
     target_include_directories(otbm_legacy_subtypes_test PRIVATE editor/map)
     target_link_libraries(otbm_legacy_subtypes_test PRIVATE OTFormats)
     add_test(NAME otbm_legacy_subtypes COMMAND otbm_legacy_subtypes_test)
-    set_tests_properties(dat_legacy_740 otbm_rme_compatibility otbm_legacy_subtypes PROPERTIES
+    add_executable(item_charges_test EXCLUDE_FROM_ALL tests/item_charges_test.cpp)
+    target_link_libraries(item_charges_test PRIVATE OTFormats)
+    add_test(NAME item_charges COMMAND item_charges_test)
+    set_tests_properties(dat_legacy_740 otbm_rme_compatibility otbm_legacy_subtypes item_charges PROPERTIES
         ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
     add_executable(lua_script_engine_test EXCLUDE_FROM_ALL tests/lua_script_engine_test.cpp)
     target_link_libraries(lua_script_engine_test PRIVATE DmeLuaScripts)

@@ -10,6 +10,7 @@
 #include <QPainter>
 #include <algorithm>
 #include <numeric>
+#include <tuple>
 
 namespace {
 constexpr int kMaxListedBrushes = 150;
@@ -74,6 +75,37 @@ QString connectedBrushText(const MapView &view, const QMap<QString, QVector<int>
         texts.append(pieceText(view, it.key(), it.value()));
     texts.removeAll(QString());
     return texts.join(QLatin1Char(' '));
+}
+
+/** Links of the same kind on neighbouring tiles, such as the slope along one side of a pyramid. */
+struct LinkGroup {
+    MapView::AiAccess::Link first, last;
+    int links = 1;
+};
+
+/** Joins links into groups and puts single stairs before long slopes. */
+QVector<LinkGroup> linkGroups(QVector<MapView::AiAccess::Link> links)
+{
+    std::sort(links.begin(), links.end(), [](const auto &a, const auto &b) {
+        return std::tuple(a.fromZ, a.toZ, a.from.y(), a.from.x())
+            < std::tuple(b.fromZ, b.toZ, b.from.y(), b.from.x());
+    });
+    QVector<LinkGroup> groups;
+    for (const auto &link : std::as_const(links)) {
+        const auto beside = std::find_if(groups.begin(), groups.end(), [&](const LinkGroup &group) {
+            return group.last.fromZ == link.fromZ && group.last.toZ == link.toZ
+                && group.last.blocked == link.blocked && (group.last.from - link.from).manhattanLength() <= 1;
+        });
+        if (beside == groups.end()) {
+            groups.append({link, link});
+        } else {
+            beside->last = link;
+            ++beside->links;
+        }
+    }
+    std::stable_sort(groups.begin(), groups.end(),
+        [](const LinkGroup &a, const LinkGroup &b) { return a.links < b.links; });
+    return groups;
 }
 
 QImage itemImage(const MapView &view, int serverId)
@@ -491,24 +523,38 @@ QJsonObject AiMapTools::accessResult(const MapView::AiAccess &access, const QRec
     lines.append(QStringLiteral("Reached in %1 on foot: %2. Doors count as passable.")
                      .arg(areaText(area), floors.join(QStringLiteral(", "))));
 
-    QStringList links;
     int blocked = 0;
-    for (const auto &link : access.links) {
-        blocked += link.blocked;
-        if (!link.blocked && links.size() >= kMaxListedLinks) continue;
-        links.append(QStringLiteral("%1,%2,%3 to %4,%5,%6%7")
-                         .arg(link.from.x())
-                         .arg(link.from.y())
-                         .arg(link.fromZ)
-                         .arg(link.to.x())
-                         .arg(link.to.y())
-                         .arg(link.toZ)
-                         .arg(link.blocked ? QStringLiteral(" BLOCKED") : QString()));
+    QStringList links;
+    const QVector<LinkGroup> groups = linkGroups(access.links);
+    for (const LinkGroup &group : groups) {
+        blocked += group.first.blocked ? group.links : 0;
+        if (!group.first.blocked && links.size() >= kMaxListedLinks) continue;
+        links.append(
+            QStringLiteral("%1,%2,%3 to %4,%5,%6%7%8")
+                .arg(group.first.from.x())
+                .arg(group.first.from.y())
+                .arg(group.first.fromZ)
+                .arg(group.first.to.x())
+                .arg(group.first.to.y())
+                .arg(group.first.toZ)
+                .arg(group.links > 1 ? QStringLiteral(" (and %1 beside it)").arg(group.links - 1) : QString(),
+                    group.first.blocked ? QStringLiteral(" BLOCKED") : QString()));
     }
     lines.append(QStringLiteral("Ways between floors: %1, blocked: %2. %3")
                      .arg(access.links.size())
                      .arg(blocked)
                      .arg(links.join(QStringLiteral("; "))));
+    if (!access.detours.isEmpty())
+        lines.append(
+            QStringLiteral("Reached on the floor of the start only by a detour over another floor. If an "
+                           "entrance was meant to be open here, it is blocked:"));
+    for (const auto &region : access.detours.mid(0, kMaxListedRegions))
+        lines.append(QStringLiteral("- z=%1 %2: %3 tiles, for example %4,%5")
+                         .arg(region.z)
+                         .arg(areaText(region.bounds))
+                         .arg(region.tiles)
+                         .arg(region.tile.x())
+                         .arg(region.tile.y()));
 
     if (access.unreached.isEmpty())
         lines.append(QStringLiteral("Every walkable tile in the area is reached."));

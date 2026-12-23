@@ -44,14 +44,15 @@ QString instructions()
         "the paths between them free; no large bare squares; light sources where people live and underground; "
         "nothing repeated in an obvious rhythm. A building with storeys needs ground on every upper floor "
         "inside its walls, a roof above the top one, and stairs that check_access confirms.\n"
-        "Terrain: never use rectangles for nature. Lay a base ground as a blob, add patches of two or three "
-        "related grounds as smaller blobs, then paths and rivers with shape path, and lakes as blobs. Then "
-        "scatter trees, bushes, stones and flowers with chance, groves and on, dense at the edges of the map "
-        "and thin near paths. A mountain is one mass of a mountain ground brush, smaller on each floor above "
-        "and kept over the rock below with above; the rest of each floor is walkable ledges of grass, earth "
-        "or stone. Cut caves and tunnels into it as blobs and paths. Its borders put boulders on the tiles "
-        "next to it, which block walking, so make tunnels at least three tiles wide. End the map in forest, "
-        "rock or water, not in a straight cut.\n"
+        "Terrain: never use rectangles for nature. Lay a base ground from two or three overlapping blobs with "
+        "roughness 20, add patches of related grounds as smaller blobs, then paths and rivers with shape path "
+        "and on, and lakes as blobs. Then scatter trees, bushes, stones and flowers with chance, groves and "
+        "on, dense at the edges of the map and thin near paths. A mountain is one mass of a mountain ground "
+        "brush, smaller on each floor above and kept over the rock below with above; the rest of each floor "
+        "is walkable ledges of grass, earth or stone. Slopes are doodad brushes such as ramp, which place "
+        "their pieces on both floors. Cut caves and tunnels into rock as blobs and paths. Its borders put "
+        "boulders on the tiles next to it, so give paths, tunnels and entrances keep_clear. End the map in "
+        "forest, rock or water, not in a straight cut.\n"
         "Look at every floor before showing it, name what looks wrong, and correct it at least twice.");
 }
 
@@ -105,13 +106,14 @@ QJsonObject operationSchema()
                 "plan draws a floor from rows and legend. set_ground replaces the ground item and keeps "
                 "everything on it. add_wall, add_carpet and add_table place a brush whose pieces join their "
                 "neighbours. add_door turns the wall on a tile into a door or window. add_doodad places a "
-                "doodad brush, which can cover several tiles. add_item adds one item to every tile. "
+                "doodad brush, which can cover several tiles. add_items places single items from a list, for furniture. "
+                "add_item adds one item to every tile. "
                 "remove_item removes every copy of item_id. clear_items removes everything except ground. "
                 "clear_tile also removes the ground."),
-            {QStringLiteral("plan"), QStringLiteral("set_ground"), QStringLiteral("add_wall"),
-                QStringLiteral("add_door"), QStringLiteral("add_carpet"), QStringLiteral("add_table"),
-                QStringLiteral("add_doodad"), QStringLiteral("add_item"), QStringLiteral("remove_item"),
-                QStringLiteral("clear_items"), QStringLiteral("clear_tile")}));
+            {QStringLiteral("plan"), QStringLiteral("set_ground"), QStringLiteral("add_items"),
+                QStringLiteral("add_wall"), QStringLiteral("add_door"), QStringLiteral("add_carpet"),
+                QStringLiteral("add_table"), QStringLiteral("add_doodad"), QStringLiteral("add_item"),
+                QStringLiteral("remove_item"), QStringLiteral("clear_items"), QStringLiteral("clear_tile")}));
     properties.insert(QStringLiteral("rows"),
         QJsonObject{{QStringLiteral("type"), QStringLiteral("array")},
             {QStringLiteral("items"), QJsonObject{{QStringLiteral("type"), QStringLiteral("string")}}},
@@ -168,6 +170,20 @@ QJsonObject operationSchema()
                 QStringLiteral(
                     "Only change tiles where the ground one floor below belongs to one of these ground "
                     "brushes, so that each floor of a mountain rests on the one below.")}});
+    properties.insert(QStringLiteral("items"),
+        QJsonObject{{QStringLiteral("type"), QStringLiteral("array")},
+            {QStringLiteral("items"),
+                QJsonObject{{QStringLiteral("type"), QStringLiteral("array")},
+                    {QStringLiteral("items"),
+                        QJsonObject{{QStringLiteral("type"), QStringLiteral("integer")}}}}},
+            {QStringLiteral("description"),
+                QStringLiteral("For add_items with z: entries [item_id, x, y], placed in order.")}});
+    properties.insert(QStringLiteral("keep_clear"),
+        QJsonObject{{QStringLiteral("type"), QStringLiteral("boolean")},
+            {QStringLiteral("description"),
+                QStringLiteral(
+                    "Keep these tiles open for walking: later scattering avoids them and boulders of "
+                    "rock borders are taken away. For paths, tunnels and entrances.")}});
     properties.insert(QStringLiteral("outline"),
         QJsonObject{{QStringLiteral("type"), QStringLiteral("boolean")},
             {QStringLiteral("description"),
@@ -300,6 +316,11 @@ QJsonArray Mcp::toolDefinitions()
                 properties.insert(QStringLiteral("start_x"),
                     integerProperty(QStringLiteral("Where a player enters."), 0, 65535));
                 properties.insert(QStringLiteral("start_y"), integerProperty(QString(), 0, 65535));
+                properties.insert(QStringLiteral("goal_x"),
+                    integerProperty(
+                        QStringLiteral("Optional: also ask whether this tile can be reached."), 0, 65535));
+                properties.insert(QStringLiteral("goal_y"), integerProperty(QString(), 0, 65535));
+                properties.insert(QStringLiteral("goal_z"), integerProperty(QString(), 0, 15));
                 properties.insert(
                     QStringLiteral("start_z"), integerProperty(QStringLiteral("Floor of the start."), 0, 15));
                 return objectSchema(properties,
@@ -353,6 +374,13 @@ QJsonArray Mcp::toolDefinitions()
                                     "True by default: after all operations, borders are recalculated where "
                                     "the ground changed. Tiles where you add or remove border items "
                                     "yourself keep yours. False leaves all borders to you.")}}},
+                    {QStringLiteral("origin_x"),
+                        integerProperty(
+                            QStringLiteral("Added to every x of the operations, so that plans, points "
+                                           "and items can count from 0. Default 0."),
+                            0, 65535)},
+                    {QStringLiteral("origin_y"),
+                        integerProperty(QStringLiteral("Added to every y of the operations."), 0, 65535)},
                     {QStringLiteral("seed"),
                         integerProperty(
                             QStringLiteral("Any number. The same seed and operations give the same "

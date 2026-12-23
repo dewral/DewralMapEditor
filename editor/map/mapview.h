@@ -789,6 +789,8 @@ public:
         bool draft = false;
         /** The same seed gives the same random ground, doodads and scattering. */
         std::optional<quint32> seed;
+        /** Added to the coordinates of all operations. */
+        QPoint origin;
     };
     struct AiViewOptions {
         bool withProposal = true;
@@ -819,6 +821,10 @@ public:
         /** Walkable tiles that cannot be reached, largest group first. */
         QVector<Region> unreached;
         QVector<Link> links;
+        /** Parts of the start floor that can be reached only over another floor, such as a closed cave. */
+        QVector<Region> detours;
+        /** Steps from the start to the requested goal, or -1 when there is no way. */
+        int stepsToGoal = -1;
         /** Largest squares of reached floor without any object. */
         QVector<Region> bare;
         /** Reached underground tiles without light. */
@@ -829,8 +835,8 @@ public:
     static bool hasProtectedContent(const OtbmTile &tile);
     /**
      * Stages AI operations on copies of the current tiles. A proposal is shown as a preview and replaces the
-     * previous one; a draft stays hidden. The map is not modified. Walls, carpets and tables placed by brush join their
-     * neighbours. Returns {tiles, skippedOutside, skippedProtected, skippedBorders, notes} or {error}.
+     * previous one; a draft stays hidden. The map is not modified. Walls, carpets and tables placed by brush
+     * join their neighbours. Returns {tiles, skippedOutside, skippedProtected, skippedBorders, notes} or {error}.
      */
     QJsonObject proposeAiChanges(
         const QJsonArray &operations, const AiLimits &limits, const AiProposalOptions &options);
@@ -845,8 +851,12 @@ public:
     void dropAiProposal();
     /** An area seen from floor z at 32 px per tile, or a null image while sprites are loading. */
     QImage renderAiView(const QRect &area, int z, const AiViewOptions &options);
-    /** Walks from a tile through the area on all floors, with the proposal in place. */
-    AiAccess checkAiAccess(const QPoint &start, int z, const QRect &area) const;
+    /**
+     * Walks from a tile through the area on all floors, with the proposal in place. With a goal floor from 0 to
+     * 15 it also measures the way to the goal.
+     */
+    AiAccess checkAiAccess(
+        const QPoint &start, int z, const QRect &area, const QPoint &goal = {}, int goalZ = -1) const;
 
     Q_INVOKABLE int removeItemOnSelection(int serverId);
 
@@ -1023,7 +1033,7 @@ private:
     void joinAiPieces(AiDraft &draft, const AiLimits &limits) const;
     void stageAiDoors(AiDraft &draft) const;
     /** Stairs, holes and ladders of the draft that lead to a missing or blocked tile. */
-    /** Takes away border pieces, such as boulders at a cliff, that block stairs or the tile they lead to. */
+    /** Takes away border pieces, such as boulders at a cliff, that block stairs, arrivals or paths kept clear. */
     void clearAiLandings(AiDraft &draft, const AiLimits &limits) const;
     void noteAiFloorLinks(AiDraft &draft) const;
     /** Whether a creature can stand on the tile, counting doors that open. */
@@ -1225,6 +1235,7 @@ private:
         /** Ground that neither gets borders nor causes them next to it. */
         QSet<quint64> plain;
         QSet<quint64> pieces;
+        QSet<quint64> keepClear;
         /** Type of the door on a tile and whether it is open. */
         QHash<quint64, QPair<QString, bool>> doors;
     };

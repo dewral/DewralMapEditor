@@ -249,6 +249,9 @@ private slots:
     void drawsNaturalShapes();
     void limitsChangesToGround();
     void clearsBouldersFromStairs();
+    void keepsPathsClear();
+    void countsFromOrigin();
+    void findsDetoursAndGoals();
     void drawsPlans();
     void reportsOneWayStairs();
     void draftsStayHidden();
@@ -842,6 +845,63 @@ void AiConnectionTest::clearsBouldersFromStairs()
     m_connection->applyProposal();
     QCOMPARE(itemIds(*m_map, 11, 11, 6), QVector<int>{Dirt});
     QVERIFY(itemIds(*m_map, 10, 11, 6).contains(FirstBorder));
+}
+
+void AiConnectionTest::keepsPathsClear()
+{
+    useBrushes();
+    QJsonObject path = paint("dirt", 10, 11, 4, 1);
+    path.insert("keep_clear", true);
+    QJsonObject gems = operation("add_item", 10, 10, 4, 4, Gem);
+    gems.insert("chance", 99);
+    QJsonObject arguments = proposal({path, gems});
+    arguments.insert("seed", 3);
+    m_connection->callTool("propose_changes", arguments);
+    m_connection->applyProposal();
+    int gemsBesidePath = 0;
+    for (int x = 10; x < 14; ++x) {
+        const QVector<int> ids = itemIds(*m_map, x, 11);
+        QVERIFY(ids.contains(Dirt) && !ids.contains(Gem) && !ids.contains(FirstBorder));
+        gemsBesidePath += itemIds(*m_map, x, 12).contains(Gem);
+    }
+    QVERIFY(gemsBesidePath > 0);
+}
+
+void AiConnectionTest::countsFromOrigin()
+{
+    QJsonObject arguments = proposal({operation("set_ground", 0, 0, 2, 1, Dirt),
+        QJsonObject{{"type", "add_items"}, {"z", 7},
+            {"items", QJsonArray{QJsonArray{Wall, 0, 0}, QJsonArray{Gem, 1, 0}}}}});
+    arguments.insert("origin_x", 40);
+    arguments.insert("origin_y", 50);
+    m_connection->callTool("propose_changes", arguments);
+    m_connection->applyProposal();
+    QCOMPARE(itemIds(*m_map, 40, 50), (QVector<int>{Dirt, Wall}));
+    QCOMPARE(itemIds(*m_map, 41, 50), (QVector<int>{Dirt, Gem}));
+}
+
+void AiConnectionTest::findsDetoursAndGoals()
+{
+    useBrushes();
+    const auto onFloor = [](QJsonObject change, int z) {
+        change.insert("z", z);
+        return change;
+    };
+    QJsonObject wall = operation("add_wall", 34, 30, 1, 8);
+    wall.insert("brush", "brick");
+    propose({operation("set_ground", 30, 30, 9, 8, Dirt), wall,
+        operation("add_item", 32, 34, 1, 1, StairsNorth), operation("add_item", 36, 34, 1, 1, StairsNorth),
+        onFloor(operation("set_ground", 30, 30, 9, 8, Dirt), 6),
+        onFloor(operation("set_ground", 32, 34, 1, 1, Hole), 6),
+        onFloor(operation("set_ground", 36, 34, 1, 1, Hole), 6)});
+    QJsonObject arguments{{"x", 30}, {"y", 30}, {"width", 9}, {"height", 8}, {"start_x", 30}, {"start_y", 30},
+        {"start_z", 7}, {"goal_x", 38}, {"goal_y", 37}, {"goal_z", 7}};
+    const QString report = text(m_connection->callTool("check_access", arguments));
+    QVERIFY2(report.startsWith("The goal is "), qPrintable(report));
+    QVERIFY2(report.contains("only by a detour") && report.contains("- z=7 x=35..38 y=30..37: 32 tiles"),
+        qPrintable(report));
+    arguments.insert("width", 5);
+    QVERIFY(text(m_connection->callTool("check_access", arguments)).startsWith("There is NO way"));
 }
 
 void AiConnectionTest::drawsPlans()

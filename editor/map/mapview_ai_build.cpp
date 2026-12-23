@@ -145,7 +145,7 @@ QString MapView::stageAiOperation(const AiOperation &operation, AiDraft &draft, 
           });
     const auto isFree = [&](int x, int y, int z) {
         const OtbmTile *tile = aiDraftTileAt(draft, x, y, z);
-        return isAiWalkable(tile)
+        return isAiWalkable(tile) && !draft.marks.keepClear.contains(selKey(x, y, z))
             && std::all_of(tile->items.begin(), tile->items.end(), [&](const OtbmMapItem &item) {
                    return itemCategory(item.server_id) == 0 || store->isManagedBorderItem(item.server_id);
                });
@@ -192,6 +192,7 @@ QString MapView::stageAiOperation(const AiOperation &operation, AiDraft &draft, 
                 .arg(m_otbm->width())
                 .arg(m_otbm->height());
         if (scattered && random.bounded(100) >= chances.value(index, operation.chance)) continue;
+        if (scattered && draft.marks.keepClear.contains(selKey(x, y, z))) continue;
         if (!isOnGround(operation.on, x, y, z) || !isOnGround(operation.above, x, y, z + 1)) continue;
 
         bool fits = true;
@@ -212,6 +213,7 @@ QString MapView::stageAiOperation(const AiOperation &operation, AiDraft &draft, 
             }
         } else if (OtbmTile *tile = aiDraftTile(x, y, z, draft, limits)) {
             const quint64 key = selKey(x, y, z);
+            if (operation.keepClear) draft.marks.keepClear.insert(key);
             if (editsBorders) draft.marks.borders.insert(key);
             if (editsPieces) draft.marks.pieces.insert(key);
             if (operation.type == QLatin1String("clear_tile")
@@ -378,7 +380,7 @@ void MapView::clearAiLandings(AiDraft &draft, const AiLimits &limits) const
         return store->isManagedBorderItem(id)
             && (m_otb->isClientUnpassableForServerId(id) || m_otb->isUnpassableForServerId(id));
     };
-    QSet<quint64> landings;
+    QSet<quint64> landings = draft.marks.keepClear;
     for (const OtbmTile &tile : std::as_const(draft.tiles)) {
         const auto to = floorItems.destination(tileAt, {tile.x, tile.y, tile.z}, true);
         if (!to) continue;

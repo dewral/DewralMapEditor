@@ -86,7 +86,9 @@ a floor with a wall. One proposal can hold plans for several floors.
 When stairs, holes or ladders change, DME checks where they lead and tells the AI
 about blocked arrivals and missing ways back. `check_access` then walks from a start
 tile through all floors, with doors open, and lists areas that cannot be reached,
-large bare squares and dark places underground. If the client profile does not say
+large bare squares and dark places underground. It also lists parts of the start
+floor that are open only from another floor, which often means a blocked entrance,
+and answers whether one tile can be reached from another. If the client profile does not say
 which items lead to another floor, DME uses the IDs that classic clients share.
 
 `draft` keeps a proposal hidden from you, and `extend` adds to the draft or the
@@ -101,7 +103,8 @@ the shape, so the AI does not have to place every tile of a shore. `groves` gath
 scattered trees and plants with clearings between them, `on` limits a change to
 some grounds, and `above` keeps each floor of a mountain on the rock below. Rocks
 and shores of new ground are placed before anything is scattered, and boulders that
-would block stairs are left out.
+would block stairs are left out. `keep_clear` keeps paths, tunnels and entrances
+open: nothing is scattered on them and boulders are taken away.
 
 ## Privacy
 

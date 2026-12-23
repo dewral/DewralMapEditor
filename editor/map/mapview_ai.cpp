@@ -108,7 +108,7 @@ QJsonObject MapView::proposeAiChanges(
     const quint32 seed = options.seed.value_or(QRandomGenerator::global()->generate());
     QVector<AiOperation> steps;
     if (!base || !operations.isEmpty()) {
-        const QString error = AiOperation::readAll(operations, steps, seed);
+        const QString error = AiOperation::readAll(operations, steps, seed, options.origin);
         if (!error.isEmpty()) return failure(error);
     }
 

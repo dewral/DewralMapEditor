@@ -455,7 +455,23 @@ QJsonObject AiConnection::checkAccess(const QJsonObject &arguments)
     const QString error = AiMapTools::areaFromArguments(areaArguments, 256, 160 * 160, area, z);
     if (!error.isEmpty()) return Mcp::textResult(error, true);
     addActivity(tr("Checked the ways in %1").arg(areaLabel(area, z)));
-    return AiMapTools::accessResult(m_view->checkAiAccess(QPoint(startX, startY), startZ, area), area);
+    const QPoint goal(number("goal_x"), number("goal_y"));
+    const int goalZ = number("goal_z");
+    const bool hasGoal = goal.x() >= 0 && goal.y() >= 0 && goalZ >= 0 && goalZ <= 15;
+    const MapView::AiAccess access
+        = m_view->checkAiAccess(QPoint(startX, startY), startZ, area, goal, hasGoal ? goalZ : -1);
+    QJsonObject result = AiMapTools::accessResult(access, area);
+    if (!hasGoal || access.startBlocked) return result;
+    const QString way = access.stepsToGoal < 0
+        ? QStringLiteral("There is NO way from the start to the goal inside this area.")
+        : QStringLiteral("The goal is %1 steps from the start.").arg(access.stepsToGoal);
+    return Mcp::textResult(way + QLatin1Char('\n')
+        + result.value(QStringLiteral("content"))
+              .toArray()
+              .first()
+              .toObject()
+              .value(QStringLiteral("text"))
+              .toString());
 }
 
 QJsonObject AiConnection::proposeChanges(const QJsonObject &arguments)
@@ -473,6 +489,8 @@ QJsonObject AiConnection::proposeChanges(const QJsonObject &arguments)
     options.borders = arguments.value(QStringLiteral("borders")).toBool(true);
     options.extend = arguments.value(QStringLiteral("extend")).toBool();
     options.draft = arguments.value(QStringLiteral("draft")).toBool();
+    options.origin = QPoint(arguments.value(QStringLiteral("origin_x")).toInt(),
+        arguments.value(QStringLiteral("origin_y")).toInt());
     if (arguments.contains(QStringLiteral("seed")))
         options.seed = static_cast<quint32>(arguments.value(QStringLiteral("seed")).toInt());
     const QJsonObject result

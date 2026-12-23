@@ -125,7 +125,8 @@ QImage MapView::renderAiView(const QRect &area, int z, const AiViewOptions &opti
     return picture;
 }
 
-MapView::AiAccess MapView::checkAiAccess(const QPoint &start, int z, const QRect &area) const
+MapView::AiAccess MapView::checkAiAccess(
+    const QPoint &start, int z, const QRect &area, const QPoint &goal, int goalZ) const
 {
     AiAccess access;
     std::lock_guard<std::recursive_mutex> lock(m_dataMutex);
@@ -139,7 +140,8 @@ MapView::AiAccess MapView::checkAiAccess(const QPoint &start, int z, const QRect
         return access;
     }
 
-    QSet<quint64> reached{selKey(start.x(), start.y(), z)};
+    QHash<quint64, int> reached{{selKey(start.x(), start.y(), z), 0}};
+    int steps = 0;
     QQueue<FloorItems::Position> open;
     open.enqueue({start.x(), start.y(), z});
     const auto visit = [&](const FloorItems::Position &to) {
@@ -148,11 +150,12 @@ MapView::AiAccess MapView::checkAiAccess(const QPoint &start, int z, const QRect
         const OtbmTile *tile = tileAt(to.x, to.y, to.z);
         const bool moves = floorItems.tileFlags(tile) != 0;
         if (!moves && !isAiWalkable(tile)) return;
-        reached.insert(key);
+        reached.insert(key, steps + 1);
         open.enqueue(to);
     };
     while (!open.isEmpty()) {
         const FloorItems::Position from = open.dequeue();
+        steps = reached.value(selKey(from.x, from.y, from.z));
         const auto to = floorItems.destination(tileAt, from, true);
         if (to) {
             const OtbmTile *landing = tileAt(to->x, to->y, to->z);
@@ -166,7 +169,60 @@ MapView::AiAccess MapView::checkAiAccess(const QPoint &start, int z, const QRect
             for (int dx = -1; dx <= 1; ++dx)
                 if (dx || dy) visit({from.x + dx, from.y + dy, from.z});
     }
-    for (const quint64 key : std::as_const(reached)) ++access.reached[selZ(key)];
+    for (auto tile = reached.cbegin(); tile != reached.cend(); ++tile) ++access.reached[selZ(tile.key())];
+    if (goalZ >= 0) access.stepsToGoal = reached.value(selKey(goal.x(), goal.y(), goalZ), -1);
+
+    /** Splits the tiles of a floor that meet a condition into groups that touch each other. */
+    const auto groups = [&area](int floorNumber, const auto &belongs) {
+        QVector<AiAccess::Region> regions;
+        QSet<quint64> grouped;
+        for (int y = area.top(); y <= area.bottom(); ++y)
+            for (int x = area.left(); x <= area.right(); ++x) {
+                if (grouped.contains(selKey(x, y, floorNumber)) || !belongs(x, y)) continue;
+                AiAccess::Region region{floorNumber, QRect(x, y, 1, 1), QPoint(x, y), 0};
+                QQueue<QPoint> group;
+                group.enqueue(QPoint(x, y));
+                grouped.insert(selKey(x, y, floorNumber));
+                while (!group.isEmpty()) {
+                    const QPoint tile = group.dequeue();
+                    ++region.tiles;
+                    region.bounds |= QRect(tile, QSize(1, 1));
+                    for (int dy = -1; dy <= 1; ++dy)
+                        for (int dx = -1; dx <= 1; ++dx) {
+                            const QPoint next = tile + QPoint(dx, dy);
+                            const quint64 key = selKey(next.x(), next.y(), floorNumber);
+                            if (!area.contains(next) || grouped.contains(key) || !belongs(next.x(), next.y()))
+                                continue;
+                            grouped.insert(key);
+                            group.enqueue(next);
+                        }
+                }
+                regions.append(region);
+            }
+        return regions;
+    };
+    const auto largestFirst
+        = [](const AiAccess::Region &a, const AiAccess::Region &b) { return a.tiles > b.tiles; };
+
+    QSet<quint64> onFoot{selKey(start.x(), start.y(), z)};
+    QQueue<QPoint> steppable;
+    steppable.enqueue(start);
+    while (!steppable.isEmpty()) {
+        const QPoint from = steppable.dequeue();
+        if (floorItems.tileFlags(tileAt(from.x(), from.y(), z))) continue;
+        for (int dy = -1; dy <= 1; ++dy)
+            for (int dx = -1; dx <= 1; ++dx) {
+                const quint64 key = selKey(from.x() + dx, from.y() + dy, z);
+                if (!reached.contains(key) || onFoot.contains(key)) continue;
+                onFoot.insert(key);
+                steppable.enqueue(from + QPoint(dx, dy));
+            }
+    }
+    access.detours = groups(z, [&](int x, int y) {
+        const quint64 key = selKey(x, y, z);
+        return reached.contains(key) && !onFoot.contains(key);
+    });
+    std::sort(access.detours.begin(), access.detours.end(), largestFirst);
 
     const auto isBare = [&](int x, int y, int tileZ) {
         if (!reached.contains(selKey(x, y, tileZ))) return false;
@@ -176,34 +232,10 @@ MapView::AiAccess MapView::checkAiAccess(const QPoint &start, int z, const QRect
             return itemCategory(item.server_id) == 0 || (store && store->isManagedBorderItem(item.server_id));
         });
     };
-    QSet<quint64> grouped;
     for (int tileZ = 0; tileZ < 16; ++tileZ) {
-        for (int y = area.top(); y <= area.bottom(); ++y)
-            for (int x = area.left(); x <= area.right(); ++x) {
-                const quint64 key = selKey(x, y, tileZ);
-                if (reached.contains(key) || grouped.contains(key) || !isAiWalkable(tileAt(x, y, tileZ)))
-                    continue;
-                AiAccess::Region region{tileZ, QRect(x, y, 1, 1), QPoint(x, y), 0};
-                QQueue<QPoint> group;
-                group.enqueue(QPoint(x, y));
-                grouped.insert(key);
-                while (!group.isEmpty()) {
-                    const QPoint tile = group.dequeue();
-                    ++region.tiles;
-                    region.bounds |= QRect(tile, QSize(1, 1));
-                    for (int dy = -1; dy <= 1; ++dy)
-                        for (int dx = -1; dx <= 1; ++dx) {
-                            const QPoint next = tile + QPoint(dx, dy);
-                            const quint64 nextKey = selKey(next.x(), next.y(), tileZ);
-                            if (!area.contains(next) || reached.contains(nextKey) || grouped.contains(nextKey)
-                                || !isAiWalkable(tileAt(next.x(), next.y(), tileZ)))
-                                continue;
-                            grouped.insert(nextKey);
-                            group.enqueue(next);
-                        }
-                }
-                access.unreached.append(region);
-            }
+        access.unreached += groups(tileZ, [&](int x, int y) {
+            return !reached.contains(selKey(x, y, tileZ)) && isAiWalkable(tileAt(x, y, tileZ));
+        });
         if (!access.reached.contains(tileZ)) continue;
 
         // The side of the largest bare square that ends at each tile, from its western and northern neighbours.
@@ -244,7 +276,6 @@ MapView::AiAccess MapView::checkAiAccess(const QPoint &start, int z, const QRect
                 if (brightest < kMinimumLight && reached.contains(selKey(x, y, tileZ))) ++access.dark[tileZ];
             }
     }
-    std::sort(access.unreached.begin(), access.unreached.end(),
-        [](const auto &a, const auto &b) { return a.tiles > b.tiles; });
+    std::sort(access.unreached.begin(), access.unreached.end(), largestFirst);
     return access;
 }

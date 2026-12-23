@@ -30,6 +30,8 @@ struct AiOperation {
     QVector<int> chances;
     int count = 0;
     bool borders = true;
+    /** Keep the tiles walkable: nothing is scattered on them and boulders of borders are taken away. */
+    bool keepClear = false;
 
     /** Most operations and tiles that one call may contain. */
     static constexpr int kMaxOperations = 5000;
@@ -37,9 +39,10 @@ struct AiOperation {
 
     /**
      * Reads the operations of a call in order. A "plan" becomes one operation per character and legend
-     * entry. Natural shapes follow from the seed. Returns an error the AI can act on, or an empty string.
+     * entry. Natural shapes follow from the seed. All coordinates are counted from origin. Returns an error the AI can act on, or an empty string.
      */
-    static QString readAll(const QJsonArray &source, QVector<AiOperation> &operations, quint32 seed);
+    static QString readAll(
+        const QJsonArray &source, QVector<AiOperation> &operations, quint32 seed, const QPoint &origin);
 };
 
 #endif

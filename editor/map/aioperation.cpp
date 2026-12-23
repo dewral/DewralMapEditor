@@ -115,6 +115,7 @@ QString readChange(const QJsonObject &source, AiOperation &operation)
 
     operation.type = source.value(QStringLiteral("type")).toString();
     operation.borders = source.value(QStringLiteral("borders")).toBool(true);
+    operation.keepClear = source.value(QStringLiteral("keep_clear")).toBool();
     if (source.contains(QStringLiteral("chance"))
         && !wholeNumber(source.value(QStringLiteral("chance")), 1, 100, operation.chance))
         return QStringLiteral("chance must be from 1 to 100");
@@ -200,9 +201,37 @@ QString readPlan(const QJsonObject &source, QVector<AiOperation> &operations)
     }
     return {};
 }
+
+/** Reads single items as [id, x, y], which is much shorter than an operation for each piece of furniture. */
+QString readItems(const QJsonObject &source, QVector<AiOperation> &operations)
+{
+    int z = 0;
+    const QJsonArray items = source.value(QStringLiteral("items")).toArray();
+    if (!wholeNumber(source.value(QStringLiteral("z")), 0, 15, z))
+        return QStringLiteral("z must be a floor from 0 to 15");
+    if (items.isEmpty() || items.size() > AiOperation::kMaxOperations)
+        return QStringLiteral("add_items needs from 1 to %1 items as [id, x, y]")
+            .arg(AiOperation::kMaxOperations);
+    for (const QJsonValue &value : items) {
+        const QJsonArray item = value.toArray();
+        int id = 0, x = 0, y = 0;
+        if (item.size() != 3 || !wholeNumber(item.at(0), 1, 65535, id)
+            || !wholeNumber(item.at(1), 0, 65535, x) || !wholeNumber(item.at(2), 0, 65535, y))
+            return QStringLiteral("each entry of items must be [id, x, y]");
+        AiOperation operation;
+        operation.type = QStringLiteral("add_item");
+        operation.z = z;
+        operation.itemIds.append(static_cast<quint16>(id));
+        operation.chances.append(1);
+        operation.cells.append(QPoint(x, y));
+        operations.append(std::move(operation));
+    }
+    return {};
+}
 }
 
-QString AiOperation::readAll(const QJsonArray &source, QVector<AiOperation> &operations, quint32 seed)
+QString AiOperation::readAll(
+    const QJsonArray &source, QVector<AiOperation> &operations, quint32 seed, const QPoint &origin)
 {
     if (source.isEmpty() || source.size() > kMaxOperations)
         return QStringLiteral("Send from 1 to %1 operations.").arg(kMaxOperations);
@@ -213,13 +242,18 @@ QString AiOperation::readAll(const QJsonArray &source, QVector<AiOperation> &ope
         QString error;
         if (object.value(QStringLiteral("type")).toString() == QLatin1String("plan")) {
             error = readPlan(object, operations);
+        } else if (object.value(QStringLiteral("type")).toString() == QLatin1String("add_items")) {
+            error = readItems(object, operations);
         } else {
             AiOperation operation;
             error = readChange(object, operation);
             if (error.isEmpty()) error = readArea(object, seed + static_cast<quint32>(index), operation);
             operations.append(std::move(operation));
         }
-        for (qsizetype i = first; i < operations.size(); ++i) cells += operations.at(i).cells.size();
+        for (qsizetype i = first; i < operations.size(); ++i) {
+            cells += operations.at(i).cells.size();
+            for (QPoint &cell : operations[i].cells) cell += origin;
+        }
         if (error.isEmpty() && cells > kMaxCells)
             error = QStringLiteral("the operations cover too many tiles, send them in parts");
         if (!error.isEmpty())

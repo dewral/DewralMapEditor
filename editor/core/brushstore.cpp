@@ -12,6 +12,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonArray>
+#include <QRandomGenerator>
 #include <QSaveFile>
 #include <QSet>
 #include <algorithm>
@@ -654,17 +655,31 @@ bool BrushStore::isPassableDoor(int serverId) const
     return door != m_doors.cend() && !door->type.contains(QLatin1String("window"));
 }
 
+QStringList BrushStore::doorTypesForWall(int wallServerId) const
+{
+    const QString wallBrush = m_wallByServerId.value(wallServerId);
+    const int wallAlign = m_wallAlignByServerId.value(wallServerId, -1);
+    QStringList types;
+    for (const DoorDef &door : m_doors)
+        if (door.brush == wallBrush && door.align == wallAlign && !types.contains(door.type))
+            types.append(door.type);
+    types.sort();
+    return types;
+}
+
 int BrushStore::doorItemForWall(int wallServerId, const QString &type, bool open) const
 {
     const QString wallBrush = m_wallByServerId.value(wallServerId);
     const int wallAlign = m_wallAlignByServerId.value(wallServerId, -1);
     if (wallBrush.isEmpty() || wallAlign < 0) return 0;
 
+    const bool isWindow = type.contains(QLatin1String("window"));
     int fallback = 0;
     for (auto it = m_doors.cbegin(); it != m_doors.cend(); ++it) {
         const DoorDef &candidate = it.value();
-        if (candidate.brush != wallBrush || candidate.align != wallAlign || candidate.type != type
-            || candidate.open != open) {
+        if (candidate.brush != wallBrush || candidate.align != wallAlign || candidate.type != type) continue;
+        if (candidate.open != open) {
+            if (isWindow && fallback == 0) fallback = it.key();
             continue;
         }
         if (open || !candidate.locked) return it.key();
@@ -1421,17 +1436,20 @@ QVector<int> BrushStore::doodadItemIds(const QString &name) const
 
 QVector<BrushStore::DoodadTile> BrushStore::pickDoodad(const QString &name) const
 {
+    return pickDoodad(name, *QRandomGenerator::global());
+}
+
+QVector<BrushStore::DoodadTile> BrushStore::pickDoodad(const QString &name, QRandomGenerator &random) const
+{
     const DoodadDef *def = doodadDef(name);
     if (!def || def->alts.isEmpty()) return {};
 
-    static thread_local std::mt19937 rng(std::random_device{}());
-
-    const DoodadDef::Alt &alt = def->alts[std::uniform_int_distribution<int>(0, def->alts.size() - 1)(rng)];
+    const DoodadDef::Alt &alt = def->alts[std::uniform_int_distribution<int>(0, def->alts.size() - 1)(random)];
 
     const int total = alt.singleTotal + alt.compositeTotal;
     if (total <= 0) return {};
 
-    int r = std::uniform_int_distribution<int>(1, total)(rng);
+    int r = std::uniform_int_distribution<int>(1, total)(random);
     if (r <= alt.singleTotal) {
         for (const auto &s : alt.singles) {
             if (r <= s.second) {

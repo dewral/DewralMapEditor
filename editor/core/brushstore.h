@@ -14,6 +14,8 @@
 #include <QtQml/qqmlregistration.h>
 #include <array>
 
+class QRandomGenerator;
+
 class BrushStore : public QObject
 {
     Q_OBJECT
@@ -110,8 +112,12 @@ public:
     Q_INVOKABLE bool isDoorOpen(int serverId) const;
     Q_INVOKABLE int switchedDoorItem(int serverId) const;
     int doorBrushItem(int wallServerId, int exampleDoorId) const;
-    /** The door of a type such as "normal" or "window" that fits a wall piece, or 0 when the wall has none. */
+    /**
+     * The door of a type such as "normal" or "window" that fits a wall piece, or 0 when the wall has none.
+     * Many walls have windows in one state only, so a window may come in the other state.
+     */
     int doorItemForWall(int wallServerId, const QString &type, bool open) const;
+    QStringList doorTypesForWall(int wallServerId) const;
     /** Whether a creature can get past this door or archway, if need be after opening it. */
     bool isPassableDoor(int serverId) const;
 
@@ -130,6 +136,7 @@ public:
     struct DoodadTile { int dx = 0, dy = 0, dz = 0; QVector<int> items; };
 
     QVector<DoodadTile> pickDoodad(const QString &name) const;
+    QVector<DoodadTile> pickDoodad(const QString &name, QRandomGenerator &random) const;
 
     int doodadVariantCount(const QString &name) const;
 

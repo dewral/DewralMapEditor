@@ -9,6 +9,7 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QMap>
+#include <QRandomGenerator>
 #include <QPointF>
 #include <QRect>
 #include <QElapsedTimer>
@@ -26,6 +27,7 @@
 #include <mutex>
 #include <atomic>
 #include <functional>
+#include <optional>
 #include <set>
 #include <map>
 #include <tuple>
@@ -785,6 +787,8 @@ public:
         bool extend = false;
         /** Keep the result as a draft that only the AI sees. */
         bool draft = false;
+        /** The same seed gives the same random ground, doodads and scattering. */
+        std::optional<quint32> seed;
     };
     struct AiViewOptions {
         bool withProposal = true;
@@ -794,6 +798,9 @@ public:
         bool floorsBelow = false;
     };
     /** Result of walking through an area and its stairs, holes and ladders. */
+    using AiTiles = std::function<const OtbmTile *(int x, int y, int z)>;
+    /** Looks up tiles of the map, or as they would be with the draft or waiting proposal of the AI. */
+    AiTiles aiTiles(bool withProposal) const;
     struct AiAccess {
         struct Region {
             int z = 0;
@@ -1213,6 +1220,8 @@ private:
     struct AiMarks {
         QSet<quint64> cleared;
         QSet<quint64> borders;
+        /** Ground that neither gets borders nor causes them next to it. */
+        QSet<quint64> plain;
         QSet<quint64> pieces;
         /** Type of the door on a tile and whether it is open. */
         QHash<quint64, QPair<QString, bool>> doors;
@@ -1223,6 +1232,8 @@ private:
         QSet<quint64> outside;
         QSet<quint64> protectedTiles;
         QStringList notes;
+        QStringList onImpassableGround;
+        QRandomGenerator random;
         bool full = false;
     };
     struct AiProposal {

@@ -73,18 +73,23 @@ std::vector<uint32_t> MapView::aiLight(const QRect &area, int z, int lowestFloor
         area.width(), area.height(), area.left(), area.top(), ambient, lights, &firstLight);
 }
 
+MapView::AiTiles MapView::aiTiles(bool withProposal) const
+{
+    QHash<quint64, const OtbmTile *> proposed;
+    if (const AiProposal *proposal = withProposal ? latestAiProposal() : nullptr)
+        for (const OtbmTile &tile : proposal->tiles) proposed.insert(selKey(tile.x, tile.y, tile.z), &tile);
+    return [this, proposed](int x, int y, int z) {
+        const auto tile = proposed.constFind(selKey(x, y, z));
+        return tile != proposed.cend() ? *tile : m_otbm->tileAt(x, y, z);
+    };
+}
+
 QImage MapView::renderAiView(const QRect &area, int z, const AiViewOptions &options)
 {
     std::lock_guard<std::recursive_mutex> lock(m_dataMutex);
     if (!m_otbm || !m_otb || !m_dat || m_atlasBuilding) return {};
 
-    QHash<quint64, const OtbmTile *> proposed;
-    if (const AiProposal *proposal = options.withProposal ? latestAiProposal() : nullptr)
-        for (const OtbmTile &tile : proposal->tiles) proposed.insert(selKey(tile.x, tile.y, tile.z), &tile);
-    const auto tileAt = [&](int x, int y, int tileZ) {
-        const auto tile = proposed.constFind(selKey(x, y, tileZ));
-        return tile != proposed.cend() ? *tile : m_otbm->tileAt(x, y, tileZ);
-    };
+    const AiTiles tileAt = aiTiles(options.withProposal);
 
     QImage picture(area.size() * kSprite, QImage::Format_RGB32);
     picture.fill(Qt::black);
@@ -126,13 +131,7 @@ MapView::AiAccess MapView::checkAiAccess(const QPoint &start, int z, const QRect
     std::lock_guard<std::recursive_mutex> lock(m_dataMutex);
     if (!m_otbm || !m_otb || !m_dat) return access;
 
-    QHash<quint64, const OtbmTile *> proposed;
-    if (const AiProposal *proposal = latestAiProposal())
-        for (const OtbmTile &tile : proposal->tiles) proposed.insert(selKey(tile.x, tile.y, tile.z), &tile);
-    const FloorItems::TileAt tileAt = [&](int x, int y, int tileZ) {
-        const auto tile = proposed.constFind(selKey(x, y, tileZ));
-        return tile != proposed.cend() ? *tile : m_otbm->tileAt(x, y, tileZ);
-    };
+    const AiTiles tileAt = aiTiles(true);
     const FloorItems floorItems(*m_otb);
 
     if (!area.contains(start) || !isAiWalkable(tileAt(start.x(), start.y(), z))) {

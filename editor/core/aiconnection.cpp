@@ -331,7 +331,8 @@ QJsonObject AiConnection::callTool(const QString &tool, const QJsonObject &argum
         const QString error = AiMapTools::areaFromArguments(arguments, 100, 2500, area, z);
         if (!error.isEmpty()) return Mcp::textResult(error, true);
         addActivity(tr("Read %1").arg(areaLabel(area, z)));
-        return AiMapTools::readArea(*m_view, area, z);
+        return AiMapTools::readArea(
+            *m_view, area, z, arguments.value(QStringLiteral("proposal")).toBool(true));
     }
     if (tool == QLatin1String("list_brushes")) {
         return AiMapTools::listBrushes(*m_view, *m_brushStore,
@@ -472,6 +473,8 @@ QJsonObject AiConnection::proposeChanges(const QJsonObject &arguments)
     options.borders = arguments.value(QStringLiteral("borders")).toBool(true);
     options.extend = arguments.value(QStringLiteral("extend")).toBool();
     options.draft = arguments.value(QStringLiteral("draft")).toBool();
+    if (arguments.contains(QStringLiteral("seed")))
+        options.seed = static_cast<quint32>(arguments.value(QStringLiteral("seed")).toInt());
     const QJsonObject result
         = m_view->proposeAiChanges(arguments.value(QStringLiteral("operations")).toArray(),
             {m_selectionOnly, m_protectContent, m_allFloors}, options);

@@ -3,7 +3,6 @@
 #include "mapview.h"
 #include "mapview_p.h"
 
-#include <QRandomGenerator>
 #include <algorithm>
 #include <random>
 
@@ -133,7 +132,7 @@ QString MapView::stageAiOperation(const AiOperation &operation, AiDraft &draft, 
 {
     const BrushStore *store = m_brushController.store();
     const QRect mapArea(0, 0, std::max(1, m_otbm->width()), std::max(1, m_otbm->height()));
-    QRandomGenerator &random = *QRandomGenerator::global();
+    QRandomGenerator &random = draft.random;
     std::discrete_distribution<int> pickItem(operation.chances.begin(), operation.chances.end());
     const bool editsBorders = store
         && std::any_of(operation.itemIds.begin(), operation.itemIds.end(),
@@ -161,6 +160,11 @@ QString MapView::stageAiOperation(const AiOperation &operation, AiDraft &draft, 
         return present || stageAiItem(tile, id, 0);
     };
 
+    /** Some brushes lack pieces for single tiles, so any piece marks the tile until its neighbours are known. */
+    const auto placeholder = [](const QMap<QString, QVector<int>> &pieces) {
+        return pieces.isEmpty() ? 0 : pieces.first().value(0);
+    };
+
     for (const QPoint &cell : operation.cells) {
         const int x = cell.x(), y = cell.y(), z = operation.z;
         if (!mapArea.contains(cell))
@@ -174,7 +178,7 @@ QString MapView::stageAiOperation(const AiOperation &operation, AiDraft &draft, 
         if (operation.type == QLatin1String("add_doodad")) {
             const QVector<BrushStore::DoodadTile> pieces = operation.variant >= 0
                 ? store->doodadVariantTiles(operation.brush, operation.variant)
-                : store->pickDoodad(operation.brush);
+                : store->pickDoodad(operation.brush, random);
             if (scattered && !std::all_of(pieces.begin(), pieces.end(), [&](const auto &piece) {
                     return isFree(x + piece.dx, y + piece.dy, z + piece.dz);
                 }))
@@ -214,14 +218,23 @@ QString MapView::stageAiOperation(const AiOperation &operation, AiDraft &draft, 
                 draft.marks.pieces.remove(key);
                 fits = placePiece(
                     *tile, [store](int id) { return store->carpetBrushForServerId(id); },
-                    store->computeCarpetItem(
-                        operation.brush, true, true, true, true, true, true, true, true));
+                    placeholder(store->carpetBrushPieces(operation.brush)));
             } else if (operation.type == QLatin1String("add_table")) {
                 draft.marks.pieces.remove(key);
                 fits = placePiece(
                     *tile, [store](int id) { return store->tableBrushForServerId(id); },
-                    store->computeTableItem(operation.brush, false, false, false, false));
+                    placeholder(store->tableBrushPieces(operation.brush)));
             } else {
+                if (operation.type == QLatin1String("set_ground")) {
+                    if (operation.borders)
+                        draft.marks.plain.remove(key);
+                    else
+                        draft.marks.plain.insert(key);
+                } else if (const int ground = groundServerIdAt(tile); ground > 0
+                           && (m_otb->isClientUnpassableForServerId(ground)
+                               || m_otb->isUnpassableForServerId(ground))) {
+                    draft.onImpassableGround.append(positionText(x, y, z));
+                }
                 fits = stageAiItem(*tile, operation.itemIds.at(pickItem(random)), operation.count);
             }
         }
@@ -249,6 +262,7 @@ void MapView::joinAiPieces(AiDraft &draft, const AiLimits &limits) const
                 if (mapArea.contains(x, y)) candidates.insert(selKey(x, y, tile.z));
     }
     candidates.subtract(draft.marks.pieces);
+    QMap<QString, QStringList> misfits;
 
     for (const quint64 key : std::as_const(candidates)) {
         const int x = selX(key), y = selY(key), z = selZ(key);
@@ -279,9 +293,17 @@ void MapView::joinAiPieces(AiDraft &draft, const AiLimits &limits) const
                 const auto at = joins([store](int id) { return store->carpetBrushForServerId(id); }, carpet);
                 fitting = store->computeCarpetItem(carpet, at(-1, -1), at(0, -1), at(1, -1), at(-1, 0),
                     at(1, 0), at(-1, 1), at(0, 1), at(1, 1), current);
+                if (fitting <= 0)
+                    misfits[QStringLiteral("Carpet brush \"%1\" (pieces: %2)")
+                                .arg(carpet, store->carpetBrushPieces(carpet).keys().join(QLatin1Char(' ')))]
+                        .append(positionText(x, y, z));
             } else if (!table.isEmpty()) {
                 const auto at = joins([store](int id) { return store->tableBrushForServerId(id); }, table);
                 fitting = store->computeTableItem(table, at(0, -1), at(-1, 0), at(1, 0), at(0, 1), current);
+                if (fitting <= 0)
+                    misfits[QStringLiteral("Table brush \"%1\" (pieces: %2)")
+                                .arg(table, store->tableBrushPieces(table).keys().join(QLatin1Char(' ')))]
+                        .append(positionText(x, y, z));
             }
             if (fitting <= 0 || fitting == current || m_otb->clientIdForServerId(fitting) <= 0) continue;
             OtbmTile *changed = aiDraftTile(x, y, z, draft, limits);
@@ -290,6 +312,12 @@ void MapView::joinAiPieces(AiDraft &draft, const AiLimits &limits) const
             tile = changed;
         }
     }
+    for (auto misfit = misfits.cbegin(); misfit != misfits.cend(); ++misfit)
+        draft.notes.append(QStringLiteral("%1 has no piece that fits its neighbours on %2 tiles, such as %3. "
+                                          "Use another size, or pieces by item ID.")
+                               .arg(misfit.key())
+                               .arg(misfit->size())
+                               .arg(misfit->first()));
 }
 
 void MapView::stageAiDoors(AiDraft &draft) const
@@ -308,9 +336,12 @@ void MapView::stageAiDoors(AiDraft &draft) const
         const auto &[type, open] = *door;
         const int id = store->doorItemForWall(wall->server_id, type, open);
         if (id <= 0 || m_otb->clientIdForServerId(id) <= 0) {
-            draft.notes.append(QStringLiteral("No door at %1: wall \"%2\" has no %3 door for a piece in this "
-                                              "position. Doors fit only straight walls.")
-                                   .arg(position, store->wallBrushForServerId(wall->server_id), type));
+            const QStringList fitting = store->doorTypesForWall(wall->server_id);
+            draft.notes.append(
+                QStringLiteral("No door at %1: the piece of wall \"%2\" there takes %3, not %4.")
+                    .arg(position, store->wallBrushForServerId(wall->server_id),
+                        fitting.isEmpty() ? QStringLiteral("no doors") : fitting.join(QStringLiteral(", ")),
+                        type));
             continue;
         }
         wall->server_id = static_cast<uint16_t>(id);
@@ -363,12 +394,15 @@ int MapView::stageAiBorders(AiDraft &draft, const AiLimits &limits) const
 
     QSet<quint64> candidates = draft.marks.cleared;
     for (auto it = staged.cbegin(); it != staged.cend(); ++it) {
-        if (groundBrush(&*it) == groundBrush(m_otbm->tileAt(it->x, it->y, it->z))) continue;
+        if (draft.marks.plain.contains(it.key())
+            || groundBrush(&*it) == groundBrush(m_otbm->tileAt(it->x, it->y, it->z)))
+            continue;
         for (int y = it->y - 1; y <= it->y + 1; ++y)
             for (int x = it->x - 1; x <= it->x + 1; ++x)
                 if (mapArea.contains(x, y)) candidates.insert(selKey(x, y, it->z));
     }
     candidates.subtract(draft.marks.borders);
+    candidates.subtract(draft.marks.plain);
 
     int skipped = 0;
     for (const quint64 key : std::as_const(candidates)) {

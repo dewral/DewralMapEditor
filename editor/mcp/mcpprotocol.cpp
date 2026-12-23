@@ -118,6 +118,12 @@ QJsonObject operationSchema()
                     "For plan: what each character does, as one operation or a list of them without "
                     "x, y, z, width and height. Example: {\"#\":[{\"type\":\"set_ground\",\"brush\":"
                     "\"wooden floor\"},{\"type\":\"add_wall\",\"brush\":\"brick wall\"}]}.")}});
+    properties.insert(QStringLiteral("borders"),
+        QJsonObject{{QStringLiteral("type"), QStringLiteral("boolean")},
+            {QStringLiteral("description"),
+                QStringLiteral(
+                    "For set_ground and plan: false leaves out borders for this ground, as for floors "
+                    "inside buildings and storeys above ground. Default true.")}});
     properties.insert(QStringLiteral("outline"),
         QJsonObject{{QStringLiteral("type"), QStringLiteral("boolean")},
             {QStringLiteral("description"),
@@ -133,7 +139,8 @@ QJsonObject operationSchema()
     properties.insert(QStringLiteral("door"),
         textProperty(QStringLiteral("For add_door. Default normal."),
             {QStringLiteral("normal"), QStringLiteral("locked"), QStringLiteral("quest"),
-                QStringLiteral("magic"), QStringLiteral("window"), QStringLiteral("hatch_window")}));
+                QStringLiteral("magic"), QStringLiteral("window"), QStringLiteral("hatch_window"),
+                QStringLiteral("archway")}));
     properties.insert(QStringLiteral("open"),
         QJsonObject{{QStringLiteral("type"), QStringLiteral("boolean")},
             {QStringLiteral("description"), QStringLiteral("For add_door: an open door.")}});
@@ -200,10 +207,17 @@ QJsonArray Mcp::toolDefinitions()
         tool(QStringLiteral("read_area"), QStringLiteral("Read area"),
             QStringLiteral(
                 "The item stack of every tile in a rectangle of at most 2500 tiles, with item names. "
-                "Leaves out a waiting proposal."),
-            objectSchema(areaProperties(100),
-                {QStringLiteral("x"), QStringLiteral("y"), QStringLiteral("z"), QStringLiteral("width"),
-                    QStringLiteral("height")})),
+                "Shows your draft or waiting proposal unless proposal is false."),
+            [] {
+                QJsonObject properties = areaProperties(100);
+                properties.insert(QStringLiteral("proposal"),
+                    QJsonObject{{QStringLiteral("type"), QStringLiteral("boolean")},
+                        {QStringLiteral("description"),
+                            QStringLiteral("False reads the map without the draft or proposal.")}});
+                return objectSchema(properties,
+                    {QStringLiteral("x"), QStringLiteral("y"), QStringLiteral("z"), QStringLiteral("width"),
+                        QStringLiteral("height")});
+            }()),
         tool(QStringLiteral("list_brushes"), QStringLiteral("List brushes"),
             QStringLiteral(
                 "Ground, wall, doodad, carpet and table brushes of the loaded client with their item IDs. "
@@ -295,6 +309,11 @@ QJsonArray Mcp::toolDefinitions()
                                     "True by default: after all operations, borders are recalculated where "
                                     "the ground changed. Tiles where you add or remove border items "
                                     "yourself keep yours. False leaves all borders to you.")}}},
+                    {QStringLiteral("seed"),
+                        integerProperty(
+                            QStringLiteral("Any number. The same seed and operations give the same "
+                                           "random ground, doodads and scattering again."),
+                            0, 2147483647)},
                     {QStringLiteral("draft"),
                         QJsonObject{{QStringLiteral("type"), QStringLiteral("boolean")},
                             {QStringLiteral("description"),

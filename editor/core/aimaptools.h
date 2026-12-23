@@ -23,7 +23,8 @@ namespace AiMapTools {
 QString areaFromArguments(
     const QJsonObject &arguments, int maximumSide, int maximumTiles, QRect &area, int &z);
 
-QJsonObject readArea(const MapView &view, const QRect &area, int z);
+/** Reads the map, or as it would be with the draft or waiting proposal of the AI. */
+QJsonObject readArea(const MapView &view, const QRect &area, int z, bool withProposal);
 /** Leaves out brushes and items that the loaded client does not have. */
 QJsonObject listBrushes(
     const MapView &view, const BrushStore &brushes, const QString &kind, const QString &search);

@@ -102,9 +102,14 @@ QJsonObject withPicture(const QString &text, const QImage &picture)
         picture.save(&buffer, format, quality);
     };
     encode("PNG", -1);
+    const QByteArray png = data;
     for (int quality = 90; data.size() > kMaxPictureBytes && quality >= 50; quality -= 20) {
         encode("JPG", quality);
         mimeType = QStringLiteral("image/jpeg");
+    }
+    if (data.isEmpty()) {
+        data = png;
+        mimeType = QStringLiteral("image/png");
     }
     QJsonObject result = Mcp::textResult(text);
     QJsonArray content = result.value(QStringLiteral("content")).toArray();
@@ -240,7 +245,9 @@ QString wallBrushText(const MapView &view, const BrushStore &brushes, const QStr
         if (mask & 2) sides += QLatin1Char('W');
         if (mask & 4) sides += QLatin1Char('E');
         if (mask & 8) sides += QLatin1Char('S');
-        texts.append(QStringLiteral("%1=%2").arg(sides.isEmpty() ? QStringLiteral("alone") : sides).arg(id));
+        const QStringList doors = brushes.doorTypesForWall(id);
+        texts.append(QStringLiteral("%1=%2").arg(sides.isEmpty() ? QStringLiteral("alone") : sides).arg(id)
+            + (doors.isEmpty() ? QString() : QStringLiteral("(%1)").arg(doors.join(QLatin1Char(',')))));
     }
     return texts.join(QLatin1Char(' '));
 }
@@ -264,15 +271,16 @@ QString AiMapTools::areaFromArguments(
     return {};
 }
 
-QJsonObject AiMapTools::readArea(const MapView &view, const QRect &area, int z)
+QJsonObject AiMapTools::readArea(const MapView &view, const QRect &area, int z, bool withProposal)
 {
+    const MapView::AiTiles tileAt = view.aiTiles(withProposal);
     QMap<int, QString> names;
     QStringList rows, protectedTiles;
     int tileCount = 0;
     for (int y = area.top(); y <= area.bottom(); ++y) {
         QStringList cells;
         for (int x = area.left(); x <= area.right(); ++x) {
-            const OtbmTile *tile = view.otbm()->tileAt(x, y, z);
+            const OtbmTile *tile = tileAt(x, y, z);
             if (!tile || tile->items.empty()) {
                 cells.append(QStringLiteral("."));
             } else {
@@ -369,7 +377,7 @@ QJsonObject AiMapTools::listBrushes(
                   "only at the corner.")
             : QStringLiteral(
                   "Percentages of ground items are their share in the brush. Wall pieces are listed by the "
-                  "neighbouring walls they join, such as WE for a wall running west to east. Carpet pieces "
+                  "neighbouring walls they join, such as WE for a wall running west to east, with the doors they take in brackets. Carpet pieces "
                   "are named by the side where the carpet continues: n is its south edge, cnw its "
                   "south-east corner, dnw a full tile whose only gap is to the south-east, center the "
                   "middle. Table pieces are named by their place: west is the west end."));

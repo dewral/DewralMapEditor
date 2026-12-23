@@ -66,7 +66,8 @@ recalculates them where the ground changed and on the tiles around it. Tiles whe
 the AI places or removes border pieces itself keep its version, and the AI can turn
 automatic borders off for a proposal. Borders follow the same limits as other
 changes: outside the selection and on protected tiles they stay as they were, and
-the AI is told how many tiles that concerns.
+the AI is told how many tiles that concerns. Floors inside buildings and storeys
+can leave borders out while the ground outside keeps them.
 
 ### Walls, doors, carpets and tables
 
@@ -74,7 +75,8 @@ Pieces placed by brush name join their neighbours of the same brush, also those
 that were on the map before. A piece that already fits stays, so handmade variants
 are kept. Pieces that the AI places by item ID stay as they are. `add_door` turns
 the wall on a tile into a door or window of the same wall brush. Where the brush
-has none for that piece, the wall stays and the AI is told.
+has none for that piece, the wall stays and the AI is told what fits. The same goes
+for tables and carpets that have no piece for a place.
 
 ### Plans and floors
 
@@ -88,7 +90,7 @@ large bare squares and dark places underground. If the client profile does not s
 which items lead to another floor, DME uses the IDs that classic clients share.
 
 `draft` keeps a proposal hidden from you, and `extend` adds to the draft or the
-waiting proposal. If you edit tiles under it in the meantime, your version stays.
+waiting proposal. A `seed` repeats the same random trees and ground. If you edit tiles under it in the meantime, your version stays.
 
 ## Privacy
 

@@ -113,6 +113,7 @@ QJsonObject MapView::proposeAiChanges(
 
     std::lock_guard<std::recursive_mutex> lock(m_dataMutex);
     AiDraft draft;
+    draft.random.seed(options.seed.value_or(QRandomGenerator::global()->generate()));
     if (base) {
         draft.marks = base->marks;
         int editedByUser = 0;
@@ -134,6 +135,11 @@ QJsonObject MapView::proposeAiChanges(
         if (error.isEmpty()) error = stageAiOperation(operation, draft, limits);
         if (!error.isEmpty()) return failure(error + QStringLiteral(" Nothing was proposed."));
     }
+    if (!draft.onImpassableGround.isEmpty())
+        draft.notes.append(
+            QStringLiteral("%1 items lie on ground that nobody can walk on, such as water: %2.")
+                .arg(draft.onImpassableGround.size())
+                .arg(draft.onImpassableGround.mid(0, 5).join(QStringLiteral("; "))));
     joinAiPieces(draft, limits);
     stageAiDoors(draft);
     const int skippedBorders = options.borders ? stageAiBorders(draft, limits) : 0;
@@ -155,11 +161,12 @@ QJsonObject MapView::proposeAiChanges(
         {QStringLiteral("skippedBorders"), skippedBorders},
         {QStringLiteral("notes"), QJsonArray::fromStringList(draft.notes)}};
     if (proposal->tiles.empty()) {
-        result.insert(QStringLiteral("error"),
-            QStringLiteral(
-                "The operations change nothing. %1 tiles are outside the selection and %2 are protected.")
-                .arg(draft.outside.size())
-                .arg(draft.protectedTiles.size()));
+        QStringList reasons{QStringLiteral(
+            "The operations change nothing. %1 tiles are outside the selection and %2 are protected.")
+                                .arg(draft.outside.size())
+                                .arg(draft.protectedTiles.size())};
+        reasons += draft.notes;
+        result.insert(QStringLiteral("error"), reasons.join(QLatin1Char('\n')));
         return result;
     }
 

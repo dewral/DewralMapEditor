@@ -22,6 +22,7 @@ struct AiOperation {
     /** Weight of each entry in itemIds. */
     QVector<int> chances;
     int count = 0;
+    bool borders = true;
 
     /** Most operations and tiles that one call may contain. */
     static constexpr int kMaxOperations = 5000;

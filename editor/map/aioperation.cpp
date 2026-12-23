@@ -57,9 +57,10 @@ QString readChange(const QJsonObject &source, AiOperation &operation)
         QStringLiteral("add_table"), QStringLiteral("add_doodad")};
     static const QStringList doors{QStringLiteral("normal"), QStringLiteral("locked"),
         QStringLiteral("quest"), QStringLiteral("magic"), QStringLiteral("window"),
-        QStringLiteral("hatch_window")};
+        QStringLiteral("hatch_window"), QStringLiteral("archway")};
 
     operation.type = source.value(QStringLiteral("type")).toString();
+    operation.borders = source.value(QStringLiteral("borders")).toBool(true);
     if (source.contains(QStringLiteral("chance"))
         && !wholeNumber(source.value(QStringLiteral("chance")), 1, 100, operation.chance))
         return QStringLiteral("chance must be from 1 to 100");
@@ -135,6 +136,7 @@ QString readPlan(const QJsonObject &source, QVector<AiOperation> &operations)
             if (!changeError.isEmpty())
                 return QStringLiteral("legend entry \"%1\": %2").arg(entry.key(), changeError);
             operation.z = z;
+            operation.borders &= source.value(QStringLiteral("borders")).toBool(true);
             operation.cells = cells.value(entry.key().front());
             operations.append(std::move(operation));
         }

@@ -323,7 +323,104 @@ bool testItemStackReordering()
                    "Redo did not restore the reordered item stack");
 }
 
+bool testCleanup()
+{
+    OtbmReader map;
+    map.newMap(1024, 1024, 1098, 3, 57);
+    const int emptyTiles = 40;
+    for (int x = 0; x < emptyTiles; ++x) {
+        map.addItem(100 + x, 100, 7, 1000);
+        map.addItem(100 + x, 101, 7, 2000 + x);
+        map.removeTopItem(100 + x, 100, 7);
+    }
+    const int unusedHouse = map.addHouse(1);
+    const int usedHouse = map.addHouse(1);
+    map.setHouseTileAt(100, 101, 7, static_cast<uint32_t>(usedHouse));
+    const size_t tileCount = map.tiles().size();
+
+    const QVariantMap result = map.cleanupMap({}, false, true, false, false, true);
+    if (!require(result.value(QStringLiteral("removedTiles")).toInt() == emptyTiles
+                && result.value(QStringLiteral("removedHouses")).toInt() == 1,
+            "Cleanup did not remove the empty tiles and the unused house"))
+        return false;
+    const auto keptTilesIntact = [&] {
+        for (int x = 0; x < emptyTiles; ++x) {
+            const OtbmTile *tile = map.tileAt(100 + x, 101, 7);
+            if (!tile || tile->items.size() != 1 || tile->items[0].server_id != 2000 + x) return false;
+        }
+        return true;
+    };
+    const auto onlyUsedHouse
+        = [&] { return map.houses().size() == 1 && static_cast<int>(map.houses()[0].id) == usedHouse; };
+    if (!require(keptTilesIntact() && onlyUsedHouse(), "Cleanup changed tiles or houses that are in use"))
+        return false;
+    map.undo();
+    if (!require(keptTilesIntact() && map.tiles().size() == tileCount && map.houses().size() == 2
+                && static_cast<int>(map.houses()[0].id) == unusedHouse,
+            "One undo must restore the map from before the cleanup"))
+        return false;
+    map.redo();
+    return require(keptTilesIntact() && map.tiles().size() == tileCount - emptyTiles && onlyUsedHouse(),
+        "Redo must repeat the whole cleanup");
 }
+
+bool testDefinitionUndo(const QString &path)
+{
+    OtbmReader source;
+    source.newMap(1024, 1024, 1098, 3, 57);
+    const int town = source.addTown();
+    const int withoutExit = source.addHouse(town);
+    const int withExit = source.addHouse(town);
+    source.addItem(20, 20, 7, 1000);
+    source.addItem(21, 20, 7, 1000);
+    source.setHouseTileAt(20, 20, 7, static_cast<uint32_t>(withoutExit));
+    source.setHouseEntry(withExit, 21, 20, 7);
+    if (!require(source.saveFile(path), "Could not save the house import fixture")) return false;
+
+    OtbmReader map;
+    map.newMap(1024, 1024, 1098, 3, 57);
+    const auto importHouses = [&](int offsetX) {
+        return map.importFile(path, offsetX, 0, 0, true, false, 0).value(QStringLiteral("success")).toBool();
+    };
+    if (!require(importHouses(100) && map.houses().size() == 2 && map.towns().size() == 1,
+            "House import did not add its definitions"))
+        return false;
+    const OtbmHouse &imported = map.houses()[0];
+    const OtbmHouse &moved = map.houses()[1];
+    if (!require(imported.entryX == 0 && imported.entryY == 0 && imported.entryZ == 0 && moved.entryX == 121
+                && moved.entryY == 20 && moved.entryZ == 7,
+            "Import must shift real exits and must not invent missing ones"))
+        return false;
+    map.undo();
+    if (!require(map.houses().empty() && map.towns().empty() && !map.tileAt(120, 20, 7),
+            "Undoing an import must remove its towns and houses"))
+        return false;
+    map.redo();
+    if (!require(map.houses().size() == 2 && map.houses()[0].id == static_cast<uint32_t>(withoutExit)
+                && map.houses()[1].entryX == 121 && map.towns().size() == 1,
+            "Redoing an import must restore its towns and houses"))
+        return false;
+
+    map.removeHouse(withoutExit);
+    const OtbmTile *houseTile = map.tileAt(120, 20, 7);
+    if (!require(map.houses().size() == 1 && houseTile && !houseTile->is_house,
+            "Removing a house left its definition or tiles"))
+        return false;
+    map.setHouseName(withExit, QStringLiteral("Renamed later"));
+    map.undo();
+    houseTile = map.tileAt(120, 20, 7);
+    if (!require(map.houses().size() == 2 && map.houses()[0].id == static_cast<uint32_t>(withoutExit)
+                && houseTile && houseTile->house_id == static_cast<uint32_t>(withoutExit)
+                && map.houses()[1].name == QStringLiteral("Renamed later"),
+            "Undo must restore the removed house without touching the others"))
+        return false;
+
+    map.newMap(1024, 1024, 1098, 3, 57);
+    return require(importHouses(-21) && map.houses()[1].entryX == 0 && map.houses()[1].entryY == 20
+            && importHouses(-300) && map.houses()[1].entryX == 0 && map.houses()[1].entryY == 20,
+        "An exit outside the map must not replace a valid one");
+}
+} // namespace
 
 int main(int argc, char **argv)
 {
@@ -348,6 +445,8 @@ int main(int argc, char **argv)
     if (!testUndoRedo()) return EXIT_FAILURE;
     if (!testImport(directory.filePath(QStringLiteral("import-source.otbm"))))
         return EXIT_FAILURE;
+    if (!testCleanup()) return EXIT_FAILURE;
+    if (!testDefinitionUndo(directory.filePath(QStringLiteral("definitions.otbm")))) return EXIT_FAILURE;
     if (!testPaintingStress()) return EXIT_FAILURE;
     if (!testItemStackReordering()) return EXIT_FAILURE;
     return EXIT_SUCCESS;

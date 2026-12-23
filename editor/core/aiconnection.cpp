@@ -194,7 +194,7 @@ QString AiConnection::setupText(const QString &app) const
 {
     const QString path = bridgePath();
     if (app == QLatin1String("claude-code"))
-        return QStringLiteral("claude mcp add --transport stdio dme -- \"%1\"").arg(path);
+        return QStringLiteral("claude mcp add --scope user --transport stdio dme -- \"%1\"").arg(path);
     if (app == QLatin1String("codex")) return QStringLiteral("codex mcp add dme -- \"%1\"").arg(path);
     const QJsonObject server{{QStringLiteral("command"), path}};
     const QJsonObject configuration{

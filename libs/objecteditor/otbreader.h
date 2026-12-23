@@ -192,6 +192,8 @@ private:
     void rebuildRows();
     /** Lowest server ID above every used one, the first free one once 65535 is taken, or 0 when none is left. */
     uint16_t nextServerId() const;
+    /** Up to count unused server IDs: first those above the highest used one, then the gaps below it. */
+    std::vector<uint16_t> freeServerIds(size_t count) const;
     bool writeFile(const QString &target);
 
     std::vector<OtbItem> m_items;

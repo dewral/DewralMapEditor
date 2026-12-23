@@ -670,20 +670,24 @@ bool EditorBackend::setAnimationSettings(
 
 bool EditorBackend::duplicateFrame(int category, int id, int group, int frame)
 {
-    if (!loaded() || !m_project.dat()->duplicateFrame(category, id - (category == 0 ? 100 : 1), group, frame))
-        return false;
-    ++m_revision;
-    emit changed();
+    const int row = id - (category == 0 ? 100 : 1);
+    const auto *current = loaded() ? m_project.dat()->objectAt(category, row) : nullptr;
+    if (!current) return false;
+    const ClientItem before = *current;
+    if (!m_project.dat()->duplicateFrame(category, row, group, frame)) return false;
+    rememberObject(category, row, before);
     message(QStringLiteral("Duplicated animation frame"));
     return true;
 }
 
 bool EditorBackend::deleteFrame(int category, int id, int group, int frame)
 {
-    if (!loaded() || !m_project.dat()->deleteFrame(category, id - (category == 0 ? 100 : 1), group, frame))
-        return false;
-    ++m_revision;
-    emit changed();
+    const int row = id - (category == 0 ? 100 : 1);
+    const auto *current = loaded() ? m_project.dat()->objectAt(category, row) : nullptr;
+    if (!current) return false;
+    const ClientItem before = *current;
+    if (!m_project.dat()->deleteFrame(category, row, group, frame)) return false;
+    rememberObject(category, row, before);
     message(QStringLiteral("Deleted animation frame"));
     return true;
 }
@@ -691,8 +695,10 @@ bool EditorBackend::deleteFrame(int category, int id, int group, int frame)
 int EditorBackend::optimizeFrameDurations(bool items, bool outfits, bool effects, int minimum, int maximum)
 {
     if (!loaded() || minimum < 1 || maximum < minimum) return 0;
+    commitTextureEdits();
     const int count = m_project.dat()->optimizeFrameDurations(items, outfits, effects, minimum, maximum);
     if (count) {
+        clearHistory();
         ++m_revision;
         emit changed();
     }
@@ -702,7 +708,9 @@ int EditorBackend::optimizeFrameDurations(bool items, bool outfits, bool effects
 
 bool EditorBackend::convertFrameGroups(bool enabled, bool removeMounts)
 {
+    commitTextureEdits();
     if (!m_project.convertFrameGroups(enabled, removeMounts)) return false;
+    clearHistory();
     m_groups = enabled;
     ++m_revision;
     emit changed();
@@ -714,6 +722,7 @@ bool EditorBackend::convertFrameGroups(bool enabled, bool removeMounts)
 QVariantMap EditorBackend::optimizeSprites(bool compactIds)
 {
     if (!loaded() || m_compiling) return {};
+    commitTextureEdits();
     m_compiling = true;
     m_compileProgress = 0;
     m_compileStage = QStringLiteral("Optimizing sprites");
@@ -784,6 +793,11 @@ QVariantMap EditorBackend::optimizeSprites(bool compactIds)
     m_compiling = false;
     emit compileProgressChanged();
     if (objects || cleared) {
+        // History, copied graphics and an open pixel edit still name sprites by their previous IDs.
+        clearHistory();
+        m_objectCopy.reset();
+        m_patternsCopy.reset();
+        cancelPixelEdit();
         ++m_revision;
         emit changed();
     }
@@ -874,6 +888,36 @@ void EditorBackend::rememberObject(int category, int row, const ClientItem &befo
     refresh();
 }
 
+void EditorBackend::clearHistory()
+{
+    m_undo.clear();
+    m_redo.clear();
+}
+
+bool EditorBackend::writeSprite(int spriteId, const QImage &image)
+{
+    auto *sprites = m_project.sprites();
+    return image.isNull() ? sprites->removeSprite(spriteId) : sprites->replaceSprite(spriteId, image);
+}
+
+bool EditorBackend::editSprite(int spriteId, const QImage &image)
+{
+    auto *sprites = m_project.sprites();
+    const QImage before
+        = sprites->hasSpriteData(quint32(spriteId)) ? sprites->spriteImage(spriteId) : QImage();
+    if (!writeSprite(spriteId, image)) return false;
+    commitTextureEdits();
+    Edit edit;
+    edit.kind = EditKind::Sprite;
+    edit.spriteId = spriteId;
+    edit.spriteBefore = before;
+    edit.spriteAfter = image;
+    pushEdit(std::move(edit));
+    m_redo.clear();
+    refresh();
+    return true;
+}
+
 void EditorBackend::pushEdit(Edit edit)
 {
     if (edit.kind == EditKind::Change && edit.category == 0 && m_project.otbLoaded()) {
@@ -917,6 +961,7 @@ QSet<quint32> EditorBackend::referencedSpriteIds() const
         for (const Edit &edit : *history) {
             collect(edit.before);
             collect(edit.after);
+            if (edit.spriteId > 0) ids.insert(quint32(edit.spriteId));
         }
     for (const ClientItem &item : m_textureEdits) collect(item);
     for (const auto *copy : {&m_objectCopy, &m_patternsCopy, &m_propertiesCopy})
@@ -926,7 +971,9 @@ QSet<quint32> EditorBackend::referencedSpriteIds() const
 
 bool EditorBackend::convertFrameDurations(bool enabled, int minimum, int maximum)
 {
+    commitTextureEdits();
     if (!m_project.convertFrameDurations(enabled, minimum, maximum)) return false;
+    clearHistory();
     m_durations = enabled;
     ++m_revision;
     emit changed();
@@ -1756,6 +1803,10 @@ int EditorBackend::importItemGraphicsRange(
 
 void EditorBackend::selectAfterHistory(const Edit &edit)
 {
+    if (edit.kind == EditKind::Sprite) {
+        refresh();
+        return;
+    }
     m_category = edit.category;
     m_selected = qMin(edit.row, m_project.dat()->categoryCount(edit.category) - 1);
     m_selectedRows = {m_selected};
@@ -1777,6 +1828,8 @@ void EditorBackend::undo()
         dropObject(edit);
     else if (edit.kind == EditKind::Remove)
         bringBackObject(edit, edit.before);
+    else if (edit.kind == EditKind::Sprite)
+        writeSprite(edit.spriteId, edit.spriteBefore);
     else {
         m_project.dat()->restoreObject(edit.category, edit.row, edit.before);
         swapServerAttributes(edit.before.id, edit.serverAfter, edit.serverBefore);
@@ -1794,6 +1847,8 @@ void EditorBackend::redo()
         bringBackObject(edit, edit.after);
     else if (edit.kind == EditKind::Remove)
         dropObject(edit);
+    else if (edit.kind == EditKind::Sprite)
+        writeSprite(edit.spriteId, edit.spriteAfter);
     else {
         m_project.dat()->restoreObject(edit.category, edit.row, edit.after);
         swapServerAttributes(edit.after.id, edit.serverBefore, edit.serverAfter);
@@ -1901,12 +1956,10 @@ bool EditorBackend::replaceSprite(int spriteId, const QString &fileUrl)
         message("Cannot read sprite image");
         return false;
     }
-    const bool ok = m_project.sprites()->replaceSprite(spriteId, image);
-    if (ok) {
-        ++m_revision;
-        emit changed();
+    const bool ok = editSprite(spriteId, image);
+    if (ok)
         message(QString("Sprite %1 replaced").arg(spriteId));
-    } else
+    else
         message(m_project.sprites()->errorString());
     return ok;
 }
@@ -1932,12 +1985,8 @@ int EditorBackend::addSprite(const QString &fileUrl)
 bool EditorBackend::removeSprite(int spriteId)
 {
     if (!loaded()) return false;
-    const bool ok = m_project.sprites()->removeSprite(spriteId);
-    if (ok) {
-        ++m_revision;
-        emit changed();
-        message(QString("Sprite %1 cleared; IDs were not shifted").arg(spriteId));
-    }
+    const bool ok = editSprite(spriteId, QImage());
+    if (ok) message(QString("Sprite %1 cleared; IDs were not shifted").arg(spriteId));
     return ok;
 }
 

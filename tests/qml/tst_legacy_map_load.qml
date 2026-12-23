@@ -18,6 +18,8 @@ TestCase {
     QtObject {
         id: startup
         property bool loadingMap: false
+        function beginRecoveryLoad(path) { loadingMap = true; }
+        function showError(message) { loadingMap = false; }
         function chooseClientProfile(version, reason, callback) { testCase.chooseProfile = callback; }
     }
     QtObject {
@@ -77,6 +79,38 @@ TestCase {
     function cleanup() {
         Backend.otbmReader.loaded = true;
         Backend.otbmReader.fileHeader = {success: false};
+    }
+
+    function recover(...names) {
+        documents.recoveryQueue = names.map(name => ({title: name, recoveryPath: name, originalPath: "", profileKey: "760"}));
+        documents.recoveryFailures = [];
+        documents.recoveringSession = true;
+        documents.recoverNextDocument();
+    }
+
+    function test_recoveryContinuesAfterDamagedMap() {
+        recover("broken.otbm", "good.otbm");
+        tryVerify(() => calls.includes("load:broken.otbm"));
+        map.mapLoadFinished(false, "broken.otbm", "Unexpected end of file");
+        tryVerify(() => calls.includes("load:good.otbm"));
+        compare(documents.activeRecovery.title, "good.otbm");
+        map.mapLoadFinished(false, "good.otbm", "No tiles");
+        tryCompare(documents, "recoveringSession", false);
+        verify(documents.started);
+        compare(documents.savedToast,
+                "Could not recover broken.otbm: Unexpected end of file\nCould not recover good.otbm: No tiles");
+    }
+
+    function test_recoveryContinuesWhenProfileIsNotChosen() {
+        profiles.clientLoadSucceeds = false;
+        recover("first.otbm", "second.otbm");
+        tryVerify(() => chooseProfile !== null);
+        profiles.clientLoadSucceeds = true;
+        chooseProfile("");
+        tryVerify(() => calls.includes("load:second.otbm"));
+        verify(!calls.includes("load:first.otbm"));
+        map.mapLoadFinished(false, "second.otbm", "stop");
+        tryCompare(documents, "recoveringSession", false);
     }
 
     function test_duplicateOpenStartsOneDecoder() {

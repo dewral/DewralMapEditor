@@ -6,6 +6,7 @@
 #include <QDir>
 #include <QFile>
 #include <QXmlStreamReader>
+#include <algorithm>
 
 ItemsXmlReader::ItemsXmlReader(QObject *parent)
     : QObject(parent)
@@ -88,6 +89,12 @@ bool ItemsXmlReader::loadFile(const QString &path)
                     const int direction = directions.indexOf(value);
                     if (direction >= 0)
                         for (int id : currentIds) m_items[id].floorChangeFlags |= 1u << (8 + direction);
+                } else if (key == QLatin1String("charges")) {
+                    const int charges = std::clamp(a.value(QLatin1String("value")).toInt(), 0, 65535);
+                    for (int id : currentIds) {
+                        m_items[id].charges = charges;
+                        m_items[id].hasCharges = true;
+                    }
                 } else if (key == QLatin1String("rotateto")) {
                     const int rotateTo =
                         a.value(QLatin1String("value")).toInt();
@@ -123,6 +130,16 @@ int ItemsXmlReader::rotateToForServerId(int serverId) const
 {
     auto it = m_items.constFind(serverId);
     return it == m_items.cend() ? 0 : it->rotateTo;
+}
+
+int ItemsXmlReader::chargesForServerId(int serverId) const
+{
+    return m_items.value(serverId).charges;
+}
+
+bool ItemsXmlReader::hasChargesForServerId(int serverId) const
+{
+    return m_items.value(serverId).hasCharges;
 }
 
 bool ItemsXmlReader::isTeleport(int serverId) const

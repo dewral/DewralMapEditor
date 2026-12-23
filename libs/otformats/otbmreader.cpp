@@ -2686,6 +2686,18 @@ bool OtbmReader::setItemCountAt(int x, int y, int z, int index, uint16_t count)
     });
 }
 
+bool OtbmReader::setItemChargesAt(int x, int y, int z, int index, uint16_t charges)
+{
+    return mutateItemAt(x, y, z, index, [charges](OtbmMapItem &item) {
+        if (item.count == charges && item.has_subtype_attribute) return false;
+        if (!item.has_subtype_attribute || charges > 255)
+            item.subtype_attribute = static_cast<uint8_t>(OtbmAttribute::Charges);
+        item.count = charges;
+        item.has_subtype_attribute = true;
+        return true;
+    });
+}
+
 bool OtbmReader::setItemServerIdAt(int x, int y, int z, int index,
                                    uint16_t serverId)
 {

@@ -524,6 +524,8 @@ public:
     bool setTopItemTeleport(int x, int y, int z, int destX, int destY, int destZ);
     bool setItemServerIdAt(int x, int y, int z, int index, uint16_t serverId);
     bool setItemCountAt(int x, int y, int z, int index, uint16_t count);
+    // Keeps an existing one-byte subtype attribute while the value fits it.
+    bool setItemChargesAt(int x, int y, int z, int index, uint16_t charges);
     bool setItemActionIdAt(int x, int y, int z, int index, uint16_t actionId);
     bool setItemUniqueIdAt(int x, int y, int z, int index, uint16_t uniqueId);
     bool setItemTextAt(int x, int y, int z, int index, const QString &text);

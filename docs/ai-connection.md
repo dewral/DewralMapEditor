@@ -90,7 +90,8 @@ large bare squares and dark places underground. If the client profile does not s
 which items lead to another floor, DME uses the IDs that classic clients share.
 
 `draft` keeps a proposal hidden from you, and `extend` adds to the draft or the
-waiting proposal. A `seed` repeats the same random trees and ground. If you edit tiles under it in the meantime, your version stays.
+waiting proposal. If you edit tiles under it in the meantime, your version stays.
+A `seed` repeats the same random trees and ground.
 
 ## Privacy
 

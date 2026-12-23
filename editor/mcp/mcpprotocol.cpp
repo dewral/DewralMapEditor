@@ -57,9 +57,14 @@ QString instructions()
         "below with above and inset 2 or more; the rest of each floor is walkable ledges of grass, earth or "
         "stone, set with above and no inset. Connect the ledges with add_ramp, after all rock and ground is "
         "laid. Cut caves and tunnels into rock as blobs and paths. Its borders put boulders on the tiles next "
-        "to it, so give paths, tunnels and entrances keep_clear. End the map in forest, rock or water, not in "
-        "a straight cut. check_access lists borders that run straight for too long.\n"
-        "Look at every floor before showing it, name what looks wrong, and correct it at least twice.");
+        "to it, so give paths, tunnels and entrances keep_clear. A map that stands alone ends on every side in "
+        "rock, or in a coast with bays and eight or more tiles of water; a forest cut off in a straight line "
+        "looks unfinished. A road leads to a landing, a gate or a cave, not out of the map. Beaches and bare "
+        "rock need as much care as a town: mixed grounds and finds in groups. check_access lists borders that "
+        "run straight for too long.\n"
+        "Look at every floor before showing it, and at the main places in cuts of 15 x 11 tiles, which is what "
+        "a player sees. Name what looks wrong, such as single tiles that stick out of a rock or a roof, and "
+        "correct it at least twice.");
 }
 
 QJsonObject integerProperty(const QString &description, int minimum, int maximum)

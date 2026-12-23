@@ -48,9 +48,9 @@ QString instructions()
         "roughness 20, add patches of related grounds as smaller blobs, then paths and rivers with shape path "
         "and on, and lakes as blobs. Then scatter trees, bushes, stones and flowers with chance, groves and "
         "on, dense at the edges of the map and thin near paths. A mountain is one mass of a mountain ground "
-        "brush, smaller on each floor above and kept over the rock below with above; the rest of each floor "
-        "is walkable ledges of grass, earth or stone. Slopes are doodad brushes such as ramp, which place "
-        "their pieces on both floors. Cut caves and tunnels into rock as blobs and paths. Its borders put "
+        "brush, smaller on each floor above and kept over the rock below with above and inset 2 or more; the "
+        "rest of each floor is walkable ledges of grass, earth or stone, set with above and no inset. Connect the ledges with add_ramp, after all rock and "
+        "ground is laid. Cut caves and tunnels into rock as blobs and paths. Its borders put "
         "boulders on the tiles next to it, so give paths, tunnels and entrances keep_clear. End the map in "
         "forest, rock or water, not in a straight cut. check_access lists borders that run straight for too long.\n"
         "Look at every floor before showing it, name what looks wrong, and correct it at least twice.");
@@ -108,12 +108,15 @@ QJsonObject operationSchema()
                 "neighbours. add_door turns the wall on a tile into a door or window. add_doodad places a "
                 "doodad brush, which can cover several tiles. add_items places single items from a list, for furniture. "
                 "add_item adds one item to every tile. "
+                "add_ramp (brush ramp by default) finds a place in the rectangle where ground on z meets rock with ground on top, "
+                "builds a ramp up to z-1 there and reports where it is. "
                 "remove_item removes every copy of item_id. clear_items removes everything except ground. "
                 "clear_tile also removes the ground."),
             {QStringLiteral("plan"), QStringLiteral("set_ground"), QStringLiteral("add_items"),
                 QStringLiteral("add_wall"), QStringLiteral("add_door"), QStringLiteral("add_carpet"),
-                QStringLiteral("add_table"), QStringLiteral("add_doodad"), QStringLiteral("add_item"),
-                QStringLiteral("remove_item"), QStringLiteral("clear_items"), QStringLiteral("clear_tile")}));
+                QStringLiteral("add_table"), QStringLiteral("add_doodad"), QStringLiteral("add_ramp"),
+                QStringLiteral("add_item"), QStringLiteral("remove_item"), QStringLiteral("clear_items"),
+                QStringLiteral("clear_tile")}));
     properties.insert(QStringLiteral("rows"),
         QJsonObject{{QStringLiteral("type"), QStringLiteral("array")},
             {QStringLiteral("items"), QJsonObject{{QStringLiteral("type"), QStringLiteral("string")}}},
@@ -170,6 +173,17 @@ QJsonObject operationSchema()
                 QStringLiteral(
                     "Only change tiles where the ground one floor below belongs to one of these ground "
                     "brushes, so that each floor of a mountain rests on the one below.")}});
+    properties.insert(QStringLiteral("direction"),
+        textProperty(QStringLiteral("For add_ramp: where it leads up to. Any direction by default."),
+            {QStringLiteral("north"), QStringLiteral("east"), QStringLiteral("south"),
+                QStringLiteral("west")}));
+    properties.insert(QStringLiteral("lanes"),
+        integerProperty(QStringLiteral("For add_ramp: width of the ramp in tiles. Default 1."), 1, 4));
+    properties.insert(QStringLiteral("inset"),
+        integerProperty(
+            QStringLiteral("With on or above: keep this many tiles away from the edge of that ground. "
+                           "Rock laid above rock with inset 2 leaves a ledge to walk on. Default 0."),
+            0, 10));
     properties.insert(QStringLiteral("items"),
         QJsonObject{{QStringLiteral("type"), QStringLiteral("array")},
             {QStringLiteral("items"),
@@ -330,10 +344,11 @@ QJsonArray Mcp::toolDefinitions()
             }()),
         tool(QStringLiteral("view_map"), QStringLiteral("View map"),
             QStringLiteral(
-                "A picture of a rectangle seen from floor z, with x and y coordinates on the edges. Shows "
+                "A picture of a rectangle seen from floor z, with x and y coordinates on the edges. Up to 32 "
+                "tiles wide shows every detail, up to 128 the composition. Shows "
                 "your draft or waiting proposal unless proposal is false."),
             [] {
-                QJsonObject properties = areaProperties(64);
+                QJsonObject properties = areaProperties(128);
                 properties.insert(QStringLiteral("proposal"),
                     QJsonObject{{QStringLiteral("type"), QStringLiteral("boolean")},
                         {QStringLiteral("description"),

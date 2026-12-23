@@ -423,7 +423,7 @@ QJsonObject AiConnection::viewMap(const QJsonObject &arguments)
 {
     QRect area;
     int z = 0;
-    const QString error = AiMapTools::areaFromArguments(arguments, 64, 64 * 64, area, z);
+    const QString error = AiMapTools::areaFromArguments(arguments, 128, 128 * 128, area, z);
     if (!error.isEmpty()) return Mcp::textResult(error, true);
     const bool draft = m_view->aiDraftActive();
     MapView::AiViewOptions options;

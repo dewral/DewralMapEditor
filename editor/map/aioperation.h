@@ -23,9 +23,14 @@ struct AiOperation {
     QStringList on;
     /** Ground brushes that have to lie one floor below, so that hills rest on hills; empty for any tile. */
     QStringList above;
+    /** Least distance in tiles from the edge of the ground named in on and above, as for ledges. */
+    int inset = 0;
     QString door;
     bool open = false;
     QVector<quint16> itemIds;
+    /** For add_ramp: where the ramp leads up to, empty for any direction, and how many tiles wide it is. */
+    QString direction;
+    int lanes = 1;
     /** Weight of each entry in itemIds. */
     QVector<int> chances;
     int count = 0;
@@ -39,7 +44,8 @@ struct AiOperation {
 
     /**
      * Reads the operations of a call in order. A "plan" becomes one operation per character and legend
-     * entry. Natural shapes follow from the seed. All coordinates are counted from origin. Returns an error the AI can act on, or an empty string.
+     * entry. Natural shapes follow from the seed. All coordinates are counted from origin. Returns an
+     * error the AI can act on, or an empty string.
      */
     static QString readAll(
         const QJsonArray &source, QVector<AiOperation> &operations, quint32 seed, const QPoint &origin);

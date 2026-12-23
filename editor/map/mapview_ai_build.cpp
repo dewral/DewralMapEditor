@@ -89,7 +89,7 @@ QString MapView::prepareAiOperation(AiOperation &operation) const
         return store && store->isCarpetBrush(operation.brush) ? QString() : unknownBrush("carpet");
     if (operation.type == QLatin1String("add_table"))
         return store && store->isTableBrush(operation.brush) ? QString() : unknownBrush("table");
-    if (operation.type == QLatin1String("add_doodad"))
+    if (operation.type == QLatin1String("add_doodad") || operation.type == QLatin1String("add_ramp"))
         return store && store->doodadVariantCount(operation.brush) > 0 ? QString() : unknownBrush("doodad");
     if (!operation.brush.isEmpty()) {
         if (store)
@@ -131,6 +131,10 @@ bool MapView::stageAiItem(OtbmTile &tile, int serverId, int count) const
 
 QString MapView::stageAiOperation(const AiOperation &operation, AiDraft &draft, const AiLimits &limits) const
 {
+    if (operation.type == QLatin1String("add_ramp")) {
+        stageAiRamp(operation, draft, limits);
+        return {};
+    }
     const BrushStore *store = m_brushController.store();
     const QRect mapArea(0, 0, std::max(1, m_otbm->width()), std::max(1, m_otbm->height()));
     QRandomGenerator &random = draft.random;
@@ -179,6 +183,19 @@ QString MapView::stageAiOperation(const AiOperation &operation, AiDraft &draft, 
         const int ground = z < 16 ? groundServerIdAt(aiDraftTileAt(draft, x, y, z)) : 0;
         return store && ground > 0 && brushes.contains(store->groundBrushForServerId(ground));
     };
+    const auto isAllowed = [&](int x, int y, int z) {
+        for (int dy = -operation.inset; dy <= operation.inset; ++dy)
+            for (int dx = -operation.inset; dx <= operation.inset; ++dx)
+                if (!isOnGround(operation.on, x + dx, y + dy, z)
+                    || !isOnGround(operation.above, x + dx, y + dy, z + 1))
+                    return false;
+        return true;
+    };
+    /** With an inset, a change must not move the edge that later tiles are measured from. */
+    QSet<QPoint> allowed;
+    if (operation.inset > 0)
+        for (const QPoint &cell : operation.cells)
+            if (isAllowed(cell.x(), cell.y(), operation.z)) allowed.insert(cell);
     const bool scattered = operation.chance < 100;
     const QVector<int> chances = scattered && operation.groves
         ? AiShape::groveChances(operation.cells, operation.chance, draft.groveSeed)
@@ -193,7 +210,7 @@ QString MapView::stageAiOperation(const AiOperation &operation, AiDraft &draft, 
                 .arg(m_otbm->height());
         if (scattered && random.bounded(100) >= chances.value(index, operation.chance)) continue;
         if (scattered && draft.marks.keepClear.contains(selKey(x, y, z))) continue;
-        if (!isOnGround(operation.on, x, y, z) || !isOnGround(operation.above, x, y, z + 1)) continue;
+        if (operation.inset > 0 ? !allowed.contains(cell) : !isAllowed(x, y, z)) continue;
 
         bool fits = true;
         if (operation.type == QLatin1String("add_doodad")) {
@@ -267,6 +284,112 @@ QString MapView::stageAiOperation(const AiOperation &operation, AiDraft &draft, 
             return QStringLiteral("A proposal can change at most %1 tiles.").arg(kMaxProposalTiles);
     }
     return {};
+}
+
+void MapView::stageAiRamp(const AiOperation &operation, AiDraft &draft, const AiLimits &limits) const
+{
+    struct Variant {
+        QPoint ahead;
+        QString direction;
+        QVector<BrushStore::DoodadTile> pieces;
+    };
+
+    static const QVector<std::tuple<uint32_t, QPoint, QString>> kDirections{
+        {FloorItems::North, QPoint(0, -1), QStringLiteral("north")},
+        {FloorItems::East, QPoint(1, 0), QStringLiteral("east")},
+        {FloorItems::South, QPoint(0, 1), QStringLiteral("south")},
+        {FloorItems::West, QPoint(-1, 0), QStringLiteral("west")}};
+    const BrushStore *store = m_brushController.store();
+    const FloorItems floorItems(*m_otb);
+    QVector<Variant> variants;
+    for (int index = 0; index < store->doodadVariantCount(operation.brush); ++index) {
+        const QVector<BrushStore::DoodadTile> pieces = store->doodadVariantTiles(operation.brush, index);
+        uint32_t flags = 0;
+        for (const BrushStore::DoodadTile &piece : pieces)
+            if (!piece.dx && !piece.dy && !piece.dz)
+                for (int id : piece.items) flags |= floorItems.stepFlags(id);
+        for (const auto &[flag, ahead, direction] : kDirections)
+            if (flags == flag && (operation.direction.isEmpty() || operation.direction == direction))
+                variants.append({ahead, direction, pieces});
+    }
+    const QString place = operation.cells.isEmpty()
+        ? QString()
+        : positionText(operation.cells.first().x(), operation.cells.first().y(), operation.z);
+    if (variants.isEmpty() || operation.z < 1) {
+        draft.notes.append(QStringLiteral("No ramp near %1: brush \"%2\" has no ramp for that.")
+                               .arg(place, operation.brush));
+        return;
+    }
+
+    const int z = operation.z;
+    const auto hasGround = [&](const QPoint &tile, int tileZ) {
+        return groundServerIdAt(aiDraftTileAt(draft, tile.x(), tile.y(), tileZ)) > 0;
+    };
+    const auto isOpen = [&](const QPoint &position, int tileZ) {
+        const OtbmTile *tile = aiDraftTileAt(draft, position.x(), position.y(), tileZ);
+        return hasGround(position, tileZ) && !floorItems.tileFlags(tile)
+            && std::none_of(tile->items.begin(), tile->items.end(), [&](const OtbmMapItem &item) {
+                   const int id = item.server_id;
+                   return !store->isManagedBorderItem(id)
+                       && (store->isWallBrushItem(id) || m_otb->isClientUnpassableForServerId(id)
+                           || m_otb->isUnpassableForServerId(id));
+               });
+    };
+    const auto fits = [&](const QPoint &foot, const QPoint &ahead) {
+        const QPoint back = foot - ahead, landing = foot + ahead;
+        return isOpen(foot, z) && isOpen(back, z) && isOpen(back - ahead, z) && hasGround(landing, z)
+            && !isOpen(landing, z) && !hasGround(foot, z - 1) && !hasGround(back, z - 1)
+            && isOpen(landing, z - 1) && aiMayEdit(foot.x(), foot.y(), z, limits)
+            && aiMayEdit(back.x(), back.y(), z, limits) && aiMayEdit(foot.x(), foot.y(), z - 1, limits);
+    };
+    QRect area;
+    for (const QPoint &cell : operation.cells) area |= QRect(cell, QSize(1, 1));
+    const Variant *best = nullptr;
+    QPoint bestFoot;
+    int bestDistance = 0;
+    for (const QPoint &cell : operation.cells)
+        for (const Variant &variant : std::as_const(variants)) {
+            const int distance = (cell - area.center()).manhattanLength();
+            if (best && distance >= bestDistance) continue;
+            const QPoint across(std::abs(variant.ahead.y()), std::abs(variant.ahead.x()));
+            bool allFit = true;
+            for (int lane = 0; lane < operation.lanes && allFit; ++lane)
+                allFit = fits(cell + across * lane, variant.ahead);
+            if (!allFit) continue;
+            best = &variant;
+            bestFoot = cell;
+            bestDistance = distance;
+        }
+    if (!best) {
+        draft.notes.append(
+            QStringLiteral("No place for a ramp of %1 lanes near %2. It needs three free tiles in a row on "
+                           "z=%3 towards rock, free ground on top of that rock on z=%4, and nothing on z=%4 "
+                           "above the ramp itself.")
+                .arg(operation.lanes)
+                .arg(place)
+                .arg(z)
+                .arg(z - 1));
+        return;
+    }
+
+    const QPoint across(std::abs(best->ahead.y()), std::abs(best->ahead.x()));
+    for (int lane = 0; lane < operation.lanes; ++lane) {
+        const QPoint foot = bestFoot + across * lane;
+        for (const BrushStore::DoodadTile &piece : best->pieces)
+            if (OtbmTile *tile
+                = aiDraftTile(foot.x() + piece.dx, foot.y() + piece.dy, z + piece.dz, draft, limits))
+                for (int id : piece.items) stageAiItem(*tile, id, 0);
+        for (int step = -2; step <= 0; ++step) {
+            const QPoint below = foot + best->ahead * step, above = foot + best->ahead * (step + 2);
+            draft.marks.keepClear.insert(selKey(below.x(), below.y(), z));
+            draft.marks.keepClear.insert(selKey(above.x(), above.y(), z - 1));
+        }
+    }
+    const QPoint start = bestFoot - best->ahead, end = bestFoot + best->ahead;
+    draft.notes.append(QStringLiteral("Ramp %1 from %2 up to %3, %4 wide.")
+                           .arg(best->direction, positionText(start.x(), start.y(), z),
+                               positionText(end.x(), end.y(), z - 1))
+                           .arg(operation.lanes));
 }
 
 void MapView::joinAiPieces(AiDraft &draft, const AiLimits &limits) const

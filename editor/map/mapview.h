@@ -1027,6 +1027,11 @@ private:
     int stageAiBorders(AiDraft &draft, const AiLimits &limits) const;
     /** Applies one operation to the draft. Returns an error the AI can act on, or an empty string. */
     QString stageAiOperation(const AiOperation &operation, AiDraft &draft, const AiLimits &limits) const;
+    /**
+     * Puts a ramp where walkable ground meets rock with walkable ground on top, as near to the middle of the
+     * given tiles as possible, and keeps the way to it and from it clear.
+     */
+    void stageAiRamp(const AiOperation &operation, AiDraft &draft, const AiLimits &limits) const;
     /** Resolves item IDs and checks that the client has what the operation needs. */
     QString prepareAiOperation(AiOperation &operation) const;
     /** The draft copy of a tile, or null when the limits do not allow a change there. */

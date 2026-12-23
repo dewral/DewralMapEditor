@@ -38,6 +38,7 @@ constexpr int Torch = 125;
 constexpr int Window = 126;
 constexpr int CounterWest = 127;
 constexpr int CounterEast = 128;
+constexpr int Rock = 129;
 
 void appendU16(QByteArray &data, quint16 value)
 {
@@ -69,8 +70,8 @@ bool writeClient(const QTemporaryDir &directory)
     flags.append("\x01\x0c");
     flags += QList<QByteArray>(TallGrass - FirstBorder - 1, "\x01");
     const QByteArray solid("\x0c"), light("\x15\5\0\xd7\0", 5);
-    flags += QList<QByteArray>{
-        ground, ground, "", solid, solid, solid, solid, solid, "", light, solid, solid, solid};
+    flags += QList<QByteArray>{ground, ground, "", solid, solid, solid, solid, solid, "", light, solid, solid,
+        solid, ground + solid};
     colors += QList<QColor>(flags.size() - colors.size(), QColor(0, 200, 0));
     QByteArray dat, otb("OTBI"), spr;
     appendU32(dat, 0x12345678);
@@ -123,6 +124,7 @@ bool writeBrushes(const QTemporaryDir &directory)
         "grounds": {
             "grass": {"zorder": 2, "lookid": 100, "items": [[100, 3], [116, 1], [60000, 5]],
                       "borders": [{"align": "outer", "to": "*", "border": "1"}]},
+            "rock": {"zorder": 1, "lookid": 129, "items": [[129, 1]], "borders": []},
             "dirt": {"zorder": 1, "lookid": 101, "items": [[101, 1]], "borders": []}},
         "carpets": {"rug": {"lookid": 103, "items": {"center": [[103, 1]], "n": [[60000, 1]]}}},
         "walls": {"brick": {"lookid": 119, "items": {"6": [[119, 1]], "9": [[120, 1]], "0": [[121, 1]],
@@ -130,7 +132,10 @@ bool writeBrushes(const QTemporaryDir &directory)
         "doors": {"123": {"to": 124, "open": false, "brush": "brick", "align": 6, "type": "normal"},
                   "126": {"to": 0, "open": true, "brush": "brick", "align": 6, "type": "window"},
                   "124": {"to": 123, "open": true, "brush": "brick", "align": 6, "type": "normal"}},
-        "doodads": {"camp": {"lookid": 125, "alternates": [
+        "doodads": {"ramp": {"lookid": 118, "alternates": [{"singles": [], "composites": [{"chance": 1,
+            "tiles": [{"dx": 0, "dy": 0, "dz": 0, "items": [118]}, {"dx": 0, "dy": 1, "dz": 0, "items": [103]},
+                      {"dx": 0, "dy": 0, "dz": -1, "items": [117]}]}]}]},
+            "camp": {"lookid": 125, "alternates": [
             {"singles": [[125, 1]], "composites": []},
             {"singles": [], "composites": [{"chance": 1, "tiles": [
                 {"dx": 0, "dy": 0, "dz": 0, "items": [125]}, {"dx": 1, "dy": 0, "dz": 0, "items": [103]}]}]}]}},
@@ -248,6 +253,8 @@ private slots:
     void repeatsRandomChoicesWithSeed();
     void drawsNaturalShapes();
     void bendsLongEdges();
+    void buildsRamps();
+    void leavesLedges();
     void limitsChangesToGround();
     void clearsBouldersFromStairs();
     void keepsPathsClear();
@@ -618,9 +625,9 @@ void AiConnectionTest::listsBrushes()
         return text(m_connection->callTool("list_brushes", arguments)).section('\n', 1);
     };
     QCOMPARE(list({}),
-        "ground \"dirt\": 101=100%\nground \"grass\": 100=75% 116=25%\n"
+        "ground \"dirt\": 101=100%\nground \"grass\": 100=75% 116=25%\nground \"rock\": 129=100%\n"
         "wall \"brick\": alone=121 NW=122 WE=119(normal,window) NS=120\ndoodad \"camp\": 103,125\n"
-        "carpet \"rug\": center=103\n"
+        "doodad \"ramp\": 103,117,118\ncarpet \"rug\": center=103\n"
         "table \"counter\": east=128 west=127\ntable \"desk\": alone=102");
     QCOMPARE(list({{"kind", "border"}}),
         "border \"grass\": placed on any other ground next to it: n=104 e=105 s=106 w=107 cnw=108 cne=109 "
@@ -805,6 +812,57 @@ void AiConnectionTest::drawsNaturalShapes()
     const double average = std::accumulate(chances.begin(), chances.end(), 0.0) / chances.size();
     QVERIFY2(average > 15 && average < 25, qPrintable(QString::number(average)));
     QVERIFY(chances.count(0) > chances.size() / 8);
+}
+
+void AiConnectionTest::leavesLedges()
+{
+    useBrushes();
+    const auto upstairs = [](QJsonObject change) {
+        change.insert("z", 6);
+        change.insert("above", QJsonArray{"dirt"});
+        return change;
+    };
+    QJsonObject rock = upstairs(paint("dirt", 38, 38, 14, 14));
+    rock.insert("inset", 2);
+    QVERIFY(
+        !failed(propose({paint("dirt", 40, 40, 10, 10), upstairs(paint("grass", 38, 38, 14, 14)), rock})));
+    m_connection->applyProposal();
+    const auto ground = [&](int x, int y) { return itemIds(*m_map, x, y, 6).value(0); };
+    QCOMPARE(ground(39, 45), 0);
+    QVERIFY(ground(41, 45) == Grass || ground(41, 45) == TallGrass);
+    QCOMPARE(ground(42, 45), Dirt);
+    QCOMPARE(ground(47, 47), Dirt);
+    QVERIFY(ground(48, 48) == Grass || ground(48, 48) == TallGrass);
+
+    QJsonObject unbound = paint("dirt", 40, 40, 5, 5);
+    unbound.insert("inset", 2);
+    QVERIFY(failed(propose({unbound})));
+}
+
+void AiConnectionTest::buildsRamps()
+{
+    useBrushes();
+    QJsonObject top = paint("grass", 40, 40, 10, 6);
+    top.insert("z", 6);
+    QJsonObject ramp = operation("add_ramp", 38, 38, 14, 14);
+    ramp.insert("lanes", 2);
+    const QString report
+        = text(propose({paint("dirt", 38, 38, 14, 14), paint("rock", 40, 40, 10, 6), top, ramp}));
+    QVERIFY2(report.contains("Ramp north from 44, 47, 7 up to 44, 45, 6, 2 wide."), qPrintable(report));
+    m_connection->applyProposal();
+    for (int x : {44, 45}) {
+        QVERIFY(itemIds(*m_map, x, 46).contains(StairsNorth));
+        QCOMPARE(itemIds(*m_map, x, 46, 6), QVector<int>{Hole});
+    }
+    const QString walk = text(m_connection->callTool("check_access",
+        {{"x", 38}, {"y", 38}, {"width", 14}, {"height", 14}, {"start_x", 38}, {"start_y", 50},
+            {"start_z", 7}, {"goal_x", 41}, {"goal_y", 41}, {"goal_z", 6}}));
+    QVERIFY2(walk.startsWith("The goal is ") && walk.contains("blocked: 0"), qPrintable(walk));
+
+    ramp.insert("direction", "west");
+    QVERIFY(text(propose({ramp, paint("dirt", 60, 60, 1, 1)})).contains("has no ramp for that"));
+    QVERIFY(text(propose({operation("add_ramp", 60, 60, 3, 3), paint("dirt", 60, 60, 1, 1)}))
+                .contains("No place for a ramp"));
 }
 
 void AiConnectionTest::bendsLongEdges()

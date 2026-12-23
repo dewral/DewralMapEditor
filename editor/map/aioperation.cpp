@@ -13,6 +13,8 @@ constexpr int kMaxSide = 256;
 constexpr int kMaxPathPoints = 100;
 constexpr int kMaxPathWidth = 40;
 constexpr int kDefaultRoughness = 40;
+constexpr int kMaxInset = 10;
+constexpr int kMaxRampLanes = 4;
 
 bool wholeNumber(const QJsonValue &value, int minimum, int maximum, int &result)
 {
@@ -123,6 +125,9 @@ QString readChange(const QJsonObject &source, AiOperation &operation)
         QStringLiteral("quest"), QStringLiteral("magic"), QStringLiteral("window"),
         QStringLiteral("hatch_window"), QStringLiteral("archway")};
 
+    static const QStringList directions{
+        QStringLiteral("north"), QStringLiteral("east"), QStringLiteral("south"), QStringLiteral("west")};
+
     operation.type = source.value(QStringLiteral("type")).toString();
     operation.borders = source.value(QStringLiteral("borders")).toBool(true);
     operation.keepClear = source.value(QStringLiteral("keep_clear")).toBool();
@@ -132,6 +137,13 @@ QString readChange(const QJsonObject &source, AiOperation &operation)
     operation.groves = source.value(QStringLiteral("groves")).toBool();
     operation.on = readNames(source.value(QStringLiteral("on")));
     operation.above = readNames(source.value(QStringLiteral("above")));
+    if (source.contains(QStringLiteral("inset"))) {
+        if (!wholeNumber(source.value(QStringLiteral("inset")), 0, kMaxInset, operation.inset))
+            return QStringLiteral("inset must be from 0 to %1").arg(kMaxInset);
+        if (operation.on.isEmpty() && operation.above.isEmpty())
+            return QStringLiteral(
+                "inset needs on or above, to know which ground to keep away from the edge of");
+    }
     if (clearing.contains(operation.type)) return {};
 
     operation.brush = source.value(QStringLiteral("brush")).toString();
@@ -147,6 +159,16 @@ QString readChange(const QJsonObject &source, AiOperation &operation)
         operation.open = source.value(QStringLiteral("open")).toBool();
         if (!doors.contains(operation.door))
             return QStringLiteral("door must be one of %1").arg(doors.join(QStringLiteral(", ")));
+        return {};
+    }
+    if (operation.type == QLatin1String("add_ramp")) {
+        operation.direction = source.value(QStringLiteral("direction")).toString();
+        if (!operation.direction.isEmpty() && !directions.contains(operation.direction))
+            return QStringLiteral("direction must be one of %1").arg(directions.join(QStringLiteral(", ")));
+        if (source.contains(QStringLiteral("lanes"))
+            && !wholeNumber(source.value(QStringLiteral("lanes")), 1, kMaxRampLanes, operation.lanes))
+            return QStringLiteral("lanes must be from 1 to %1").arg(kMaxRampLanes);
+        if (operation.brush.isEmpty()) operation.brush = QStringLiteral("ramp");
         return {};
     }
     if (!itemTypes.contains(operation.type)) return QStringLiteral("unknown type \"%1\"").arg(operation.type);

@@ -92,6 +92,10 @@ floor that are open only from another floor, which often means a blocked entranc
 and answers whether one tile can be reached from another. If the client profile does not say
 which items lead to another floor, DME uses the IDs that classic clients share.
 
+For hills, `above` with `inset` lays rock on the rock below and leaves a ledge around
+it, and `add_ramp` looks for a fitting place between two ledges, builds the ramp on
+both floors and keeps the way to it free.
+
 `draft` keeps a proposal hidden from you, and `extend` adds to the draft or the
 waiting proposal. If you edit tiles under it in the meantime, your version stays.
 A `seed` repeats the same random trees and ground.

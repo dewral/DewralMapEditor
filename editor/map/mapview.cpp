@@ -493,6 +493,12 @@ void MapView::setOtbm(OtbmReader *reader)
     if (m_otbm) connect(m_otbm, &OtbmReader::zoneNamesChanged, this, &MapView::contentUpdated);
     if (m_otbm) connect(m_otbm, &OtbmReader::mapChanged, this, &MapView::invalidateGeneration);
     if (m_otbm)
+        connect(m_otbm, &OtbmReader::tilesRestored, this, [this] {
+            std::lock_guard<std::recursive_mutex> lock(m_dataMutex);
+            ++m_metadataOverlayVersion;
+            refreshUndoRedoTilesLocked();
+        });
+    if (m_otbm)
         connect(m_otbm, &OtbmReader::mapChanged, this,
             [this, enabled = m_otbm->numberedZonesEnabled()]() mutable {
                 if (enabled == m_otbm->numberedZonesEnabled()) return;

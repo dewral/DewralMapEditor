@@ -268,6 +268,7 @@ private slots:
     void keepsPathsClear();
     void keepsLandingsClear();
     void edgesRockBesideFloors();
+    void refreshesTilesBeforeListeners();
     void countsFromOrigin();
     void findsDetoursAndGoals();
     void drawsPlans();
@@ -997,6 +998,24 @@ void AiConnectionTest::edgesRockBesideFloors()
         QCOMPARE(itemIds(*m_map, 53, 53), QVector<int>{Tiles});
         m_view->undo();
     }
+}
+
+void AiConnectionTest::refreshesTilesBeforeListeners()
+{
+    useBrushes();
+    m_view->setSize(QSizeF(1200, 1200));
+    m_view->centerOnPosition(60, 60, 7);
+    const auto lights = [this] { return m_view->mapOverlayData(false, false, false, true).size(); };
+    propose({paint("dirt", 50, 50, 20, 20), operation("add_item", 50, 50, 20, 20, Torch)});
+    m_connection->applyProposal();
+    QCOMPARE(lights(), 400);
+
+    QVector<int> seen;
+    QObject listener;
+    connect(m_map.get(), &OtbmReader::mapChanged, &listener, [&] { seen.append(lights()); });
+    m_view->undo();
+    m_view->redo();
+    QCOMPARE(seen, (QVector<int>{0, 400}));
 }
 
 void AiConnectionTest::countsFromOrigin()

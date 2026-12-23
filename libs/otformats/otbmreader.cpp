@@ -3600,6 +3600,7 @@ bool OtbmReader::undo()
     restoreHouseSnapshots(action.houses);
     for (const TileSnapshot &snap : action.tiles)
         m_lastAffected.push_back({ snap.x, snap.y, snap.z });
+    emit tilesRestored();
     emit mapChanged();
     return true;
 }
@@ -3633,6 +3634,7 @@ bool OtbmReader::redo()
     restoreHouseSnapshots(action.houses);
     for (const TileSnapshot &snap : action.tiles)
         m_lastAffected.push_back({ snap.x, snap.y, snap.z });
+    emit tilesRestored();
     emit mapChanged();
     return true;
 }

@@ -581,6 +581,8 @@ signals:
     void errorChanged();
     void activityOperation(const QString &kind, qint64 tiles);
     void activitySave(bool automatic, bool success);
+    /** Undo or redo put tiles back, so pointers to tiles from before are invalid. Comes before mapChanged. */
+    void tilesRestored();
     void mapChanged();
     void dirtyChanged();
     void filePathChanged();

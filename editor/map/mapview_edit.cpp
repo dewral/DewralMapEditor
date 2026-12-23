@@ -174,10 +174,6 @@ void MapView::undo()
     {
         std::lock_guard<std::recursive_mutex> dlk(m_dataMutex);
         ok = m_otbm && m_otbm->undo();
-        if (ok) {
-            ++m_metadataOverlayVersion;
-            refreshUndoRedoTilesLocked();
-        }
     }
     if (ok) {
         if (!m_selectionController.entities.isEmpty()) clearSelection();
@@ -192,10 +188,6 @@ void MapView::redo()
     {
         std::lock_guard<std::recursive_mutex> dlk(m_dataMutex);
         ok = m_otbm && m_otbm->redo();
-        if (ok) {
-            ++m_metadataOverlayVersion;
-            refreshUndoRedoTilesLocked();
-        }
     }
     if (ok) {
         if (!m_selectionController.entities.isEmpty()) clearSelection();

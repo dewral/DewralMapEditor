@@ -645,19 +645,16 @@ void MapSpawnIndexService::ensure(int floor, const MapFloorTileIndex &tiles)
     m_byFloor.insert(floor, m_centers);
 }
 
-void MapSpawnIndexService::append(int x, int y, int radius)
+void MapSpawnIndexService::upsert(int floor, const MapFloorTileIndex &tiles, const Center &center)
 {
-    upsert(x, y, radius);
-}
-
-void MapSpawnIndexService::upsert(int x, int y, int radius)
-{
-    if (m_dirty) return;
+    ensure(floor, tiles);
     const auto existing = std::find_if(m_centers.begin(), m_centers.end(),
-        [x, y](const Center &center) { return center.x == x && center.y == y; });
-    if (existing != m_centers.end()) existing->radius = radius;
-    else m_centers.push_back({x, y, radius});
-    m_byFloor.insert(m_floor, m_centers);
+        [&center](const Center &indexed) { return indexed.x == center.x && indexed.y == center.y; });
+    if (existing != m_centers.end())
+        existing->radius = center.radius;
+    else
+        m_centers.push_back(center);
+    m_byFloor.insert(floor, m_centers);
 }
 
 bool MapSpawnIndexService::contains(int x, int y) const

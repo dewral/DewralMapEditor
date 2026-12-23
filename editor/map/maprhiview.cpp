@@ -983,7 +983,6 @@ MapRhiView::MapRhiView(QQuickItem *parent) : QQuickRhiItem(parent)
 {
     setAlphaBlending(false);
     setSampleCount(1);
-    connect(this, &QQuickItem::windowChanged, this, [this] { updateRenderDriver(); });
     m_fpsTimer.setInterval(1000);
     connect(&m_fpsTimer, &QTimer::timeout, this, [this] {
         const int frames = m_frameCount.exchange(0, std::memory_order_relaxed);

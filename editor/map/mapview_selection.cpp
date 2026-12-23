@@ -24,6 +24,19 @@
 #include <limits>
 #include <vector>
 
+bool MapView::clearWholeStackAt(int x, int y, int z)
+{
+    bool removed = m_otbm->setTileZoneIds(x, y, z, TileZoneIds());
+    while (m_otbm->removeTopItem(x, y, z)) removed = true;
+    if (m_otbm->clearCreatureAt(x, y, z)) removed = true;
+    if (m_otbm->setNpcSpawnAt(x, y, z, 0)) removed = true;
+    if (m_otbm->clearSpawnAt(x, y, z)) {
+        removed = true;
+        invalidateSpawnIndex();
+    }
+    return removed;
+}
+
 void MapView::deleteSelectedTop()
 {
     if (!m_otbm || m_selectionController.selected().isEmpty()) return;
@@ -36,13 +49,7 @@ void MapView::deleteSelectedTop()
 
             bool removedHere = false;
             if (m_selectionController.wholeStack()) {
-                if (m_otbm->setTileZoneIds(x, y, z, TileZoneIds())) removedHere = true;
-                while (m_otbm->removeTopItem(x, y, z)) removedHere = true;
-                if (m_otbm->clearCreatureAt(x, y, z)) removedHere = true;
-                if (m_otbm->clearSpawnAt(x, y, z)) {
-                    removedHere = true;
-                    invalidateSpawnIndex();
-                }
+                removedHere = clearWholeStackAt(x, y, z);
             } else if (m_selectionController.entity(key) >= 0) {
                 removedHere = m_otbm->removeItemAt(x, y, z, m_selectionController.entity(key));
             } else if (m_selectionController.entity(key) == -2) {
@@ -294,7 +301,9 @@ QVariantMap MapView::saveSelectionAsPrefab(const QString &name, const QString &p
         return result;
     }
     if (!m_brushController.store()->savePrefab(name, palette, tiles)) {
-        result.insert(QStringLiteral("error"), QStringLiteral("Could not save brushes.json."));
+        const QString reason = m_brushController.store()->errorString();
+        result.insert(QStringLiteral("error"),
+            reason.isEmpty() ? QStringLiteral("Could not save the prefab.") : reason);
         return result;
     }
     result.insert(QStringLiteral("success"), true);
@@ -315,20 +324,8 @@ void MapView::cutSelection()
         const int x = selX(key), y = selY(key), z = selZ(key);
         bool removedHere = false;
         if (m_selectionController.wholeStack()) {
-
-            while (m_otbm->removeTopItem(x, y, z)) {
-                removedHere = true;
-                any = true;
-            }
-            if (m_otbm->clearCreatureAt(x, y, z)) {
-                removedHere = true;
-                any = true;
-            }
-            if (m_otbm->clearSpawnAt(x, y, z)) {
-                removedHere = true;
-                any = true;
-                invalidateSpawnIndex();
-            }
+            removedHere = clearWholeStackAt(x, y, z);
+            any |= removedHere;
         } else {
 
             const int entity = m_selectionController.entity(key);

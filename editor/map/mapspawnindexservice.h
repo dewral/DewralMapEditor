@@ -12,8 +12,8 @@ public:
     void invalidate() { m_byFloor.clear(); m_dirty = true; }
     void setPrebuilt(FloorCenters centers);
     void ensure(int floor, const MapFloorTileIndex &tiles);
-    void append(int x, int y, int radius);
-    void upsert(int x, int y, int radius);
+    /** Records an edited spawn center in the index of `floor`, whichever floor was indexed last. */
+    void upsert(int floor, const MapFloorTileIndex &tiles, const Center &center);
     bool contains(int x, int y) const;
     const std::vector<Center> &centers() const { return m_centers; }
 

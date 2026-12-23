@@ -1223,6 +1223,8 @@ private:
     void placeHouseAt(int x, int y);
     void ensureCreatureSprites(const CreatureStore::CreatureType &creature);
     void placeSpawnAt(int x, int y);
+    /** Removes everything a whole-stack copy stores; call it with m_dataMutex held inside an undo group. */
+    bool clearWholeStackAt(int x, int y, int z);
     void placeCreatureBrushAt(int x, int y);
     bool tileInAnySpawn(int x, int y) const;
 

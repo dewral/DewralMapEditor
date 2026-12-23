@@ -409,10 +409,11 @@ QJsonObject AiMapTools::listBrushes(
                   "only at the corner.")
             : QStringLiteral(
                   "Percentages of ground items are their share in the brush. Wall pieces are listed by the "
-                  "neighbouring walls they join, such as WE for a wall running west to east, with the doors they take in brackets. Carpet pieces "
-                  "are named by the side where the carpet continues: n is its south edge, cnw its "
-                  "south-east corner, dnw a full tile whose only gap is to the south-east, center the "
-                  "middle. Table pieces are named by their place: west is the west end."));
+                  "neighbouring walls they join, such as WE for a wall running west to east, with the doors "
+                  "they take in brackets. Carpet pieces are named by the side where the carpet continues: n "
+                  "is its south edge, cnw its south-east corner, dnw a full tile whose only gap is to the "
+                  "south-east, center the middle. Table pieces are named by their place: west is the west "
+                  "end."));
     return Mcp::textResult(lines.join(QLatin1Char('\n')));
 }
 
@@ -546,8 +547,8 @@ QJsonObject AiMapTools::accessResult(const MapView::AiAccess &access, const QRec
                      .arg(links.join(QStringLiteral("; "))));
     if (!access.detours.isEmpty())
         lines.append(
-            QStringLiteral("Reached on the floor of the start only by a detour over another floor. If an "
-                           "entrance was meant to be open here, it is blocked:"));
+            QStringLiteral("Reached, but only over another floor, not on foot from the start. If an entrance "
+                           "was meant to be open here, it is blocked:"));
     for (const auto &region : access.detours.mid(0, kMaxListedRegions))
         lines.append(QStringLiteral("- z=%1 %2: %3 tiles, for example %4,%5")
                          .arg(region.z)

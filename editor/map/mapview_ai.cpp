@@ -139,8 +139,8 @@ QJsonObject MapView::proposeAiChanges(
             stageAiBorders(draft, limits);
             bordersPending = false;
         }
-        bordersPending |= operation.type == QLatin1String("set_ground");
         QString error = prepareAiOperation(operation);
+        bordersPending |= operation.type == QLatin1String("set_ground");
         if (error.isEmpty()) error = stageAiOperation(operation, draft, limits);
         if (!error.isEmpty()) return failure(error + QStringLiteral(" Nothing was proposed."));
     }

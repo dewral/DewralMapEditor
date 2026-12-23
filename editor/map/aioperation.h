@@ -34,6 +34,8 @@ struct AiOperation {
     /** Weight of each entry in itemIds. */
     QVector<int> chances;
     int count = 0;
+    /** Taken from a list of single items, where a ground such as a hole replaces the ground of its tile. */
+    bool listed = false;
     bool borders = true;
     /** Keep the tiles walkable: nothing is scattered on them and boulders of borders are taken away. */
     bool keepClear = false;

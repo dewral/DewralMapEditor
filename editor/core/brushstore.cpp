@@ -622,6 +622,14 @@ bool BrushStore::groundBrushHasOptional(const QString &name) const
     return def && def->hasOptional() && borderTiles(def->optional);
 }
 
+bool BrushStore::areFriends(const QString &first, const QString &second) const
+{
+    const GroundDef *firstDef = groundDef(first);
+    const GroundDef *secondDef = groundDef(second);
+    return firstDef && secondDef && first != second
+        && (friendOf(*firstDef, second) || friendOf(*secondDef, first));
+}
+
 bool BrushStore::isDoorOpen(int serverId) const
 {
     auto it = m_doors.constFind(serverId);

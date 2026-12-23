@@ -39,6 +39,8 @@ constexpr int Window = 126;
 constexpr int CounterWest = 127;
 constexpr int CounterEast = 128;
 constexpr int Rock = 129;
+constexpr int RockEdge = 130;
+constexpr int Tiles = 131;
 
 void appendU16(QByteArray &data, quint16 value)
 {
@@ -70,8 +72,10 @@ bool writeClient(const QTemporaryDir &directory)
     flags.append("\x01\x0c");
     flags += QList<QByteArray>(TallGrass - FirstBorder - 1, "\x01");
     const QByteArray solid("\x0c"), light("\x15\5\0\xd7\0", 5);
+    // Rock is drawn one tile to the north-west of its own.
+    const QByteArray rock = ground + solid + QByteArray("\x18\x20\0\x20\0", 5);
     flags += QList<QByteArray>{ground, ground, "", solid, solid, solid, solid, solid, "", light, solid, solid,
-        solid, ground + solid};
+        solid, rock, "\x01", ground};
     colors += QList<QColor>(flags.size() - colors.size(), QColor(0, 200, 0));
     QByteArray dat, otb("OTBI"), spr;
     appendU32(dat, 0x12345678);
@@ -120,11 +124,15 @@ bool writeClient(const QTemporaryDir &directory)
 bool writeBrushes(const QTemporaryDir &directory)
 {
     return writeFile(directory.filePath("brushes.json"), R"({
-        "borders": {"1": [0, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115]},
+        "borders": {"1": [0, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115],
+                    "2": [0, 130, 130, 130, 130, 130, 130, 130, 130, 130, 130, 130, 130]},
         "grounds": {
             "grass": {"zorder": 2, "lookid": 100, "items": [[100, 3], [116, 1], [60000, 5]],
                       "borders": [{"align": "outer", "to": "*", "border": "1"}]},
-            "rock": {"zorder": 1, "lookid": 129, "items": [[129, 1]], "borders": []},
+            "rock": {"zorder": 4, "lookid": 129, "items": [[129, 1]],
+                     "borders": [{"align": "inner", "to": "*", "border": "2"},
+                                 {"align": "inner", "to": "", "border": "2"}]},
+            "tiles": {"zorder": 3, "lookid": 131, "items": [[131, 1]], "borders": [], "friends": ["*"]},
             "dirt": {"zorder": 1, "lookid": 101, "items": [[101, 1]], "borders": []}},
         "carpets": {"rug": {"lookid": 103, "items": {"center": [[103, 1]], "n": [[60000, 1]]}}},
         "walls": {"brick": {"lookid": 119, "items": {"6": [[119, 1]], "9": [[120, 1]], "0": [[121, 1]],
@@ -258,6 +266,8 @@ private slots:
     void limitsChangesToGround();
     void clearsBouldersFromStairs();
     void keepsPathsClear();
+    void keepsLandingsClear();
+    void edgesRockBesideFloors();
     void countsFromOrigin();
     void findsDetoursAndGoals();
     void drawsPlans();
@@ -626,10 +636,11 @@ void AiConnectionTest::listsBrushes()
     };
     QCOMPARE(list({}),
         "ground \"dirt\": 101=100%\nground \"grass\": 100=75% 116=25%\nground \"rock\": 129=100%\n"
+        "ground \"tiles\": 131=100%\n"
         "wall \"brick\": alone=121 NW=122 WE=119(normal,window) NS=120\ndoodad \"camp\": 103,125\n"
         "doodad \"ramp\": 103,117,118\ncarpet \"rug\": center=103\n"
         "table \"counter\": east=128 west=127\ntable \"desk\": alone=102");
-    QCOMPARE(list({{"kind", "border"}}),
+    QCOMPARE(list({{"kind", "border"}, {"search", "grass"}}),
         "border \"grass\": placed on any other ground next to it: n=104 e=105 s=106 w=107 cnw=108 cne=109 "
         "csw=110 cse=111 dnw=112 dne=113 dse=114 dsw=115");
 }
@@ -945,6 +956,49 @@ void AiConnectionTest::keepsPathsClear()
     QVERIFY(gemsBesidePath > 0);
 }
 
+void AiConnectionTest::keepsLandingsClear()
+{
+    useBrushes();
+    QJsonObject upstairs = paint("dirt", 40, 40, 6, 6);
+    upstairs.insert("z", 6);
+    QJsonObject trees = operation("add_doodad", 40, 40, 6, 6);
+    trees.insert("brush", "camp");
+    trees.insert("variant", 0);
+    trees.insert("chance", 99);
+    QJsonObject treesAbove = trees;
+    treesAbove.insert("z", 6);
+    const QJsonObject hole{{"type", "add_items"}, {"z", 6}, {"items", QJsonArray{QJsonArray{Hole, 42, 43}}}};
+    QJsonObject arguments = proposal({paint("dirt", 40, 40, 6, 6),
+        operation("add_item", 42, 43, 1, 1, StairsNorth), upstairs, hole, trees, treesAbove});
+    arguments.insert("seed", 4);
+    const QJsonObject result = m_connection->callTool("propose_changes", arguments);
+    QVERIFY2(!failed(result), qPrintable(text(result)));
+    m_connection->applyProposal();
+    QCOMPARE(itemIds(*m_map, 42, 43, 6), QVector<int>{Hole});
+    QCOMPARE(itemIds(*m_map, 42, 42, 6), QVector<int>{Dirt});
+    QCOMPARE(itemIds(*m_map, 42, 44), QVector<int>{Dirt});
+    int occupied = 0;
+    for (int y = 40; y < 46; ++y)
+        for (int x = 40; x < 46; ++x) occupied += itemIds(*m_map, x, y, 6).size() > 1;
+    QVERIFY2(occupied > 30, qPrintable(QString::number(occupied)));
+}
+
+void AiConnectionTest::edgesRockBesideFloors()
+{
+    useBrushes();
+    for (const bool borders : {true, false}) {
+        QJsonObject floor = paint("tiles", 53, 53, 4, 4);
+        floor.insert("borders", borders);
+        propose({paint("rock", 50, 50, 10, 10), floor});
+        m_connection->applyProposal();
+        QCOMPARE(itemIds(*m_map, 53, 52), (QVector<int>{Rock, RockEdge}));
+        QCOMPARE(itemIds(*m_map, 52, 55), (QVector<int>{Rock, RockEdge}));
+        QCOMPARE(itemIds(*m_map, 51, 51), QVector<int>{Rock});
+        QCOMPARE(itemIds(*m_map, 53, 53), QVector<int>{Tiles});
+        m_view->undo();
+    }
+}
+
 void AiConnectionTest::countsFromOrigin()
 {
     QJsonObject arguments = proposal({operation("set_ground", 0, 0, 2, 1, Dirt),
@@ -987,7 +1041,8 @@ void AiConnectionTest::findsDetoursAndGoals()
         {"start_z", 7}, {"goal_x", 38}, {"goal_y", 37}, {"goal_z", 7}};
     const QString report = text(m_connection->callTool("check_access", arguments));
     QVERIFY2(report.startsWith("The goal is "), qPrintable(report));
-    QVERIFY2(report.contains("only by a detour") && report.contains("- z=7 x=35..38 y=30..37: 32 tiles"),
+    QVERIFY2(
+        report.contains("only over another floor") && report.contains("- z=7 x=35..38 y=30..37: 32 tiles"),
         qPrintable(report));
     arguments.insert("width", 5);
     QVERIFY(text(m_connection->callTool("check_access", arguments)).startsWith("There is NO way"));

@@ -89,6 +89,8 @@ public:
     Q_INVOKABLE bool isGroundBrushItem(int serverId) const { return m_groundByServerId.contains(serverId); }
     Q_INVOKABLE bool isGroundBrush(const QString &name) const { return m_grounds.contains(name); }
     bool groundBrushHasOptional(const QString &name) const;
+    /** Whether two different ground brushes meet without a border, as floors inside buildings do. */
+    bool areFriends(const QString &first, const QString &second) const;
 
     int pickGroundItem(const QString &name) const;
     /** Item IDs of a ground brush, each with its own chance. */

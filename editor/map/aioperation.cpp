@@ -252,6 +252,8 @@ QString readItems(const QJsonObject &source, QVector<AiOperation> &operations)
             return QStringLiteral("each entry of items must be [id, x, y] in whole numbers");
         AiOperation operation;
         operation.type = QStringLiteral("add_item");
+        operation.listed = true;
+        operation.borders = source.value(QStringLiteral("borders")).toBool(true);
         operation.z = z;
         operation.itemIds.append(static_cast<quint16>(id));
         operation.chances.append(1);

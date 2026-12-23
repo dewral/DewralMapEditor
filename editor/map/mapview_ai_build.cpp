@@ -11,6 +11,8 @@ namespace {
 constexpr int kMaxProposalTiles = 40000;
 constexpr int kMaxTileItems = 100;
 constexpr int kMaxNotes = 20;
+/** The furthest that stairs move whoever steps on them. */
+constexpr int kLongestStairs = 2;
 
 QString positionText(int x, int y, int z)
 {
@@ -104,6 +106,7 @@ QString MapView::prepareAiOperation(AiOperation &operation) const
     for (quint16 id : std::as_const(operation.itemIds)) {
         const bool ground = itemCategory(id) == 0;
         if (!inClient(id)) return QStringLiteral("Item %1 does not exist in this client.").arg(id);
+        if (operation.listed && ground) operation.type = QStringLiteral("set_ground");
         if (operation.type == QLatin1String("set_ground") && !ground)
             return QStringLiteral("Item %1 is not a ground item, use add_item.").arg(id);
         if (operation.type == QLatin1String("add_item") && ground)
@@ -147,9 +150,24 @@ QString MapView::stageAiOperation(const AiOperation &operation, AiDraft &draft, 
               return store->isWallBrushItem(id) || store->isCarpetBrushItem(id)
                   || store->isTableBrushItem(id);
           });
+    const FloorItems floorItems(*m_otb);
+    const FloorItems::TileAt draftTile = [&](int x, int y, int z) { return aiDraftTileAt(draft, x, y, z); };
+    /** Stairs and holes, and the tiles where they and ladders of the next floors lead. */
+    const auto isWayBetweenFloors = [&](int x, int y, int z) {
+        if (floorItems.tileFlags(draftTile(x, y, z))) return true;
+        for (int fromZ : {z - 1, z + 1})
+            for (int fromY = y - kLongestStairs; fromY <= y + kLongestStairs; ++fromY)
+                for (int fromX = x - kLongestStairs; fromX <= x + kLongestStairs; ++fromX) {
+                    if (fromZ < 0 || fromZ > 15) continue;
+                    const auto to = floorItems.destination(draftTile, {fromX, fromY, fromZ}, true);
+                    if (to && to->x == x && to->y == y && to->z == z) return true;
+                }
+        return false;
+    };
     const auto isFree = [&](int x, int y, int z) {
         const OtbmTile *tile = aiDraftTileAt(draft, x, y, z);
         return isAiWalkable(tile) && !draft.marks.keepClear.contains(selKey(x, y, z))
+            && !isWayBetweenFloors(x, y, z)
             && std::all_of(tile->items.begin(), tile->items.end(), [&](const OtbmMapItem &item) {
                    return itemCategory(item.server_id) == 0 || store->isManagedBorderItem(item.server_id);
                });
@@ -209,7 +227,8 @@ QString MapView::stageAiOperation(const AiOperation &operation, AiDraft &draft, 
                 .arg(m_otbm->width())
                 .arg(m_otbm->height());
         if (scattered && random.bounded(100) >= chances.value(index, operation.chance)) continue;
-        if (scattered && draft.marks.keepClear.contains(selKey(x, y, z))) continue;
+        if (scattered && (draft.marks.keepClear.contains(selKey(x, y, z)) || isWayBetweenFloors(x, y, z)))
+            continue;
         if (operation.inset > 0 ? !allowed.contains(cell) : !isAllowed(x, y, z)) continue;
 
         bool fits = true;
@@ -550,6 +569,25 @@ void MapView::noteAiFloorLinks(AiDraft &draft) const
     draft.notes += notes;
 }
 
+bool MapView::leavesTileBare(int groundServerId) const
+{
+    const int clientId = m_otb->clientIdForServerId(groundServerId);
+    const ClientItem *ground
+        = clientId > 0 ? m_dat->itemByClientId(static_cast<uint16_t>(clientId)) : nullptr;
+    if (!ground || ground->sprite_ids.empty()) return false;
+    const int width = std::max<int>(1, ground->width), height = std::max<int>(1, ground->height);
+    const QPoint offset
+        = ground->has(ClientProperty::Offset) ? QPoint(ground->offset_x, ground->offset_y) : QPoint();
+    const QRect tile(0, 0, kSprite, kSprite);
+    for (int row = 0; row < height; ++row)
+        for (int column = 0; column < width; ++column) {
+            const QRect part(QPoint(-column * kSprite, -row * kSprite) - offset, tile.size());
+            if (tile.intersects(part) && cellSpriteId(ground, column, row, 0, width, height, 0, 0, 0))
+                return false;
+        }
+    return true;
+}
+
 int MapView::stageAiBorders(AiDraft &draft, const AiLimits &limits) const
 {
     QHash<quint64, OtbmTile> &staged = draft.tiles;
@@ -562,14 +600,23 @@ int MapView::stageAiBorders(AiDraft &draft, const AiLimits &limits) const
     const auto currentTile = [&](int x, int y, int z) { return aiDraftTileAt(draft, x, y, z); };
     const QRect mapArea(0, 0, m_otbm->width(), m_otbm->height());
 
+    QHash<int, bool> bareGrounds;
+    const auto isBare = [&](const OtbmTile *tile) {
+        const int id = groundServerIdAt(tile);
+        if (id <= 0) return false;
+        auto bare = bareGrounds.find(id);
+        if (bare == bareGrounds.end()) bare = bareGrounds.insert(id, leavesTileBare(id));
+        return *bare;
+    };
+
     QSet<quint64> candidates = draft.marks.cleared;
     for (auto it = staged.cbegin(); it != staged.cend(); ++it) {
-        if (draft.marks.plain.contains(it.key())
-            || groundBrush(&*it) == groundBrush(m_otbm->tileAt(it->x, it->y, it->z)))
-            continue;
+        if (groundBrush(&*it) == groundBrush(m_otbm->tileAt(it->x, it->y, it->z))) continue;
+        const bool plain = draft.marks.plain.contains(it.key());
         for (int y = it->y - 1; y <= it->y + 1; ++y)
             for (int x = it->x - 1; x <= it->x + 1; ++x)
-                if (mapArea.contains(x, y)) candidates.insert(selKey(x, y, it->z));
+                if (mapArea.contains(x, y) && (!plain || isBare(currentTile(x, y, it->z))))
+                    candidates.insert(selKey(x, y, it->z));
     }
     candidates.subtract(draft.marks.borders);
     candidates.subtract(draft.marks.plain);
@@ -578,10 +625,17 @@ int MapView::stageAiBorders(AiDraft &draft, const AiLimits &limits) const
     for (const quint64 key : std::as_const(candidates)) {
         const int x = selX(key), y = selY(key), z = selZ(key);
         const OtbmTile *tile = currentTile(x, y, z);
+        const QString brush = groundBrush(tile);
+        // Beside a floor that meets every ground without a border, bare rock would show a black strip. It gets
+        // the edge that it has beside empty tiles.
+        const bool bare = isBare(tile);
         QStringList neighbours;
         for (int dy = -1; dy <= 1; ++dy)
-            for (int dx = -1; dx <= 1; ++dx)
-                if (dx || dy) neighbours.append(groundBrush(currentTile(x + dx, y + dy, z)));
+            for (int dx = -1; dx <= 1; ++dx) {
+                if (!dx && !dy) continue;
+                const QString other = groundBrush(currentTile(x + dx, y + dy, z));
+                neighbours.append(bare && store->areFriends(brush, other) ? QString() : other);
+            }
 
         QVector<int> before;
         bool optional = m_optionalBorderTiles.contains(key);
@@ -590,7 +644,7 @@ int MapView::stageAiBorders(AiDraft &draft, const AiLimits &limits) const
                 if (store->isManagedBorderItem(item.server_id)) before.append(item.server_id);
                 optional |= store->isOptionalBorderItem(item.server_id);
             }
-        QVector<int> after = borderItemsFor(groundBrush(tile), neighbours, optional);
+        QVector<int> after = borderItemsFor(brush, neighbours, optional);
         after.removeIf([this](int id) { return m_otb->clientIdForServerId(id) <= 0; });
         if (after == before) continue;
         if (!aiMayEdit(x, y, z, limits)) {

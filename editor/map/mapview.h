@@ -1025,6 +1025,8 @@ private:
      * be edited.
      */
     int stageAiBorders(AiDraft &draft, const AiLimits &limits) const;
+    /** Whether a ground, such as rock, is drawn on the tile to the north-west and leaves its own tile bare. */
+    bool leavesTileBare(int groundServerId) const;
     /** Applies one operation to the draft. Returns an error the AI can act on, or an empty string. */
     QString stageAiOperation(const AiOperation &operation, AiDraft &draft, const AiLimits &limits) const;
     /**

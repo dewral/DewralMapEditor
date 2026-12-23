@@ -67,7 +67,9 @@ the AI places or removes border pieces itself keep its version, and the AI can t
 automatic borders off for a proposal. Borders follow the same limits as other
 changes: outside the selection and on protected tiles they stay as they were, and
 the AI is told how many tiles that concerns. Floors inside buildings and storeys
-can leave borders out while the ground outside keeps them.
+can leave borders out while the ground outside keeps them. Rock that would show a
+black strip beside such a floor still gets its edge, which painting by hand leaves
+to you.
 
 ### Walls, doors, carpets and tables
 
@@ -108,8 +110,9 @@ the shape, so the AI does not have to place every tile of a shore. `groves` gath
 scattered trees and plants with clearings between them, `on` limits a change to
 some grounds, and `above` keeps each floor of a mountain on the rock below. Rocks
 and shores of new ground are placed before anything is scattered, and boulders that
-would block stairs are left out. `keep_clear` keeps paths, tunnels and entrances
-open: nothing is scattered on them and boulders are taken away.
+would block stairs are left out. Nothing is scattered on stairs and holes or where
+they lead. `keep_clear` keeps paths, tunnels and entrances open in the same way and
+takes boulders away.
 
 ## Privacy
 

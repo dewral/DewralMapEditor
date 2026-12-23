@@ -5,7 +5,7 @@ cmake_minimum_required(VERSION 3.24)
 set(QT_CREATOR_SKIP_VCPKG_SETUP ON CACHE BOOL
     "Disable Qt Creator package-manager auto setup" FORCE)
 
-project(DewralMapEditor VERSION 1.1.72 LANGUAGES C CXX)
+project(DewralMapEditor VERSION 1.1.73 LANGUAGES C CXX)
 
 if(MSVC AND CMAKE_GENERATOR MATCHES "Visual Studio")
     add_compile_options(/MP)
@@ -173,6 +173,7 @@ add_executable(DewralMapEditor
     editor/core/brushstore.h
     editor/core/tilesetstore.cpp
     editor/core/tilesetstore.h
+    editor/core/profilefile.h
     editor/core/palettefilter.cpp
     editor/core/palettefilter.h
     editor/core/paletteimageprovider.cpp

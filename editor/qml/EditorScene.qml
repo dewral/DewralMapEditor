@@ -20,18 +20,44 @@ DmeWindow {
     readonly property var prefs: applicationSession.settings
     readonly property alias appController: app
     readonly property alias profileMapView: workspace.mapView
-    /** Shows the client object editor in place of the map workspace and its docks. */
-    property bool objectMode: false
+    /** True while the client object editor replaces the map workspace and its docks. */
+    readonly property bool objectMode: splitView.objectsOnly
     function setObjectMode(enabled) {
-        if (enabled) {
+        setWorkspaceMode(enabled ? "objects" : "map");
+    }
+    /** Shows the "map", the "objects" editor or both in "split" mode. */
+    function setWorkspaceMode(mode) {
+        if (mode !== "map") {
             objectWorkspaceLoader.active = true;
             objectWorkspaceLoader.item.ensureOpen();
         }
-        objectMode = enabled;
+        activateObjects(mode === "objects" || (mode === "split" && splitView.objectsOnly));
+        splitView.mode = mode;
     }
-    /** Switches to the object editor on the item with this client id and opens AI Sprite Studio for it. */
+    /** Gives the keyboard to the object editor or to the map; keys must not reach the other one's selection. */
+    function activateObjects(active) {
+        splitView.objectsActive = active;
+        if (active && !objectWorkspaceLoader.activeFocus)
+            objectWorkspaceLoader.item.forceActiveFocus();
+        else if (!active && objectWorkspaceLoader.activeFocus)
+            workspace.mapView.forceActiveFocus();
+    }
+    function showObjectsBesideMap() {
+        if (!splitView.objectsShown)
+            setWorkspaceMode(splitView.available ? "split" : "objects");
+        activateObjects(true);
+    }
+    /** Shows the item with this client id in the object editor, next to the map when the window is wide enough. */
+    function editObject(clientId) {
+        showObjectsBesideMap();
+        objectWorkspaceLoader.item.showItem(clientId);
+    }
+    /** Shows the item with this client id in the object editor and opens AI Sprite Studio for it. */
     function openAiSpriteFor(clientId) {
-        setObjectMode(true);
+        if (splitView.splitShown)
+            activateObjects(true);
+        else
+            setObjectMode(true);
         objectWorkspaceLoader.item.openAiSpriteFor(clientId);
     }
 
@@ -307,7 +333,8 @@ DmeWindow {
     readonly property int editorFrameInset: tibiaUi ? 4 : 0
     readonly property int topBarHeight: (fluentTitleHeight + (tibiaUi ? 28 : 32))
     readonly property int minimumPaletteWidth: ((160))
-    readonly property int maximumPaletteWidth: Math.floor(width * 0.5)
+    readonly property int maximumPaletteWidth: Math.floor(Math.min(width * 0.5, splitView.maximumPaletteWidth))
+    readonly property real preferredPaletteWidth: tibiaUi ? prefs.tibiaPaletteWidth : prefs.fluentPaletteWidth
 
     // Render the native window without exposing an unfinished first frame.
     property bool editorPresented: false
@@ -577,7 +604,7 @@ DmeWindow {
         appController: app
         mapView: workspace.mapView
         mapRenderer: workspace.mapRenderer
-        mapShortcutsSuspended: root.objectMode
+        mapShortcutsSuspended: splitView.objectsOwnKeyboard
         settings: prefs
         titleBarItem: titleBar
         startupWindow: startupScreen
@@ -619,19 +646,19 @@ DmeWindow {
 
     Shortcut {
         sequence: Backend.hotkeys.activeBindings.save_as_alternative
-        enabled: !root.objectMode && Backend.otbmReader.loaded
+        enabled: !splitView.objectsOwnKeyboard && Backend.otbmReader.loaded
         onActivated: saveDialog.open()
     }
 
     Shortcut {
         sequence: Backend.hotkeys.activeBindings.zoom_in_alternative
-        enabled: !root.objectMode && Backend.otbmReader.loaded
+        enabled: !splitView.objectsOwnKeyboard && Backend.otbmReader.loaded
         onActivated: workspace.mapView.zoomSteps(1)
     }
 
     Shortcut {
         sequence: Backend.hotkeys.activeBindings.redo_alternative
-        enabled: !root.objectMode && (workspace.mapView.weatherEditing ? workspace.mapView.weatherDocument.canRedoGeometry : Backend.otbmReader.redoCount > 0)
+        enabled: !splitView.objectsOwnKeyboard && (workspace.mapView.weatherEditing ? workspace.mapView.weatherDocument.canRedoGeometry : Backend.otbmReader.redoCount > 0)
         onActivated: {
             if (workspace.mapView.weatherEditing) workspace.mapView.weatherDocument.redoGeometry();
             else workspace.mapView.redo();
@@ -640,7 +667,7 @@ DmeWindow {
 
     Shortcut {
         sequence: Backend.hotkeys.activeBindings.browse_field
-        enabled: !root.objectMode && Backend.otbmReader.loaded && workspace.mapView.selectionCount === 1
+        enabled: !splitView.objectsOwnKeyboard && Backend.otbmReader.loaded && workspace.mapView.selectionCount === 1
         onActivated: {
             if (workspace.mapView.setContextFromSelection())
                 browseFieldDialog.open();
@@ -714,30 +741,42 @@ DmeWindow {
         onOpenRequested: startupScreen.openMapDialog()
         onSaveRequested: app.saveMap()
         onSaveAsRequested: saveDialog.open()
-        objectMode: root.objectMode
-        onObjectModeRequested: enabled => root.setObjectMode(enabled)
+        workspaceMode: splitView.mode
+        splitAvailable: splitView.available
+        onWorkspaceModeRequested: mode => root.setWorkspaceMode(mode)
+    }
+
+    SplitViewController {
+        id: splitView
+        settings: prefs
+        windowWidth: root.width
+        minimumPaletteWidth: root.minimumPaletteWidth
+        paletteWidth: prefs.paletteCollapsed || paletteDock.side === "floating" ? 0
+            : Math.max(root.minimumPaletteWidth, Math.min(root.preferredPaletteWidth, root.width * 0.5))
     }
 
     PaletteDockController {
         id: paletteDock
         settings: prefs
-        availableWidth: root.contentItem.width - 12
+        availableWidth: root.contentItem.width - 12 - splitView.extent
         availableHeight: Math.max(0, root.contentItem.height - paletteTop - ((fluentStatusBar.height + 2 + root.editorFrameInset)))
         panelWidth: palette.width
     }
     readonly property real paletteTop: (fluentFileBar.y + fluentFileBar.height)
     property real baseMapLeft: ((!prefs.paletteCollapsed && paletteDock.side === "left" ? palette.width + 12 : 6))
-    property real baseMapRight: (!prefs.paletteCollapsed && paletteDock.side === "right" ? palette.width + 12 : 8)
+    readonly property real baseMapRight: dockedMapRight + splitView.extent
+    property real dockedMapRight: (!prefs.paletteCollapsed && paletteDock.side === "right" ? palette.width + 12 : 8)
 
     Behavior on baseMapLeft {
         enabled: !splitterArea.pressed && !floatingPaletteResize.pressed
         NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
     }
-    Behavior on baseMapRight {
+    Behavior on dockedMapRight {
         enabled: !splitterArea.pressed && !floatingPaletteResize.pressed
         NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
     }
     readonly property bool previewDocked: prefs.showIngamePreviewWindow && (prefs.ingamePreviewDockSide==="left" || prefs.ingamePreviewDockSide==="right")
+        && (!splitView.splitShown || root.width - baseMapLeft - baseMapRight >= 320 + 6 + splitView.minimumMapWidth)
     property bool searchResultsVisible: false
     // On narrow windows, share the preview's side column vertically so neither
     // dock can push the map to a negative width.
@@ -807,7 +846,7 @@ DmeWindow {
     }
     Rectangle {
         visible: paletteDock.dragging && paletteDock.target !== ""
-        x: paletteDock.target === "right" ? root.contentItem.width - paletteDock.panelWidth - 6 : 6
+        x: paletteDock.target === "right" ? root.contentItem.width - splitView.extent - paletteDock.panelWidth - 6 : 6
         y: root.paletteTop
         width: paletteDock.panelWidth; height: paletteDock.availableHeight
         color: FluentColors.c("accent"); opacity: 0.2; z: 40
@@ -840,7 +879,7 @@ DmeWindow {
         onDragCanceled: paletteDock.cancel()
         width: {
             return Math.max(root.minimumPaletteWidth,
-                            Math.min(root.tibiaUi ? prefs.tibiaPaletteWidth : prefs.fluentPaletteWidth, root.maximumPaletteWidth));
+                            Math.min(root.preferredPaletteWidth, root.maximumPaletteWidth));
         }
         opacity: prefs.paletteCollapsed ? 0 : 1
         visible: !root.objectMode && (!prefs.paletteCollapsed || (opacity > 0))
@@ -857,7 +896,7 @@ DmeWindow {
             }
         }
         readonly property bool animateDock: !paletteDock.dragging && !paletteDock.pending
-            && !splitterArea.pressed && !floatingPaletteResize.pressed
+            && !splitterArea.pressed && !floatingPaletteResize.pressed && !splitHandleArea.pressed
         Behavior on x { enabled: palette.animateDock; NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
         Behavior on y { enabled: palette.animateDock; NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
         Behavior on height { enabled: palette.animateDock; NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
@@ -1034,6 +1073,7 @@ DmeWindow {
         workTimerPopupHost: sharedWorkTimerPopup
         id: workspace
         onAiSpriteRequested: clientId => root.openAiSpriteFor(clientId)
+        onObjectEditRequested: clientId => root.editObject(clientId)
         proceduralBrushSession: generationLibraryLoader.active ? generationLibraryLoader.item : null
         previewDockHost:previewDockHost
         anchors.top: tabBar.bottom
@@ -1057,16 +1097,80 @@ DmeWindow {
         id: objectWorkspaceLoader
         objectName: "objectWorkspaceLoader"
         active: false
-        visible: root.objectMode
+        visible: splitView.objectsShown
         anchors.top: fluentFileBar.bottom
         anchors.topMargin: 4
         anchors.left: parent.left
-        anchors.leftMargin: 6 + root.editorFrameInset
+        anchors.leftMargin: splitView.splitShown ? root.width - splitView.objectsWidth - 6 : 6 + root.editorFrameInset
         anchors.right: parent.right
         anchors.rightMargin: 6 + root.editorFrameInset
         anchors.bottom: parent.bottom
         anchors.bottomMargin: fluentStatusBar.height + 2 + root.editorFrameInset
-        sourceComponent: ObjectWorkspace {}
+        sourceComponent: ObjectWorkspace {
+            shortcutsEnabled: splitView.objectsOwnKeyboard
+        }
+        onActiveFocusChanged: if (activeFocus) splitView.objectsActive = true
+    }
+    Connections {
+        target: workspace.mapView
+        function onActiveFocusChanged() {
+            if (workspace.mapView.activeFocus) splitView.objectsActive = false;
+        }
+    }
+    /** Watches presses anywhere in the window without consuming them, so using either half gives it the keyboard. */
+    Item {
+        anchors.fill: parent
+        z: 1000
+        PointHandler {
+            enabled: splitView.splitShown
+            acceptedButtons: Qt.AllButtons
+            onActiveChanged: if (active)
+                root.activateObjects(objectWorkspaceLoader.contains(objectWorkspaceLoader.mapFromItem(null, point.scenePressPosition)))
+        }
+    }
+    Rectangle {
+        objectName: "activeEditorMarker"
+        visible: splitView.splitShown
+        x: splitView.objectsActive ? objectWorkspaceLoader.x : root.mapLeft
+        y: root.paletteTop
+        width: splitView.objectsActive ? objectWorkspaceLoader.width : root.width - root.mapLeft - root.mapRight
+        height: 2
+        z: 4
+        color: FluentColors.c("accent")
+    }
+    Item {
+        id: splitHandle
+        objectName: "splitViewHandle"
+        visible: splitView.splitShown
+        x: objectWorkspaceLoader.x - width
+        y: objectWorkspaceLoader.y
+        width: splitView.handleWidth
+        height: objectWorkspaceLoader.height
+        z: 10
+        Rectangle {
+            anchors.centerIn: parent
+            width: 2
+            height: 28
+            radius: 1
+            color: splitHandleArea.containsMouse || splitHandleArea.pressed ? FluentColors.c("accent") : FluentColors.c("border")
+        }
+        MouseArea {
+            id: splitHandleArea
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.SizeHorCursor
+            property real startX: 0
+            property real startWidth: 0
+            onPressed: mouse => {
+                startX = mapToItem(root.contentItem, mouse.x, 0).x;
+                startWidth = splitView.objectsWidth;
+            }
+            onPositionChanged: mouse => {
+                if (pressed)
+                    splitView.resizeObjects(startWidth + startX - mapToItem(root.contentItem, mouse.x, 0).x);
+            }
+            onDoubleClicked: splitView.resetWidth()
+        }
     }
     Connections {
         target: objectWorkspaceLoader.item

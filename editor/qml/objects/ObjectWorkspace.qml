@@ -24,6 +24,10 @@ Control {
 
     readonly property var backend: Backend.objectEditor
     property string openError: ""
+    /** False while the map owns the keyboard in split mode. */
+    property bool shortcutsEnabled: true
+    /** Too narrow for three columns: the preview is stacked above the properties and the sprite library replaces the object list. */
+    readonly property bool compact: width < 1028
     /** Emitted after a compile attempt; the map side reloads the profile, which also reopens the released SPR. */
     signal clientCompiled(bool success)
     /** Set by the window while the map side reloads the compiled client. */
@@ -69,8 +73,8 @@ Control {
         openError = Backend.openObjectEditor();
         return openError.length === 0;
     }
-    /** Selects the item with this client id, showing it even when the browser filter hid it, and opens AI Sprite Studio. */
-    function openAiSpriteFor(clientId) {
+    /** Selects the item with this client id, showing it even when the browser filter hid it. */
+    function showItem(clientId) {
         if (!ensureOpen())
             return false;
         backend.category = 0;
@@ -80,6 +84,12 @@ Control {
             hideEmptyObjects = false;
             refreshFilter();
         }
+        return true;
+    }
+    /** Selects the item with this client id and opens AI Sprite Studio for it. */
+    function openAiSpriteFor(clientId) {
+        if (!showItem(clientId))
+            return false;
         aiSpriteDialog.open();
         return true;
     }
@@ -124,27 +134,27 @@ Control {
     }
     Shortcut {
         sequences: [StandardKey.Undo]
-        enabled: root.visible && root.backend.canUndo
+        enabled: root.visible && root.shortcutsEnabled && root.backend.canUndo
         onActivated: root.backend.undo()
     }
     Shortcut {
         sequences: [StandardKey.Redo]
-        enabled: root.visible && root.backend.canRedo
+        enabled: root.visible && root.shortcutsEnabled && root.backend.canRedo
         onActivated: root.backend.redo()
     }
     Shortcut {
         sequence: "Ctrl+D"
-        enabled: root.visible && root.editable
+        enabled: root.visible && root.shortcutsEnabled && root.editable
         onActivated: root.backend.create(true)
     }
     Shortcut {
         sequence: "Ctrl+S"
-        enabled: root.visible && root.compileAvailable
+        enabled: root.visible && root.shortcutsEnabled && root.compileAvailable
         onActivated: root.compileClient()
     }
     Shortcut {
         sequence: "Ctrl+F"
-        enabled: root.visible && root.backend.loaded
+        enabled: root.visible && root.shortcutsEnabled && root.backend.loaded
         onActivated: objectsPanel.focusSearch()
     }
 
@@ -162,6 +172,7 @@ Control {
             }
         }
         ColumnLayout {
+            visible: !(root.compact && root.showSpritesPanel)
             SplitView.preferredWidth: 340
             SplitView.minimumWidth: 270
             spacing: 6
@@ -292,7 +303,8 @@ Control {
             id: inspector
             owner: root
             SplitView.fillWidth: true
-            SplitView.minimumWidth: 740
+            stacked: root.compact
+            SplitView.minimumWidth: root.compact ? 340 : 740
             onPreviewFrameChanged: root.frame = previewFrame
         }
         SpritesBrowserPanel {

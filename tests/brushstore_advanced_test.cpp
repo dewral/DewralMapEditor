@@ -4,14 +4,60 @@
 #include <QTemporaryDir>
 #include <QDir>
 #include <QFile>
+#include <QJsonArray>
 #include <QJsonDocument>
+#include <QJsonObject>
 #include <QDebug>
 
 #define CHECK(expr) do { if (!(expr)) { qCritical() << "Failed at" << __LINE__ << #expr; return 1; } } while (false)
 
+/** Lays a rectangular and a cross-shaped rug and checks every edge, outer corner and inner corner against the RME piece names. */
+static bool carpetEdgesFollowRme()
+{
+    const QStringList alignments{"n", "e", "s", "w", "cnw", "cne", "cse", "csw", "dnw", "dne", "dse", "dsw", "center"};
+    QJsonObject items;
+    for (int i = 0; i < alignments.size(); ++i)
+        items.insert(alignments[i], QJsonArray{QJsonArray{300 + i, 1}});
+    const QJsonObject carpet{{"lookid", 312}, {"items", items}};
+    QTemporaryDir dir;
+    QFile file(dir.filePath("brushes.json"));
+    if (!file.open(QIODevice::WriteOnly)) return false;
+    const QJsonObject wall{{"lookid", 100}, {"items", QJsonObject{{"6", QJsonArray{QJsonArray{100, 1}}}}}};
+    const QJsonObject root{{"walls", QJsonObject{{"wall", wall}}}, {"carpets", QJsonObject{{"rug", carpet}}}};
+    file.write(QJsonDocument(root).toJson());
+    file.close();
+    BrushStore store;
+    if (!store.loadForDir(dir.path())) return false;
+
+    const auto matches = [&](const QStringList &shape, const QList<QStringList> &expected) {
+        const auto filled = [&](int x, int y) {
+            return y >= 0 && y < shape.size() && x >= 0 && x < shape[y].size() && shape[y][x] == '#';
+        };
+        for (int y = 0; y < shape.size(); ++y) {
+            for (int x = 0; x < shape[y].size(); ++x) {
+                if (!filled(x, y)) continue;
+                const int id = store.computeCarpetItem("rug", filled(x - 1, y - 1), filled(x, y - 1),
+                    filled(x + 1, y - 1), filled(x - 1, y), filled(x + 1, y), filled(x - 1, y + 1),
+                    filled(x, y + 1), filled(x + 1, y + 1));
+                const QString actual = alignments.value(id - 300);
+                if (actual != expected[y][x]) {
+                    qCritical() << "Carpet piece at" << x << y << "is" << actual << "instead of" << expected[y][x];
+                    return false;
+                }
+            }
+        }
+        return true;
+    };
+    return matches({"###", "###", "###"}, {{"cse", "s", "csw"}, {"e", "center", "w"}, {"cne", "n", "cnw"}})
+        && matches({".##.", "####", "####", ".##."},
+            {{"", "cse", "csw", ""}, {"cse", "dse", "dsw", "csw"}, {"cne", "dne", "dnw", "cnw"},
+                {"", "cne", "cnw", ""}});
+}
+
 int main(int argc, char **argv)
 {
     QCoreApplication app(argc, argv);
+    CHECK(carpetEdgesFollowRme());
     QTemporaryDir dir;
     QFile source(dir.filePath("brushes.json"));
     CHECK(source.open(QIODevice::WriteOnly));

@@ -3,7 +3,7 @@ import QtTest
 import Tibia 1.0
 import "../../editor/qml/components" as Components
 Item {
-    width: 1400; height: 400
+    width: 1460; height: 400
     QtObject { id: prefs; property string brushSizeDock: "topbar"; property string toolsDock: "palette" }
     QtObject {
         id: map
@@ -93,11 +93,11 @@ Item {
             prefs.brushSizeDock = "palette";
             tryCompare(bar, "height", 78);
             prefs.brushSizeDock = "topbar";
-            bar.width = 1400;
+            bar.width = 1460;
         }
         function test_lightingFitsNarrowWindow() {
             prefs.brushSizeDock = "palette";
-            for (const width of [720, 860, 1400]) {
+            for (const width of [720, 860, 1460]) {
                 bar.width = width;
                 tryCompare(bar, "height", bar.compactLighting ? 78 : 42);
                 const color = findChild(bar, "brightnessColorButton");
@@ -105,7 +105,7 @@ Item {
                 verify(color.mapToItem(bar, 0, color.height).y <= bar.height);
             }
             prefs.brushSizeDock = "topbar";
-            bar.width = 1400;
+            bar.width = 1460;
         }
         function test_tools_controls_and_docking() {
             prefs.toolsDock = "topbar";

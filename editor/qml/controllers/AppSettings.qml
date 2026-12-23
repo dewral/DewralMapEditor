@@ -6,6 +6,7 @@ Settings {
     property int tibiaPaletteWidth: 344
     property int fluentPaletteWidth: 285
     property int searchResultsWidth: 340
+    property int splitObjectsWidth: 0
     property string toolsDock: "palette"
     property string brushSizeDock: "palette"
     property string paletteDockSide: "left"

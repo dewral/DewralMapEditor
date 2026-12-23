@@ -136,6 +136,10 @@ Item {
     property int tabIndex: 0
     /** The object workspace; holds the selected sprite and the sprite library toggle. */
     property var owner: null
+    /** Puts the preview above the properties instead of beside them, for a narrow object workspace. */
+    property bool stacked: false
+    /** The texture fields take several rows when stacked, so they stay folded until asked for. */
+    property bool textureFieldsOpen: false
     readonly property string previewSummary: {
         if (!Backend.objectEditor.loaded || Backend.objectEditor.selected < 0)
             return "";
@@ -483,14 +487,15 @@ Item {
     SplitView {
         id: inspectorSplit
         anchors.fill: parent
-        orientation: Qt.Horizontal
+        orientation: inspector.stacked ? Qt.Vertical : Qt.Horizontal
         handle: Rectangle {
             implicitWidth: 6
+            implicitHeight: 6
             color: "transparent"
             Rectangle {
                 anchors.centerIn: parent
-                width: 2
-                height: 28
+                width: inspector.stacked ? 28 : 2
+                height: inspector.stacked ? 2 : 28
                 radius: 1
                 color: SplitHandle.hovered ? Colors.c("accent") : Colors.c("border")
             }
@@ -500,8 +505,11 @@ Item {
             objectName: "objectPreviewPanel"
             title: "Preview" + (Backend.objectEditor.details.itemId !== undefined ? " — " + ["Item", "Outfit", "Effect", "Missile"][Backend.objectEditor.category] + " " + Backend.objectEditor.details.itemId : "")
             SplitView.fillWidth: true
-            SplitView.minimumWidth: 380
+            SplitView.minimumWidth: inspector.stacked ? 0 : 380
+            SplitView.preferredHeight: inspector.height * 0.5
+            SplitView.minimumHeight: inspector.stacked ? Math.min(previewLayout.implicitHeight + 46, inspector.height - 180) : 0
             ColumnLayout {
+                id: previewLayout
                 anchors.fill: parent
                 spacing: 6
                 Label {
@@ -589,7 +597,7 @@ Item {
                 Item {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    Layout.minimumHeight: 160
+                    Layout.minimumHeight: inspector.stacked ? 80 : 160
                     Checker {
                         anchors.fill: parent
                     }
@@ -892,6 +900,15 @@ Item {
                         enabled: Number(inspector.activeFrameGroup.frames || 1) > 1
                         onClicked: inspector.animate = !inspector.animate
                     }
+                    Tool {
+                        objectName: "textureFieldsToggle"
+                        visible: inspector.stacked
+                        text: "Texture"
+                        tip: "Show size, layers, patterns and frames"
+                        implicitHeight: 24
+                        checked: inspector.textureFieldsOpen
+                        onClicked: inspector.textureFieldsOpen = !inspector.textureFieldsOpen
+                    }
                     RowLayout {
                         objectName: "frameDurationControls"
                         visible: Boolean(Backend.objectEditor.info.durations) && Number(inspector.activeFrameGroup.frames || 1) > 1
@@ -967,6 +984,7 @@ Item {
                 }
                 Flow {
                     objectName: "objectTextureRow"
+                    visible: !inspector.stacked || inspector.textureFieldsOpen
                     Layout.fillWidth: true
                     spacing: 10
                     Label {
@@ -1071,7 +1089,9 @@ Item {
             objectName: "objectPropertiesPanel"
             title: "Properties"
             SplitView.preferredWidth: 440
-            SplitView.minimumWidth: 340
+            SplitView.minimumWidth: inspector.stacked ? 0 : 340
+            SplitView.fillHeight: true
+            SplitView.minimumHeight: inspector.stacked ? 180 : 0
             ColumnLayout {
                 anchors.fill: parent
                 spacing: 8

@@ -134,6 +134,17 @@ The API key is read from the `OPENAI_API_KEY` environment variable. The model is
 taken from `OPENAI_MODEL`, or `gpt-5.6-luna` if that is not set. Nothing is sent
 unless you run the assistant.
 
+### Map and Objects side by side
+
+**Map**, **Split** and **Objects** in the toolbar choose the visible editors.
+**Split** shows the map and the object editor together; drag the divider to
+resize them and double-click it to restore the default width. **Edit Object** in
+the map context menu opens the item under the cursor in the object editor.
+Shortcuts such as undo and save go to the half used last, marked with a blue line
+at the top. The map shows object changes after **Compile client**.
+
+![Map and object editor in split view](docs/screenshots/split-view.png)
+
 ### AI Sprite Studio (experimental)
 
 In Objects mode, **Object tools → Generate sprite with AI…** (or **Generate

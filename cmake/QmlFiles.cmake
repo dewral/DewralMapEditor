@@ -66,6 +66,7 @@ set(DME_QML_FILES
     editor/qml/controllers/MapViewSettings.qml
     editor/qml/controllers/PaletteController.qml
     editor/qml/controllers/PaletteDockController.qml
+    editor/qml/controllers/SplitViewController.qml
     editor/qml/controllers/PaletteSelection.qml
     editor/qml/dialogs/AboutDialog.qml
     editor/qml/dialogs/ActivityDialog.qml

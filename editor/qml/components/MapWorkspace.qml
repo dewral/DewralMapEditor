@@ -27,6 +27,8 @@ Item {
     property alias context: mapArea.ctx
     /** Asks the window to open AI Sprite Studio for the object with this client id. */
     signal aiSpriteRequested(int clientId)
+    /** Asks the window to show the object with this client id next to the map. */
+    signal objectEditRequested(int clientId)
 
     MapViewSettings {
         settings: workspace.settings
@@ -409,6 +411,12 @@ Item {
                 text: "Copy Item Name"
                 enabled: mapArea.ctx.hasItem
                 onTriggered: Backend.fileTools.setClipboard(mapArea.ctx.name)
+            }
+            Action {
+                objectName: "editObjectAction"
+                text: "Edit Object"
+                enabled: mapArea.ctx.hasItem && mapArea.ctx.clientId > 0
+                onTriggered: workspace.objectEditRequested(mapArea.ctx.clientId)
             }
             Action {
                 objectName: "generateAiSpriteAction"

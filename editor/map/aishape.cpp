@@ -9,6 +9,8 @@
 
 namespace {
 constexpr double kGroveSize = 6.0;
+/** Size of small bays and spits along the edge of a blob. */
+constexpr double kBaySize = 2.5;
 constexpr double kPathStep = 0.25;
 
 /** Smooth noise from 0 to 1 with one random value per whole coordinate. */
@@ -94,7 +96,8 @@ QVector<QPoint> AiShape::blob(const QRect &area, int roughness, quint32 seed)
             const double down = (y - area.top() + 0.5) / area.height();
             const double dx = std::lerp(furthestWest, furthestEast, across);
             const double dy = std::lerp(furthestNorth, furthestSouth, down);
-            if (std::hypot(dx, dy) <= edge(std::atan2(dy, dx))) cells.insert(QPoint(x, y));
+            const double bay = (smoothNoise(x / kBaySize, y / kBaySize, ~seed) - 0.5) * strength;
+            if (std::hypot(dx, dy) + bay <= edge(std::atan2(dy, dx))) cells.insert(QPoint(x, y));
         }
     return ordered(smoothed(std::move(cells), area));
 }

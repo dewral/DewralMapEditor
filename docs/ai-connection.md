@@ -93,6 +93,16 @@ which items lead to another floor, DME uses the IDs that classic clients share.
 waiting proposal. If you edit tiles under it in the meantime, your version stays.
 A `seed` repeats the same random trees and ground.
 
+### Natural terrain
+
+Changes can follow a natural shape instead of a rectangle: `blob` for lakes, hills,
+caves and patches of ground, and `path` for paths, rivers and tunnels. DME draws
+the shape, so the AI does not have to place every tile of a shore. `groves` gathers
+scattered trees and plants with clearings between them, `on` limits a change to
+some grounds, and `above` keeps each floor of a mountain on the rock below. Rocks
+and shores of new ground are placed before anything is scattered, and boulders that
+would block stairs are left out.
+
 ## Privacy
 
 The connection is off until you turn it on, and **Turn off** closes it. It opens

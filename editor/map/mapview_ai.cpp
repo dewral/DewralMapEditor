@@ -105,15 +105,17 @@ QJsonObject MapView::proposeAiChanges(
     const AiProposal *base = options.extend ? latestAiProposal() : nullptr;
     if (options.extend && !base)
         return failure(QStringLiteral("There is no draft or waiting proposal to extend."));
+    const quint32 seed = options.seed.value_or(QRandomGenerator::global()->generate());
     QVector<AiOperation> steps;
     if (!base || !operations.isEmpty()) {
-        const QString error = AiOperation::readAll(operations, steps);
+        const QString error = AiOperation::readAll(operations, steps, seed);
         if (!error.isEmpty()) return failure(error);
     }
 
     std::lock_guard<std::recursive_mutex> lock(m_dataMutex);
     AiDraft draft;
-    draft.random.seed(options.seed.value_or(QRandomGenerator::global()->generate()));
+    draft.random.seed(seed);
+    draft.groveSeed = seed;
     if (base) {
         draft.marks = base->marks;
         int editedByUser = 0;
@@ -130,7 +132,14 @@ QJsonObject MapView::proposeAiChanges(
                                               "the version of the user, look at them again.")
                                    .arg(editedByUser));
     }
+    bool bordersPending = false;
     for (AiOperation &operation : steps) {
+        // Scattered objects keep off occupied tiles, so rocks and shores of new ground have to be there first.
+        if (options.borders && bordersPending && operation.chance < 100) {
+            stageAiBorders(draft, limits);
+            bordersPending = false;
+        }
+        bordersPending |= operation.type == QLatin1String("set_ground");
         QString error = prepareAiOperation(operation);
         if (error.isEmpty()) error = stageAiOperation(operation, draft, limits);
         if (!error.isEmpty()) return failure(error + QStringLiteral(" Nothing was proposed."));
@@ -143,6 +152,7 @@ QJsonObject MapView::proposeAiChanges(
     joinAiPieces(draft, limits);
     stageAiDoors(draft);
     const int skippedBorders = options.borders ? stageAiBorders(draft, limits) : 0;
+    clearAiLandings(draft, limits);
     noteAiFloorLinks(draft);
 
     auto proposal = std::make_unique<AiProposal>();

@@ -39,13 +39,20 @@ QString instructions()
         "check_access; corrections with extend true; at last extend true with draft false, which shows the "
         "result to the user, who applies or rejects it in DME. Saving the map is left to the user.\n"
         "What makes a map good: an irregular outline and rooms of different size and purpose; a plan "
-        "operation per floor, drawn as text; walls and roofs that sit above each other from floor to floor; "
-        "ground mixed from related brushes in soft patches instead of one flat surface; objects in groups "
-        "that tell what a place is for, along walls and in corners, with the paths between them free; no "
-        "large bare squares; light sources where people live and underground; nature around buildings denser "
-        "at the edges than on paths; nothing repeated in an obvious rhythm. A building with storeys needs "
-        "ground on every upper floor inside its walls, a roof above the top one, and stairs that check_access "
-        "confirms. Look at every floor before showing it.");
+        "operation per floor for buildings, drawn as text; walls and roofs that sit above each other from "
+        "floor to floor; objects in groups that tell what a place is for, along walls and in corners, with "
+        "the paths between them free; no large bare squares; light sources where people live and underground; "
+        "nothing repeated in an obvious rhythm. A building with storeys needs ground on every upper floor "
+        "inside its walls, a roof above the top one, and stairs that check_access confirms.\n"
+        "Terrain: never use rectangles for nature. Lay a base ground as a blob, add patches of two or three "
+        "related grounds as smaller blobs, then paths and rivers with shape path, and lakes as blobs. Then "
+        "scatter trees, bushes, stones and flowers with chance, groves and on, dense at the edges of the map "
+        "and thin near paths. A mountain is one mass of a mountain ground brush, smaller on each floor above "
+        "and kept over the rock below with above; the rest of each floor is walkable ledges of grass, earth "
+        "or stone. Cut caves and tunnels into it as blobs and paths. Its borders put boulders on the tiles "
+        "next to it, which block walking, so make tunnels at least three tiles wide. End the map in forest, "
+        "rock or water, not in a straight cut.\n"
+        "Look at every floor before showing it, name what looks wrong, and correct it at least twice.");
 }
 
 QJsonObject integerProperty(const QString &description, int minimum, int maximum)
@@ -124,6 +131,43 @@ QJsonObject operationSchema()
                 QStringLiteral(
                     "For set_ground and plan: false leaves out borders for this ground, as for floors "
                     "inside buildings and storeys above ground. Default true.")}});
+    properties.insert(QStringLiteral("shape"),
+        textProperty(
+            QStringLiteral(
+                "rectangle is the default. blob is an irregular natural patch inside the rectangle, for "
+                "lakes, groves, caves, hills and patches of ground. path winds through points with "
+                "width tiles, for paths, rivers and tunnels."),
+            {QStringLiteral("rectangle"), QStringLiteral("blob"), QStringLiteral("path")}));
+    properties.insert(QStringLiteral("points"),
+        QJsonObject{{QStringLiteral("type"), QStringLiteral("array")},
+            {QStringLiteral("items"),
+                QJsonObject{{QStringLiteral("type"), QStringLiteral("array")},
+                    {QStringLiteral("items"),
+                        QJsonObject{{QStringLiteral("type"), QStringLiteral("integer")}}}}},
+            {QStringLiteral("description"),
+                QStringLiteral("For shape path: [x, y] pairs from start to end.")}});
+    properties.insert(QStringLiteral("roughness"),
+        integerProperty(QStringLiteral("How irregular a blob or path is. Default 40."), 0, 100));
+    properties.insert(QStringLiteral("groves"),
+        QJsonObject{{QStringLiteral("type"), QStringLiteral("boolean")},
+            {QStringLiteral("description"),
+                QStringLiteral(
+                    "With chance: gather the objects in groves with clearings between them. Operations "
+                    "of one call share the groves, so undergrowth grows where the trees are.")}});
+    properties.insert(QStringLiteral("on"),
+        QJsonObject{{QStringLiteral("type"), QStringLiteral("array")},
+            {QStringLiteral("items"), QJsonObject{{QStringLiteral("type"), QStringLiteral("string")}}},
+            {QStringLiteral("description"),
+                QStringLiteral(
+                    "Only change tiles whose ground belongs to one of these ground brushes, such as "
+                    "trees only on grass.")}});
+    properties.insert(QStringLiteral("above"),
+        QJsonObject{{QStringLiteral("type"), QStringLiteral("array")},
+            {QStringLiteral("items"), QJsonObject{{QStringLiteral("type"), QStringLiteral("string")}}},
+            {QStringLiteral("description"),
+                QStringLiteral(
+                    "Only change tiles where the ground one floor below belongs to one of these ground "
+                    "brushes, so that each floor of a mountain rests on the one below.")}});
     properties.insert(QStringLiteral("outline"),
         QJsonObject{{QStringLiteral("type"), QStringLiteral("boolean")},
             {QStringLiteral("description"),

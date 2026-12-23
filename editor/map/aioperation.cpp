@@ -1,4 +1,5 @@
 #include "aioperation.h"
+#include "aishape.h"
 
 #include <QJsonObject>
 #include <QMap>
@@ -8,6 +9,9 @@
 
 namespace {
 constexpr int kMaxSide = 256;
+constexpr int kMaxPathPoints = 100;
+constexpr int kMaxPathWidth = 40;
+constexpr int kDefaultRoughness = 40;
 
 bool wholeNumber(const QJsonValue &value, int minimum, int maximum, int &result)
 {
@@ -16,6 +20,15 @@ bool wholeNumber(const QJsonValue &value, int minimum, int maximum, int &result)
         return false;
     result = static_cast<int>(number);
     return true;
+}
+
+QStringList readNames(const QJsonValue &value)
+{
+    QStringList names;
+    if (value.isString()) names.append(value.toString());
+    const QJsonArray list = value.toArray();
+    for (const QJsonValue &name : list) names.append(name.toString());
+    return names;
 }
 
 QString readPosition(const QJsonObject &source, int &x, int &y, int &z)
@@ -27,8 +40,45 @@ QString readPosition(const QJsonObject &source, int &x, int &y, int &z)
     return {};
 }
 
-QString readArea(const QJsonObject &source, AiOperation &operation)
+QString readPath(const QJsonObject &source, int roughness, quint32 seed, AiOperation &operation)
 {
+    const QJsonArray given = source.value(QStringLiteral("points")).toArray();
+    int width = 2;
+    if (given.size() < 2 || given.size() > kMaxPathPoints)
+        return QStringLiteral("a path needs from 2 to %1 points as [x, y]").arg(kMaxPathPoints);
+    if (!wholeNumber(source.value(QStringLiteral("z")), 0, 15, operation.z))
+        return QStringLiteral("z must be a floor from 0 to 15");
+    if (source.contains(QStringLiteral("width"))
+        && !wholeNumber(source.value(QStringLiteral("width")), 1, kMaxPathWidth, width))
+        return QStringLiteral("the width of a path must be from 1 to %1").arg(kMaxPathWidth);
+    QVector<QPoint> points;
+    QRect bounds;
+    for (const QJsonValue &value : given) {
+        int x = 0, y = 0;
+        const QJsonArray point = value.toArray();
+        if (point.size() != 2 || !wholeNumber(point.at(0), 0, 65535, x)
+            || !wholeNumber(point.at(1), 0, 65535, y))
+            return QStringLiteral("points must be pairs of map coordinates [x, y]");
+        points.append(QPoint(x, y));
+        bounds |= QRect(x, y, 1, 1);
+    }
+    if (bounds.width() > kMaxSide || bounds.height() > kMaxSide)
+        return QStringLiteral("a path can span at most %1 tiles").arg(kMaxSide);
+    operation.cells = AiShape::path(points, width, roughness, seed);
+    return {};
+}
+
+QString readArea(const QJsonObject &source, quint32 seed, AiOperation &operation)
+{
+    const QString shape = source.value(QStringLiteral("shape")).toString(QStringLiteral("rectangle"));
+    int roughness = kDefaultRoughness;
+    if (source.contains(QStringLiteral("roughness"))
+        && !wholeNumber(source.value(QStringLiteral("roughness")), 0, 100, roughness))
+        return QStringLiteral("roughness must be from 0 to 100");
+    if (shape == QLatin1String("path")) return readPath(source, roughness, seed, operation);
+    if (shape != QLatin1String("rectangle") && shape != QLatin1String("blob"))
+        return QStringLiteral("shape must be rectangle, blob or path");
+
     int x = 0, y = 0, width = 1, height = 1;
     const QString error = readPosition(source, x, y, operation.z);
     if (!error.isEmpty()) return error;
@@ -38,6 +88,10 @@ QString readArea(const QJsonObject &source, AiOperation &operation)
             && !wholeNumber(source.value(QStringLiteral("height")), 1, kMaxSide, height)))
         return QStringLiteral("width and height must be from 1 to %1").arg(kMaxSide);
     const QRect area(x, y, width, height);
+    if (shape == QLatin1String("blob")) {
+        operation.cells = AiShape::blob(area, roughness, seed);
+        return {};
+    }
     const bool outline = source.value(QStringLiteral("outline")).toBool();
     for (int row = area.top(); row <= area.bottom(); ++row)
         for (int column = area.left(); column <= area.right(); ++column)
@@ -64,6 +118,9 @@ QString readChange(const QJsonObject &source, AiOperation &operation)
     if (source.contains(QStringLiteral("chance"))
         && !wholeNumber(source.value(QStringLiteral("chance")), 1, 100, operation.chance))
         return QStringLiteral("chance must be from 1 to 100");
+    operation.groves = source.value(QStringLiteral("groves")).toBool();
+    operation.on = readNames(source.value(QStringLiteral("on")));
+    operation.above = readNames(source.value(QStringLiteral("above")));
     if (clearing.contains(operation.type)) return {};
 
     operation.brush = source.value(QStringLiteral("brush")).toString();
@@ -145,7 +202,7 @@ QString readPlan(const QJsonObject &source, QVector<AiOperation> &operations)
 }
 }
 
-QString AiOperation::readAll(const QJsonArray &source, QVector<AiOperation> &operations)
+QString AiOperation::readAll(const QJsonArray &source, QVector<AiOperation> &operations, quint32 seed)
 {
     if (source.isEmpty() || source.size() > kMaxOperations)
         return QStringLiteral("Send from 1 to %1 operations.").arg(kMaxOperations);
@@ -159,7 +216,7 @@ QString AiOperation::readAll(const QJsonArray &source, QVector<AiOperation> &ope
         } else {
             AiOperation operation;
             error = readChange(object, operation);
-            if (error.isEmpty()) error = readArea(object, operation);
+            if (error.isEmpty()) error = readArea(object, seed + static_cast<quint32>(index), operation);
             operations.append(std::move(operation));
         }
         for (qsizetype i = first; i < operations.size(); ++i) cells += operations.at(i).cells.size();

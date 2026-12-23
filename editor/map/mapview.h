@@ -1023,6 +1023,8 @@ private:
     void joinAiPieces(AiDraft &draft, const AiLimits &limits) const;
     void stageAiDoors(AiDraft &draft) const;
     /** Stairs, holes and ladders of the draft that lead to a missing or blocked tile. */
+    /** Takes away border pieces, such as boulders at a cliff, that block stairs or the tile they lead to. */
+    void clearAiLandings(AiDraft &draft, const AiLimits &limits) const;
     void noteAiFloorLinks(AiDraft &draft) const;
     /** Whether a creature can stand on the tile, counting doors that open. */
     bool isAiWalkable(const OtbmTile *tile) const;
@@ -1234,6 +1236,8 @@ private:
         QStringList notes;
         QStringList onImpassableGround;
         QRandomGenerator random;
+        /** Shared by all operations of a call, so that undergrowth gathers where the trees are. */
+        quint32 groveSeed = 0;
         bool full = false;
     };
     struct AiProposal {

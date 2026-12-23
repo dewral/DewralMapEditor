@@ -1,4 +1,5 @@
 #include "aioperation.h"
+#include "aishape.h"
 #include "flooritems.h"
 #include "mapview.h"
 #include "mapview_p.h"
@@ -160,19 +161,38 @@ QString MapView::stageAiOperation(const AiOperation &operation, AiDraft &draft, 
         return present || stageAiItem(tile, id, 0);
     };
 
+    const auto blocksWalking = [this](int id) {
+        return m_otb->isClientUnpassableForServerId(id) || m_otb->isUnpassableForServerId(id);
+    };
+    /** Things that would sink, unlike water plants. */
+    const auto isLooseItem = [&](int id) {
+        const ClientItem *item = m_dat->itemByClientId(static_cast<uint16_t>(m_otb->clientIdForServerId(id)));
+        return blocksWalking(id) || (item && item->has(ClientProperty::Pickup));
+    };
     /** Some brushes lack pieces for single tiles, so any piece marks the tile until its neighbours are known. */
     const auto placeholder = [](const QMap<QString, QVector<int>> &pieces) {
         return pieces.isEmpty() ? 0 : pieces.first().value(0);
     };
 
-    for (const QPoint &cell : operation.cells) {
+    const auto isOnGround = [&](const QStringList &brushes, int x, int y, int z) {
+        if (brushes.isEmpty()) return true;
+        const int ground = z < 16 ? groundServerIdAt(aiDraftTileAt(draft, x, y, z)) : 0;
+        return store && ground > 0 && brushes.contains(store->groundBrushForServerId(ground));
+    };
+    const bool scattered = operation.chance < 100;
+    const QVector<int> chances = scattered && operation.groves
+        ? AiShape::groveChances(operation.cells, operation.chance, draft.groveSeed)
+        : QVector<int>();
+
+    for (qsizetype index = 0; index < operation.cells.size(); ++index) {
+        const QPoint cell = operation.cells.at(index);
         const int x = cell.x(), y = cell.y(), z = operation.z;
         if (!mapArea.contains(cell))
             return QStringLiteral("The area leaves the map, which is %1 x %2 tiles.")
                 .arg(m_otbm->width())
                 .arg(m_otbm->height());
-        const bool scattered = operation.chance < 100;
-        if (scattered && random.bounded(100) >= operation.chance) continue;
+        if (scattered && random.bounded(100) >= chances.value(index, operation.chance)) continue;
+        if (!isOnGround(operation.on, x, y, z) || !isOnGround(operation.above, x, y, z + 1)) continue;
 
         bool fits = true;
         if (operation.type == QLatin1String("add_doodad")) {
@@ -230,9 +250,8 @@ QString MapView::stageAiOperation(const AiOperation &operation, AiDraft &draft, 
                         draft.marks.plain.remove(key);
                     else
                         draft.marks.plain.insert(key);
-                } else if (const int ground = groundServerIdAt(tile); ground > 0
-                           && (m_otb->isClientUnpassableForServerId(ground)
-                               || m_otb->isUnpassableForServerId(ground))) {
+                } else if (const int ground = groundServerIdAt(tile);
+                           ground > 0 && blocksWalking(ground) && isLooseItem(operation.itemIds.first())) {
                     draft.onImpassableGround.append(positionText(x, y, z));
                 }
                 fits = stageAiItem(*tile, operation.itemIds.at(pickItem(random)), operation.count);
@@ -345,6 +364,32 @@ void MapView::stageAiDoors(AiDraft &draft) const
             continue;
         }
         wall->server_id = static_cast<uint16_t>(id);
+    }
+}
+
+void MapView::clearAiLandings(AiDraft &draft, const AiLimits &limits) const
+{
+    const BrushStore *store = m_brushController.store();
+    if (!store) return;
+    const FloorItems floorItems(*m_otb);
+    const auto tileAt = [&](int x, int y, int z) { return aiDraftTileAt(draft, x, y, z); };
+    const auto isInTheWay = [&](const OtbmMapItem &item) {
+        const int id = item.server_id;
+        return store->isManagedBorderItem(id)
+            && (m_otb->isClientUnpassableForServerId(id) || m_otb->isUnpassableForServerId(id));
+    };
+    QSet<quint64> landings;
+    for (const OtbmTile &tile : std::as_const(draft.tiles)) {
+        const auto to = floorItems.destination(tileAt, {tile.x, tile.y, tile.z}, true);
+        if (!to) continue;
+        landings.insert(selKey(tile.x, tile.y, tile.z));
+        landings.insert(selKey(to->x, to->y, to->z));
+    }
+    for (const quint64 key : std::as_const(landings)) {
+        const int x = selX(key), y = selY(key), z = selZ(key);
+        const OtbmTile *current = tileAt(x, y, z);
+        if (!current || std::none_of(current->items.begin(), current->items.end(), isInTheWay)) continue;
+        if (OtbmTile *tile = aiDraftTile(x, y, z, draft, limits)) eraseItems(*tile, isInTheWay);
     }
 }
 

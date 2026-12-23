@@ -4,6 +4,7 @@
 #include <QJsonArray>
 #include <QPoint>
 #include <QString>
+#include <QStringList>
 #include <QVector>
 
 /** One change the AI asks for, with the tiles it concerns. */
@@ -16,6 +17,12 @@ struct AiOperation {
     int variant = -1;
     /** Share of the tiles in percent that get the change, picked at random. */
     int chance = 100;
+    /** Gather what is placed by chance in groves instead of spreading it evenly. */
+    bool groves = false;
+    /** Ground brushes the change is limited to; empty for any tile. */
+    QStringList on;
+    /** Ground brushes that have to lie one floor below, so that hills rest on hills; empty for any tile. */
+    QStringList above;
     QString door;
     bool open = false;
     QVector<quint16> itemIds;
@@ -30,9 +37,9 @@ struct AiOperation {
 
     /**
      * Reads the operations of a call in order. A "plan" becomes one operation per character and legend
-     * entry. Returns an error the AI can act on, or an empty string.
+     * entry. Natural shapes follow from the seed. Returns an error the AI can act on, or an empty string.
      */
-    static QString readAll(const QJsonArray &source, QVector<AiOperation> &operations);
+    static QString readAll(const QJsonArray &source, QVector<AiOperation> &operations, quint32 seed);
 };
 
 #endif

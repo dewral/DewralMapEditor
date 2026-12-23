@@ -1,4 +1,5 @@
 #include "aiconnection.h"
+#include "aishape.h"
 #include "brushstore.h"
 #include "itemsxmlreader.h"
 #include "mapview.h"
@@ -12,6 +13,7 @@
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QtTest>
+#include <numeric>
 
 namespace {
 constexpr int Grass = 100;
@@ -64,7 +66,8 @@ bool writeClient(const QTemporaryDir &directory)
     const QByteArray ground("\0\x64\0", 3);
     QList<QByteArray> flags{ground, ground, "\x02", "\x05"};
     QList<QColor> colors{QColor(0, 160, 0), QColor(120, 80, 40), QColor(150, 150, 150), QColor(200, 0, 60)};
-    flags += QList<QByteArray>(TallGrass - FirstBorder, "\x01");
+    flags.append("\x01\x0c");
+    flags += QList<QByteArray>(TallGrass - FirstBorder - 1, "\x01");
     const QByteArray solid("\x0c"), light("\x15\5\0\xd7\0", 5);
     flags += QList<QByteArray>{
         ground, ground, "", solid, solid, solid, solid, solid, "", light, solid, solid, solid};
@@ -243,6 +246,9 @@ private slots:
     void readsProposals();
     void leavesOutBordersOfSingleOperations();
     void repeatsRandomChoicesWithSeed();
+    void drawsNaturalShapes();
+    void limitsChangesToGround();
+    void clearsBouldersFromStairs();
     void drawsPlans();
     void reportsOneWayStairs();
     void draftsStayHidden();
@@ -772,6 +778,70 @@ void AiConnectionTest::repeatsRandomChoicesWithSeed()
     const QString first = scattered(7);
     QCOMPARE(scattered(7), first);
     QVERIFY(scattered(8) != first);
+}
+
+void AiConnectionTest::drawsNaturalShapes()
+{
+    const QRect area(5, 7, 30, 16);
+    const QVector<QPoint> lake = AiShape::blob(area, 60, 3);
+    QCOMPARE(AiShape::blob(area, 60, 3), lake);
+    QVERIFY(AiShape::blob(area, 60, 4) != lake);
+    QRect bounds;
+    for (const QPoint &cell : lake) bounds |= QRect(cell, QSize(1, 1));
+    QVERIFY(area.contains(bounds));
+    QVERIFY(bounds.width() > 25 && bounds.height() > 12);
+    QVERIFY(lake.size() < area.width() * area.height());
+
+    const QVector<QPoint> path = AiShape::path({{2, 3}, {20, 8}, {40, 3}}, 2, 60, 5);
+    QVERIFY(path.contains(QPoint(2, 3)) && path.contains(QPoint(40, 3)));
+
+    const QVector<QPoint> field = AiShape::blob(QRect(0, 0, 60, 60), 0, 1);
+    const QVector<int> chances = AiShape::groveChances(field, 20, 9);
+    const double average = std::accumulate(chances.begin(), chances.end(), 0.0) / chances.size();
+    QVERIFY2(average > 15 && average < 25, qPrintable(QString::number(average)));
+    QVERIFY(chances.count(0) > chances.size() / 8);
+}
+
+void AiConnectionTest::limitsChangesToGround()
+{
+    useBrushes();
+    QJsonObject gems = operation("add_item", 10, 10, 4, 4, Gem);
+    gems.insert("on", QJsonArray{"dirt"});
+    QJsonObject upstairs = operation("set_ground", 10, 10, 4, 4, Grass);
+    upstairs.insert("z", 6);
+    upstairs.insert("above", "dirt");
+    upstairs.insert("borders", false);
+    propose({paint("dirt", 11, 11, 1, 1), gems, upstairs});
+    m_connection->applyProposal();
+    QVERIFY(itemIds(*m_map, 11, 11).contains(Gem));
+    QCOMPARE(itemIds(*m_map, 12, 12), QVector<int>{Grass});
+    QCOMPARE(itemIds(*m_map, 11, 11, 6), QVector<int>{Grass});
+    QVERIFY(itemIds(*m_map, 12, 12, 6).isEmpty());
+    QVERIFY(
+        text(propose({QJsonObject{{"type", "set_ground"}, {"brush", "dirt"}, {"z", 7}, {"shape", "path"}}}))
+            .contains("a path needs from 2"));
+}
+
+void AiConnectionTest::clearsBouldersFromStairs()
+{
+    useBrushes();
+    const auto upstairs = [](QJsonObject change) {
+        change.insert("z", 6);
+        return change;
+    };
+    const QJsonArray terrain{upstairs(paint("grass", 10, 10, 3, 1)), upstairs(paint("dirt", 10, 11, 3, 2))};
+    propose(terrain);
+    QVERIFY(text(
+        m_connection->callTool("read_area", {{"x", 11}, {"y", 11}, {"z", 6}, {"width", 1}, {"height", 1}}))
+                .contains(QString::number(FirstBorder)));
+    QJsonArray withStairs = terrain;
+    withStairs.append(upstairs(operation("set_ground", 11, 12, 1, 1, Hole)));
+    withStairs.append(operation("add_item", 11, 12, 1, 1, StairsNorth));
+    const QString result = text(propose(withStairs));
+    QVERIFY2(!result.contains("blocked"), qPrintable(result));
+    m_connection->applyProposal();
+    QCOMPARE(itemIds(*m_map, 11, 11, 6), QVector<int>{Dirt});
+    QVERIFY(itemIds(*m_map, 10, 11, 6).contains(FirstBorder));
 }
 
 void AiConnectionTest::drawsPlans()

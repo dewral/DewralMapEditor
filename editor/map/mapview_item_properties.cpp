@@ -126,6 +126,21 @@ bool MapView::setContextSpawnCreatureSpawntime(int seconds)
     return changed;
 }
 
+bool MapView::setItemSubtypeAt(int x, int y, int z, int index, int value)
+{
+    const OtbmTile *tile = m_otbm->tileAt(x, y, z);
+    if (!tile || index < 0 || index >= static_cast<int>(tile->items.size())) return false;
+    const OtbmMapItem &item = tile->items[static_cast<size_t>(index)];
+    const ItemSubtypeRules rules = itemSubtypeRules(item);
+    if (!rules.editable) return false;
+
+    const auto subtype = static_cast<uint16_t>(std::clamp(value, rules.minimum, rules.maximum));
+    if (!rules.charges) return m_otbm->setItemCountAt(x, y, z, index, subtype);
+    // Confirming the dialog with the server default must not modify the map.
+    if (!item.has_subtype_attribute && subtype == rules.value) return false;
+    return m_otbm->setItemChargesAt(x, y, z, index, subtype);
+}
+
 bool MapView::setContextItemCount(int count)
 {
     if (!m_otbm) return false;
@@ -138,26 +153,8 @@ bool MapView::setContextItemCount(int count)
             || m_itemController.contextItemIndex() >= static_cast<int>(t->items.size()))
             return false;
 
-        const int cid = m_otb
-            ? m_otb->clientIdForServerId(
-                  t->items[static_cast<size_t>(m_itemController.contextItemIndex())].server_id)
-            : 0;
-        const ClientItem *ci
-            = (m_dat && cid > 0) ? m_dat->itemByClientId(static_cast<uint16_t>(cid)) : nullptr;
-        const OtbmMapItem &item = t->items[static_cast<size_t>(m_itemController.contextItemIndex())];
-        const int group = m_otb ? m_otb->groupForServerId(item.server_id) : 0;
-        const bool editable = (ci && ci->has(ClientProperty::Stackable))
-            || group == static_cast<int>(OtbItemGroup::Splash)
-            || group == static_cast<int>(OtbItemGroup::Fluid) || item.has_subtype_attribute;
-        if (!editable) return false;
-        const bool charges = item.subtype_attribute == static_cast<uint8_t>(OtbmAttribute::Charges);
-        const int minimum = ci && ci->has(ClientProperty::Stackable) ? 1 : 0;
-        const int maximum = charges ? 65535 : (ci && ci->has(ClientProperty::Stackable) ? 100 : 255);
-        count = std::clamp(count, minimum, maximum);
-
-        changed = m_otbm->setItemCountAt(m_itemController.contextX(), m_itemController.contextY(),
-            m_navigationController.floor(), m_itemController.contextItemIndex(),
-            static_cast<uint16_t>(count));
+        changed = setItemSubtypeAt(m_itemController.contextX(), m_itemController.contextY(),
+            m_navigationController.floor(), m_itemController.contextItemIndex(), count);
         if (changed) {
 
             onTileEdited(
@@ -232,35 +229,12 @@ bool MapView::applyContextItemProperties(const QVariantMap &props)
                 props.value(QStringLiteral("teleportY")).toInt(),
                 props.value(QStringLiteral("teleportZ")).toInt());
         }
-        if (props.contains(QStringLiteral("count"))) {
-
-            const OtbmTile *t = currentFloorTileAt(m_itemController.contextX(), m_itemController.contextY());
-            const int cid
-                = (t && selectedIndex >= 0 && selectedIndex < static_cast<int>(t->items.size()) && m_otb)
-                ? m_otb->clientIdForServerId(t->items[static_cast<size_t>(selectedIndex)].server_id)
-                : 0;
-            const ClientItem *ci
-                = (m_dat && cid > 0) ? m_dat->itemByClientId(static_cast<uint16_t>(cid)) : nullptr;
-            const OtbmMapItem *item
-                = t && selectedIndex >= 0 && selectedIndex < static_cast<int>(t->items.size())
-                ? &t->items[static_cast<size_t>(selectedIndex)]
-                : nullptr;
-            const int group = item && m_otb ? m_otb->groupForServerId(item->server_id) : 0;
-            const bool editable = item
-                && ((ci && ci->has(ClientProperty::Stackable))
-                    || group == static_cast<int>(OtbItemGroup::Splash)
-                    || group == static_cast<int>(OtbItemGroup::Fluid) || item->has_subtype_attribute);
-            if (editable) {
-                const bool charges = item->subtype_attribute == static_cast<uint8_t>(OtbmAttribute::Charges);
-                const int minimum = ci && ci->has(ClientProperty::Stackable) ? 1 : 0;
-                const int maximum = charges ? 65535 : (ci && ci->has(ClientProperty::Stackable) ? 100 : 255);
-                const int v = std::clamp(props.value(QStringLiteral("count")).toInt(), minimum, maximum);
-                if (m_otbm->setItemCountAt(m_itemController.contextX(), m_itemController.contextY(),
-                        m_navigationController.floor(), selectedIndex, static_cast<uint16_t>(v))) {
-                    changed = true;
-                    spriteDirty = true;
-                }
-            }
+        if (props.contains(QStringLiteral("count"))
+            && setItemSubtypeAt(m_itemController.contextX(), m_itemController.contextY(),
+                m_navigationController.floor(), selectedIndex,
+                props.value(QStringLiteral("count")).toInt())) {
+            changed = true;
+            spriteDirty = true;
         }
         if (props.contains(QStringLiteral("customAttributes"))) {
             changed |= m_otbm->setItemAttributeMapAt(m_itemController.contextX(), m_itemController.contextY(),

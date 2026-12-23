@@ -138,6 +138,10 @@ public:
     bool isClientUnpassableForServerId(int serverId) const;
     bool isClientGroundForServerId(int serverId) const;
     Q_INVOKABLE int rotateToForServerId(int serverId) const;
+    // Like RME: the OTB rune group or client-charges flag, or a "charges"
+    // attribute in items.xml, makes an item chargeable.
+    bool isChargeableForServerId(int serverId) const;
+    int defaultChargesForServerId(int serverId) const;
     Q_INVOKABLE QVariantMap detailsAt(int row) const;
     Q_INVOKABLE QVariantMap findItems(const QVariantMap &query) const;
     Q_INVOKABLE QVariantList assetItemRows(const QString &query) const;

@@ -87,6 +87,31 @@ bool MapView::activateTypedBrush(const QString &kind, const QString &name, int s
     return true;
 }
 
+MapView::ItemSubtypeRules MapView::itemSubtypeRules(const OtbmMapItem &item) const
+{
+    const int clientId = m_otb ? m_otb->clientIdForServerId(item.server_id) : 0;
+    const ClientItem *client = (m_dat && clientId > 0)
+        ? m_dat->itemByClientId(static_cast<uint16_t>(clientId)) : nullptr;
+    const int group = m_otb ? m_otb->groupForServerId(item.server_id) : 0;
+    const bool stackable = client && client->has(ClientProperty::Stackable);
+    const bool holdsFluid = group == static_cast<int>(OtbItemGroup::Fluid)
+        || group == static_cast<int>(OtbItemGroup::Splash)
+        || (client && (client->has(ClientProperty::FluidContainer)
+                       || client->has(ClientProperty::Fluid)));
+
+    ItemSubtypeRules rules;
+    rules.charges = item.subtype_attribute == static_cast<uint8_t>(OtbmAttribute::Charges)
+        || (!stackable && !holdsFluid && m_otb
+            && m_otb->isChargeableForServerId(item.server_id));
+    rules.fluid = holdsFluid && !rules.charges;
+    rules.editable = stackable || holdsFluid || rules.charges || item.has_subtype_attribute;
+    rules.value = rules.charges && !item.has_subtype_attribute
+        ? m_otb->defaultChargesForServerId(item.server_id) : item.count;
+    rules.minimum = stackable || (rules.charges && rules.value > 0) ? 1 : 0;
+    rules.maximum = rules.charges ? 65535 : (stackable ? 100 : 255);
+    return rules;
+}
+
 QVariantMap MapView::itemContextInfo(const OtbmMapItem &item, int index,
                                      int x, int y, int z) const
 {
@@ -109,26 +134,16 @@ QVariantMap MapView::itemContextInfo(const OtbmMapItem &item, int index,
     m.insert(QStringLiteral("ground"), item.is_ground);
     m.insert(QStringLiteral("stackable"), ci && ci->has(ClientProperty::Stackable));
     m.insert(QStringLiteral("count"), item.count);
-    const int group = m_otb ? m_otb->groupForServerId(item.server_id) : 0;
-    const bool charges =
-        item.subtype_attribute == static_cast<uint8_t>(OtbmAttribute::Charges);
-    const bool fluid = !charges && (group == static_cast<int>(OtbItemGroup::Fluid)
-        || group == static_cast<int>(OtbItemGroup::Splash)
-        || (ci && (ci->has(ClientProperty::FluidContainer) || ci->has(ClientProperty::Fluid))));
-    m.insert(QStringLiteral("fluid"), fluid);
-    const bool subtypeEditable = (ci && ci->has(ClientProperty::Stackable))
-        || fluid
-        || group == static_cast<int>(OtbItemGroup::Splash)
-        || group == static_cast<int>(OtbItemGroup::Fluid)
-        || item.has_subtype_attribute;
-    m.insert(QStringLiteral("subtypeEditable"), subtypeEditable);
-    m.insert(QStringLiteral("subtypeMinimum"), ci && ci->has(ClientProperty::Stackable) ? 1 : 0);
-    m.insert(QStringLiteral("subtypeMaximum"),
-             charges ? 65535 : (ci && ci->has(ClientProperty::Stackable) ? 100 : 255));
+    const ItemSubtypeRules subtype = itemSubtypeRules(item);
+    m.insert(QStringLiteral("fluid"), subtype.fluid);
+    m.insert(QStringLiteral("subtypeEditable"), subtype.editable);
+    m.insert(QStringLiteral("subtypeMinimum"), subtype.minimum);
+    m.insert(QStringLiteral("subtypeMaximum"), subtype.maximum);
+    m.insert(QStringLiteral("subtypeValue"), subtype.value);
     m.insert(QStringLiteral("subtypeLabel"),
-             charges ? QStringLiteral("Charges")
-                     : (fluid ? QStringLiteral("Fluid")
-                            : QStringLiteral("Count")));
+             subtype.charges ? QStringLiteral("Charges")
+                             : (subtype.fluid ? QStringLiteral("Fluid")
+                                              : QStringLiteral("Count")));
     m.insert(QStringLiteral("actionId"), item.actionId());
     m.insert(QStringLiteral("uniqueId"), item.uniqueId());
     m.insert(QStringLiteral("depotId"), item.depotId());

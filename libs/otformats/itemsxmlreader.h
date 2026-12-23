@@ -29,6 +29,8 @@ public:
 
     QString typeForServerId(int serverId) const;
     int rotateToForServerId(int serverId) const;
+    int chargesForServerId(int serverId) const;
+    bool hasChargesForServerId(int serverId) const;
     bool isTeleport(int serverId) const;
     uint32_t floorChangeFlagsForServerId(int serverId) const;
 
@@ -42,6 +44,8 @@ private:
         QString name;
         QString type;
         int rotateTo = 0;
+        int charges = 0;
+        bool hasCharges = false;
         uint32_t floorChangeFlags = 0;
     };
 

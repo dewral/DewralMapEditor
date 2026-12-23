@@ -6,6 +6,7 @@
 #include "nodefilereader.h"
 
 #include <QSet>
+#include <algorithm>
 
 namespace {
 
@@ -42,7 +43,8 @@ enum ItemFlag : uint32_t {
     Rotatable = 1u << 15,
     Hangable = 1u << 16,
     HookEast = 1u << 17,
-    HookSouth = 1u << 18
+    HookSouth = 1u << 18,
+    ClientCharges = 1u << 22
 };
 
 uint16_t readPayloadU16(const QByteArray &payload, int offset = 0)
@@ -570,6 +572,18 @@ bool OtbReader::isTeleportItem(int serverId) const
 int OtbReader::rotateToForServerId(int serverId) const
 {
     return m_itemsXml ? m_itemsXml->rotateToForServerId(serverId) : 0;
+}
+
+bool OtbReader::isChargeableForServerId(int serverId) const
+{
+    return groupForServerId(serverId) == static_cast<int>(OtbItemGroup::Changes)
+        || hasFlag(rawFlagsForServerId(serverId), ClientCharges)
+        || (m_itemsXml && m_itemsXml->hasChargesForServerId(serverId));
+}
+
+int OtbReader::defaultChargesForServerId(int serverId) const
+{
+    return std::max(1, m_itemsXml ? m_itemsXml->chargesForServerId(serverId) : 0);
 }
 
 QString OtbReader::nameForServerId(int serverId) const

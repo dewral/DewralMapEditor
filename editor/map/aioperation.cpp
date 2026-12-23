@@ -45,8 +45,7 @@ QStringList readNames(const QJsonValue &value)
 
 QString readPosition(const QJsonObject &source, int &x, int &y, int &z)
 {
-    if (!coordinate(source.value(QStringLiteral("x")), x)
-        || !coordinate(source.value(QStringLiteral("y")), y)
+    if (!coordinate(source.value(QStringLiteral("x")), x) || !coordinate(source.value(QStringLiteral("y")), y)
         || !wholeNumber(source.value(QStringLiteral("z")), 0, 15, z))
         return QStringLiteral("x, y and z must be whole map coordinates");
     return {};
@@ -68,8 +67,7 @@ QString readPath(const QJsonObject &source, int roughness, quint32 seed, AiOpera
     for (const QJsonValue &value : given) {
         int x = 0, y = 0;
         const QJsonArray point = value.toArray();
-        if (point.size() != 2 || !coordinate(point.at(0), x)
-            || !coordinate(point.at(1), y))
+        if (point.size() != 2 || !coordinate(point.at(0), x) || !coordinate(point.at(1), y))
             return QStringLiteral("points must be pairs of map coordinates [x, y]");
         points.append(QPoint(x, y));
         bounds |= QRect(x, y, 1, 1);
@@ -227,8 +225,8 @@ QString readItems(const QJsonObject &source, QVector<AiOperation> &operations)
     for (const QJsonValue &value : items) {
         const QJsonArray item = value.toArray();
         int id = 0, x = 0, y = 0;
-        if (item.size() != 3 || !wholeNumber(item.at(0), 1, 65535, id)
-            || !coordinate(item.at(1), x) || !coordinate(item.at(2), y))
+        if (item.size() != 3 || !wholeNumber(item.at(0), 1, 65535, id) || !coordinate(item.at(1), x)
+            || !coordinate(item.at(2), y))
             return QStringLiteral("each entry of items must be [id, x, y] in whole numbers");
         AiOperation operation;
         operation.type = QStringLiteral("add_item");

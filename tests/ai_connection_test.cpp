@@ -879,8 +879,9 @@ void AiConnectionTest::countsFromOrigin()
     QCOMPARE(itemIds(*m_map, 40, 50), (QVector<int>{Dirt, Wall}));
     QCOMPARE(itemIds(*m_map, 41, 50), (QVector<int>{Dirt, Gem}));
 
-    arguments.insert("operations", QJsonArray{operation("set_ground", -2, -1, 1, 1, Dirt),
-        QJsonObject{{"type", "add_items"}, {"z", 7}, {"items", QJsonArray{QJsonArray{Gem, -2, -1}}}}});
+    arguments.insert("operations",
+        QJsonArray{operation("set_ground", -2, -1, 1, 1, Dirt),
+            QJsonObject{{"type", "add_items"}, {"z", 7}, {"items", QJsonArray{QJsonArray{Gem, -2, -1}}}}});
     m_connection->callTool("propose_changes", arguments);
     m_connection->applyProposal();
     QCOMPARE(itemIds(*m_map, 38, 49), (QVector<int>{Dirt, Gem}));

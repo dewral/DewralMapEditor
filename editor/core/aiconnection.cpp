@@ -492,11 +492,13 @@ QJsonObject AiConnection::proposeChanges(const QJsonObject &arguments)
     const QJsonArray notes = result.value(QStringLiteral("notes")).toArray();
     if (!notes.isEmpty()) text += QStringLiteral(" Check these:");
     for (const QJsonValue &note : notes) text += QStringLiteral("\n- ") + note.toString();
-    if (options.draft)
+    if (options.draft) {
+        addActivity(tr("Worked on a draft: %1").arg(summary));
         return Mcp::textResult(text
             + QStringLiteral(
                 "\nThis is a draft that only you see. view_map and check_access use it. Correct it "
                 "with extend true, and show it to the user with draft false."));
+    }
 
     m_proposalState = ProposalState::Waiting;
     m_proposalSummary = summary;

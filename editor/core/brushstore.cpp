@@ -688,29 +688,29 @@ int BrushStore::computeCarpetItem(
 
     QString alignment = QStringLiteral("center");
     if (!n && !w && (e || s))
-        alignment = QStringLiteral("cnw");
-    else if (!n && !e && (w || s))
-        alignment = QStringLiteral("cne");
-    else if (!s && !e && (w || n))
         alignment = QStringLiteral("cse");
-    else if (!s && !w && (e || n))
+    else if (!n && !e && (w || s))
         alignment = QStringLiteral("csw");
+    else if (!s && !e && (w || n))
+        alignment = QStringLiteral("cnw");
+    else if (!s && !w && (e || n))
+        alignment = QStringLiteral("cne");
     else if (!n && (w || e))
-        alignment = QStringLiteral("n");
-    else if (!e && (n || s))
-        alignment = QStringLiteral("e");
-    else if (!s && (w || e))
         alignment = QStringLiteral("s");
-    else if (!w && (n || s))
+    else if (!e && (n || s))
         alignment = QStringLiteral("w");
+    else if (!s && (w || e))
+        alignment = QStringLiteral("n");
+    else if (!w && (n || s))
+        alignment = QStringLiteral("e");
     else if (n && w && !nw)
-        alignment = QStringLiteral("dnw");
-    else if (n && e && !ne)
-        alignment = QStringLiteral("dne");
-    else if (s && e && !se)
         alignment = QStringLiteral("dse");
-    else if (s && w && !sw)
+    else if (n && e && !ne)
         alignment = QStringLiteral("dsw");
+    else if (s && e && !se)
+        alignment = QStringLiteral("dnw");
+    else if (s && w && !sw)
+        alignment = QStringLiteral("dne");
     return pickConnectedItem(*it, alignment, QStringLiteral("center"));
 }
 

@@ -974,6 +974,16 @@ private:
     void processPointerMove(const QPointF &position, bool hoverOnly);
     const OtbmTile *currentFloorTileAt(int x, int y) const;
     bool dungeonTileProtected(int x, int y, int z) const;
+    struct ItemSubtypeRules {
+        bool editable = false;
+        bool charges = false;
+        bool fluid = false;
+        int minimum = 0;
+        int maximum = 255;
+        int value = 0;
+    };
+    ItemSubtypeRules itemSubtypeRules(const OtbmMapItem &item) const;
+    bool setItemSubtypeAt(int x, int y, int z, int index, int value);
     QVariantMap itemContextInfo(const OtbmMapItem &item, int index,
                                 int x, int y, int z) const;
     void applyRubberBand();

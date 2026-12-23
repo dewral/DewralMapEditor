@@ -18,6 +18,12 @@ constexpr int Grass = 100;
 constexpr int Dirt = 101;
 constexpr int Wall = 102;
 constexpr int Gem = 103;
+constexpr int FirstBorder = 104;
+constexpr int NorthWestBorder = FirstBorder + 8;
+constexpr int NorthEastBorder = FirstBorder + 9;
+constexpr int SouthEastBorder = FirstBorder + 10;
+constexpr int SouthWestBorder = FirstBorder + 11;
+constexpr int TallGrass = 116;
 
 void appendU16(QByteArray &data, quint16 value)
 {
@@ -37,12 +43,15 @@ bool writeFile(const QString &path, const QByteArray &contents)
     return file.open(QIODevice::WriteOnly) && file.write(contents) == contents.size();
 }
 
-/** Writes a synthetic 8.60 client with two grounds, a wall and a stackable item, one colour each. */
+/** Writes a synthetic 8.60 client: three grounds, a wall, a stackable item and twelve border pieces. */
 bool writeClient(const QTemporaryDir &directory)
 {
-    const QList<QByteArray> flags{QByteArray("\0\x64\0", 3), QByteArray("\0\x64\0", 3), "\x02", "\x05"};
-    const QList<QColor> colors{
-        QColor(0, 160, 0), QColor(120, 80, 40), QColor(150, 150, 150), QColor(200, 0, 60)};
+    const QByteArray ground("\0\x64\0", 3);
+    QList<QByteArray> flags{ground, ground, "\x02", "\x05"};
+    QList<QColor> colors{QColor(0, 160, 0), QColor(120, 80, 40), QColor(150, 150, 150), QColor(200, 0, 60)};
+    flags += QList<QByteArray>(TallGrass - FirstBorder, "\x01");
+    flags.append(ground);
+    colors += QList<QColor>(flags.size() - colors.size(), QColor(0, 200, 0));
     QByteArray dat, otb("OTBI"), spr;
     appendU32(dat, 0x12345678);
     appendU16(dat, static_cast<quint16>(99 + flags.size()));
@@ -80,6 +89,25 @@ bool writeClient(const QTemporaryDir &directory)
                            "<item id=\"102\" name=\"stone wall\"/><item id=\"103\" name=\"ruby\"/></items>";
     return writeFile(directory.filePath("Tibia.dat"), dat) && writeFile(directory.filePath("Tibia.spr"), spr)
         && writeFile(directory.filePath("items.otb"), otb) && writeFile(directory.filePath("items.xml"), xml);
+}
+
+/** Grass borders every other ground; each piece is a separate item in the order used by BrushStore. */
+bool writeBrushes(const QTemporaryDir &directory)
+{
+    return writeFile(directory.filePath("brushes.json"), R"({
+        "borders": {"1": [0, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115]},
+        "grounds": {
+            "grass": {"zorder": 2, "lookid": 100, "items": [[100, 3], [116, 1], [60000, 5]],
+                      "borders": [{"align": "outer", "to": "*", "border": "1"}]},
+            "dirt": {"zorder": 1, "lookid": 101, "items": [[101, 1]], "borders": []}},
+        "carpets": {"rug": {"lookid": 103, "items": {"center": [[103, 1]], "n": [[60000, 1]]}}},
+        "tables": {"desk": {"lookid": 102, "items": {"alone": [[102, 1]]}}}})");
+}
+
+QJsonObject paint(const char *brush, int x, int y, int width, int height)
+{
+    return {{"type", "set_ground"}, {"brush", brush}, {"x", x}, {"y", y}, {"z", 7}, {"width", width},
+        {"height", height}};
 }
 
 QJsonObject operation(const char *type, int x, int y, int width, int height, int itemId = 0)
@@ -174,9 +202,22 @@ private slots:
     void refusesOutdatedProposal();
     void dropsProposalWithDocument();
     void readOnlyAndAutomaticModes();
+    void listsBrushes();
+    void paintsGroundWithBrushChances();
+    void addsBorders();
+    void keepsHandmadeBorders();
+    void keepsBordersInsideLimits();
     void bridgeProgram();
 
 private:
+    void useBrushes()
+    {
+        m_view->setBrushStore(&m_borderBrushes);
+        m_connection = std::make_unique<AiConnection>(&m_borderBrushes);
+        m_connection->setMapView(m_view.get());
+        m_connection->setSelectionOnly(false);
+    }
+
     QJsonObject propose(const QJsonArray &operations)
     {
         return m_connection->callTool("propose_changes", proposal(operations));
@@ -188,6 +229,7 @@ private:
     SprReader m_spr;
     ItemsXmlReader m_xml;
     BrushStore m_brushes;
+    BrushStore m_borderBrushes;
     std::unique_ptr<OtbmReader> m_map;
     std::unique_ptr<SelectableMapView> m_view;
     std::unique_ptr<AiConnection> m_connection;
@@ -202,7 +244,8 @@ void AiConnectionTest::initTestCase()
     QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, m_directory.path());
     qputenv("DME_MCP_SERVER", "dme-ai-test-" + QByteArray::number(QCoreApplication::applicationPid()));
 
-    QVERIFY(writeClient(m_directory));
+    QVERIFY(writeClient(m_directory) && writeBrushes(m_directory));
+    QVERIFY(m_borderBrushes.loadForDir(m_directory.path()));
     m_dat.setClientVersion(860);
     m_otb.setDatReader(&m_dat);
     m_otb.setItemsXml(&m_xml);
@@ -512,6 +555,94 @@ void AiConnectionTest::readOnlyAndAutomaticModes()
     m_connection->setMode("anything");
     QCOMPARE(m_connection->mode(), "auto");
     QCOMPARE(AiConnection(&m_brushes).mode(), "auto");
+}
+
+void AiConnectionTest::listsBrushes()
+{
+    useBrushes();
+    const auto list = [&](const QJsonObject &arguments) {
+        return text(m_connection->callTool("list_brushes", arguments)).section('\n', 1);
+    };
+    QCOMPARE(list({}),
+        "ground \"dirt\": 101=100%\nground \"grass\": 100=75% 116=25%\ncarpet \"rug\": center=103\n"
+        "table \"desk\": alone=102");
+    QCOMPARE(list({{"kind", "border"}}),
+        "border \"grass\": placed on any other ground next to it: n=104 e=105 s=106 w=107 cnw=108 cne=109 "
+        "csw=110 cse=111 dnw=112 dne=113 dse=114 dsw=115");
+}
+
+void AiConnectionTest::paintsGroundWithBrushChances()
+{
+    useBrushes();
+    const QJsonObject result = propose({paint("grass", 50, 50, 50, 50)});
+    QVERIFY2(text(result).startsWith("2500 tiles change."), qPrintable(text(result)));
+    QCOMPARE(m_connection->applyProposal(), QString());
+    int tall = 0;
+    for (int y = 50; y < 100; ++y)
+        for (int x = 50; x < 100; ++x) {
+            const QVector<int> ids = itemIds(*m_map, x, y);
+            QVERIFY(ids == QVector<int>{Grass} || ids == QVector<int>{TallGrass});
+            tall += ids.first() == TallGrass;
+        }
+    QVERIFY2(tall > 500 && tall < 750, qPrintable(QString::number(tall)));
+    QVERIFY(text(propose({paint("lava", 50, 50, 1, 1)})).contains("no ground brush \"lava\""));
+}
+
+void AiConnectionTest::addsBorders()
+{
+    useBrushes();
+    const int undoCount = m_map->undoCount();
+    propose({paint("dirt", 11, 11, 2, 2)});
+    QCOMPARE(itemIds(*m_map, 11, 11), QVector<int>{Grass});
+    QCOMPARE(m_connection->applyProposal(), QString());
+    QCOMPARE(itemIds(*m_map, 11, 11), (QVector<int>{Dirt, NorthWestBorder}));
+    QCOMPARE(itemIds(*m_map, 12, 11), (QVector<int>{Dirt, NorthEastBorder}));
+    QCOMPARE(itemIds(*m_map, 12, 12), (QVector<int>{Dirt, SouthEastBorder}));
+    QCOMPARE(itemIds(*m_map, 11, 12), (QVector<int>{Dirt, SouthWestBorder}));
+    QCOMPARE(itemIds(*m_map, 10, 10), QVector<int>{Grass});
+    QCOMPARE(m_map->undoCount(), undoCount + 1);
+
+    QVERIFY(text(propose({operation("clear_items", 11, 11, 2, 2)})).contains("change nothing"));
+
+    propose({operation("set_ground", 11, 11, 2, 2, Grass)});
+    m_connection->applyProposal();
+    QCOMPARE(itemIds(*m_map, 11, 11), QVector<int>{Grass});
+    m_map->undo();
+    m_map->undo();
+    QCOMPARE(itemIds(*m_map, 11, 11), QVector<int>{Grass});
+}
+
+void AiConnectionTest::keepsHandmadeBorders()
+{
+    useBrushes();
+    const QJsonArray operations{
+        paint("dirt", 11, 11, 2, 2), operation("add_item", 11, 11, 1, 1, FirstBorder)};
+    propose(operations);
+    m_connection->applyProposal();
+    QCOMPARE(itemIds(*m_map, 11, 11), (QVector<int>{Dirt, FirstBorder}));
+    QCOMPARE(itemIds(*m_map, 12, 11), (QVector<int>{Dirt, NorthEastBorder}));
+    m_map->undo();
+
+    QJsonObject withoutBorders = proposal(operations);
+    withoutBorders.insert("borders", false);
+    m_connection->callTool("propose_changes", withoutBorders);
+    m_connection->applyProposal();
+    QCOMPARE(itemIds(*m_map, 12, 11), QVector<int>{Dirt});
+}
+
+void AiConnectionTest::keepsBordersInsideLimits()
+{
+    useBrushes();
+    m_connection->setSelectionOnly(true);
+    m_map->placeItem(13, 11, 7, Dirt, 0, true, true);
+    m_map->placeItem(14, 11, 7, Dirt, 0, false, true);
+    m_view->selectBox(QRect(10, 10, 4, 4));
+    const QJsonObject result = propose({operation("set_ground", 13, 11, 1, 1, Grass)});
+    QVERIFY2(
+        text(result).contains(" 1 tiles next to the change need other borders"), qPrintable(text(result)));
+    m_connection->applyProposal();
+    QCOMPARE(itemIds(*m_map, 13, 11), QVector<int>{Grass});
+    QCOMPARE(itemIds(*m_map, 14, 11), QVector<int>{Dirt});
 }
 
 void AiConnectionTest::bridgeProgram()

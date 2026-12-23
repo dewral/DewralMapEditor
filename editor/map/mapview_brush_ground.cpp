@@ -93,6 +93,17 @@ void MapView::paintOptionalBorderAt(int cx, int cy)
     }
 }
 
+QVector<int> MapView::borderItemsFor(
+    const QString &center, const QStringList &neighbours, bool tileHasOptional) const
+{
+    const bool uniform = std::all_of(
+        neighbours.begin(), neighbours.end(), [&](const QString &name) { return name == center; });
+    if (uniform) return {};
+    QVector<int> borders = m_brushController.store()->computeBorderItems(center, neighbours, tileHasOptional);
+    std::reverse(borders.begin(), borders.end());
+    return borders;
+}
+
 void MapView::recomputeBordersAt(int x, int y, bool force)
 {
     if (!m_brushController.store() || !m_otbm) return;
@@ -107,10 +118,6 @@ void MapView::recomputeBordersAt(int x, int y, bool force)
     neighbours.reserve(8);
     for (int i = 0; i < 8; ++i)
         neighbours << groundBrushNameAt(x + dxs[i], y + dys[i]);
-
-    bool uniform = true;
-    for (const QString &n : neighbours)
-        if (n != center) { uniform = false; break; }
 
     const OtbmTile *tile = currentFloorTileAt(x, y);
     const quint64 optionalKey = selKey(x, y, m_navigationController.floor());
@@ -131,13 +138,7 @@ void MapView::recomputeBordersAt(int x, int y, bool force)
         else m_optionalBorderTiles.remove(optionalKey);
     }
 
-    QVector<int> newBorders;
-    if (!uniform) {
-        newBorders = m_brushController.store()->computeBorderItems(center, neighbours,
-                                                                    tileHasOptional);
-
-        std::reverse(newBorders.begin(), newBorders.end());
-    }
+    const QVector<int> newBorders = borderItemsFor(center, neighbours, tileHasOptional);
 
     std::vector<uint16_t> oldBorders;
     if (tile) {

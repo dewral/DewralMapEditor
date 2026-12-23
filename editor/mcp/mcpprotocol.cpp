@@ -91,13 +91,17 @@ QJsonObject operationSchema()
                 QStringLiteral("clear_items"), QStringLiteral("clear_tile")}));
     properties.insert(QStringLiteral("item_id"),
         integerProperty(QStringLiteral("Server ID for set_ground, add_item and remove_item."), 1, 65535));
+    properties.insert(QStringLiteral("brush"),
+        textProperty(QStringLiteral(
+            "Instead of item_id for set_ground: the name of a ground brush. Each tile gets a random item with "
+            "the chances of the brush. Best for natural ground.")));
     properties.insert(QStringLiteral("item_ids"),
         QJsonObject{{QStringLiteral("type"), QStringLiteral("array")},
             {QStringLiteral("items"), QJsonObject{{QStringLiteral("type"), QStringLiteral("integer")}}},
             {QStringLiteral("description"),
                 QStringLiteral(
                     "Instead of item_id for set_ground and add_item: each tile gets a random one of "
-                    "these server IDs. Use it for natural-looking ground.")}});
+                    "these server IDs, all equally often. Prefer brush for natural ground.")}});
     properties.insert(QStringLiteral("count"),
         integerProperty(
             QStringLiteral("Stack size or fluid type for add_item. Ignored for items without one."), 1, 255));
@@ -154,12 +158,14 @@ QJsonArray Mcp::toolDefinitions()
                     QStringLiteral("height")})),
         tool(QStringLiteral("list_brushes"), QStringLiteral("List brushes"),
             QStringLiteral(
-                "Ground, wall and doodad brushes of the loaded client with their item IDs. Search by "
-                "words such as cave, grass or stone wall."),
+                "Ground, wall, doodad, carpet and table brushes of the loaded client with their item IDs. "
+                "Search by words such as cave, grass or stone wall. Border pieces of ground brushes are "
+                "listed only with kind border."),
             objectSchema(
                 {{QStringLiteral("kind"),
                      textProperty(QStringLiteral("Limits the list to one kind."),
-                         {QStringLiteral("ground"), QStringLiteral("wall"), QStringLiteral("doodad")})},
+                         {QStringLiteral("ground"), QStringLiteral("wall"), QStringLiteral("doodad"),
+                             QStringLiteral("carpet"), QStringLiteral("table"), QStringLiteral("border")})},
                     {QStringLiteral("search"), textProperty(QStringLiteral("Part of the brush name."))}})),
         tool(QStringLiteral("find_items"), QStringLiteral("Find items"),
             QStringLiteral("Items of the loaded client by part of the name or by server ID."),
@@ -184,7 +190,8 @@ QJsonArray Mcp::toolDefinitions()
                 "Shows a set of changes on the user's map as a preview. Operations run in order. In "
                 "\"Ask me first\" mode the user applies or rejects it, so tell the user that it is "
                 "waiting in DME. Tiles outside the selection and protected tiles are skipped and "
-                "counted in the reply. At most 10000 tiles."),
+                "counted in the reply. At most 10000 tiles. Borders between grounds are added "
+                "automatically, so check them with view_map."),
             objectSchema(
                 {{QStringLiteral("summary"),
                      textProperty(QStringLiteral("What changes, in a few words, shown to the user."))},
@@ -192,7 +199,14 @@ QJsonArray Mcp::toolDefinitions()
                         QJsonObject{{QStringLiteral("type"), QStringLiteral("array")},
                             {QStringLiteral("minItems"), 1}, {QStringLiteral("maxItems"), 5000},
                             {QStringLiteral("description"), QStringLiteral("width and height default to 1.")},
-                            {QStringLiteral("items"), operationSchema()}}}},
+                            {QStringLiteral("items"), operationSchema()}}},
+                    {QStringLiteral("borders"),
+                        QJsonObject{{QStringLiteral("type"), QStringLiteral("boolean")},
+                            {QStringLiteral("description"),
+                                QStringLiteral(
+                                    "True by default: after all operations, borders are recalculated where "
+                                    "the ground changed. Tiles where you add or remove border items "
+                                    "yourself keep yours. False leaves all borders to you.")}}}},
                 {QStringLiteral("summary"), QStringLiteral("operations")}),
             false)};
     return tools;

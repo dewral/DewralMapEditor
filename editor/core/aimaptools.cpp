@@ -8,6 +8,7 @@
 #include <QMap>
 #include <QPainter>
 #include <algorithm>
+#include <numeric>
 
 namespace {
 constexpr int kMaxListedBrushes = 150;
@@ -38,10 +39,68 @@ QString joinIds(const MapView &view, QVector<int> ids)
 
 QString groundBrushText(const MapView &view, const BrushStore &brushes, const QString &name)
 {
-    QVector<int> ids;
-    const QVariantList items = brushes.groundBrushEdit(name).value(QStringLiteral("items")).toList();
-    for (const QVariant &item : items) ids.append(item.toMap().value(QStringLiteral("id")).toInt());
-    return joinIds(view, ids);
+    QVector<QPair<int, int>> items = brushes.groundBrushItems(name);
+    items.removeIf([&](const QPair<int, int> &item) { return !inClient(view, item.first); });
+    std::stable_sort(
+        items.begin(), items.end(), [](const auto &a, const auto &b) { return a.second > b.second; });
+    const double total = std::accumulate(
+        items.begin(), items.end(), 0.0, [](double sum, const auto &item) { return sum + item.second; });
+    QStringList texts;
+    for (const auto &[id, chance] : std::as_const(items)) {
+        const int percent = total > 0 ? qRound(100 * chance / total) : 0;
+        const QString share = chance > 0 && percent == 0 ? QStringLiteral("<1") : QString::number(percent);
+        texts.append(QStringLiteral("%1=%2%").arg(id).arg(share));
+    }
+    return texts.join(QLatin1Char(' '));
+}
+
+QString pieceText(const MapView &view, const QString &side, const QVector<int> &ids)
+{
+    const QString text = joinIds(view, ids);
+    return text.isEmpty() ? QString() : QStringLiteral("%1=%2").arg(side, text);
+}
+
+QString connectedBrushText(const MapView &view, const QMap<QString, QVector<int>> &pieces)
+{
+    QStringList texts;
+    for (auto it = pieces.cbegin(); it != pieces.cend(); ++it)
+        texts.append(pieceText(view, it.key(), it.value()));
+    texts.removeAll(QString());
+    return texts.join(QLatin1Char(' '));
+}
+
+/** Lists the border sets of a ground brush, in the piece order used by BrushStore. */
+QString borderBrushText(const MapView &view, const BrushStore &brushes, const QString &name)
+{
+    static const QStringList sides{QString(), QStringLiteral("n"), QStringLiteral("e"), QStringLiteral("s"),
+        QStringLiteral("w"), QStringLiteral("cnw"), QStringLiteral("cne"), QStringLiteral("csw"),
+        QStringLiteral("cse"), QStringLiteral("dnw"), QStringLiteral("dne"), QStringLiteral("dse"),
+        QStringLiteral("dsw")};
+    QStringList sets;
+    const QVariantList blocks = brushes.groundBrushEdit(name).value(QStringLiteral("borders")).toList();
+    for (const QVariant &value : blocks) {
+        const QVariantMap block = value.toMap();
+        const QVariantList tiles = block.value(QStringLiteral("tiles")).toList();
+        QStringList pieces;
+        for (int i = 1; i < std::min(sides.size(), tiles.size()); ++i) {
+            QVector<int> ids;
+            const QVariantList variants = tiles.at(i).toList();
+            for (const QVariant &variant : variants)
+                ids.append(variant.toMap().value(QStringLiteral("id")).toInt());
+            pieces.append(pieceText(view, sides.at(i), ids));
+        }
+        pieces.removeAll(QString());
+        if (pieces.isEmpty()) continue;
+        const QString other = block.value(QStringLiteral("to")).toString();
+        const QString otherText = other.isEmpty() ? QStringLiteral("empty tiles")
+            : other == QLatin1String("*")         ? QStringLiteral("any other ground")
+                                                  : QStringLiteral("\"%1\"").arg(other);
+        const bool outer = block.value(QStringLiteral("align")).toString() == QLatin1String("outer");
+        sets.append((outer ? QStringLiteral("placed on %1 next to it: %2")
+                           : QStringLiteral("placed on itself next to %1: %2"))
+                        .arg(otherText, pieces.join(QLatin1Char(' '))));
+    }
+    return sets.join(QStringLiteral("; "));
 }
 
 /** Lists wall pieces by the neighbours they join, in the bit order used by BrushStore (N, W, E, S). */
@@ -154,14 +213,29 @@ QJsonObject AiMapTools::listBrushes(
         [&](const QString &name) { return wallBrushText(view, brushes, name); });
     add(QStringLiteral("doodad"), brushes.doodadBrushNames(),
         [&](const QString &name) { return joinIds(view, brushes.doodadItemIds(name)); });
+    add(QStringLiteral("carpet"), brushes.carpetBrushNames(),
+        [&](const QString &name) { return connectedBrushText(view, brushes.carpetBrushPieces(name)); });
+    add(QStringLiteral("table"), brushes.tableBrushNames(),
+        [&](const QString &name) { return connectedBrushText(view, brushes.tableBrushPieces(name)); });
+    if (kind == QLatin1String("border"))
+        add(kind, brushes.groundBrushNames(),
+            [&](const QString &name) { return borderBrushText(view, brushes, name); });
 
     if (matches == 0) return Mcp::textResult(QStringLiteral("No brush matches. Try find_items instead."));
     if (matches > kMaxListedBrushes)
         lines.append(QStringLiteral("Shown %1 of %2 brushes. Narrow the list with kind or search.")
                          .arg(kMaxListedBrushes)
                          .arg(matches));
-    lines.prepend(QStringLiteral(
-        "Wall pieces are listed by the neighbouring walls they join, such as WE for a wall running west to east."));
+    lines.prepend(kind == QLatin1String("border")
+            ? QStringLiteral(
+                  "Border pieces are named by where the ground they border lies, seen from the tile that "
+                  "holds the piece: n, e, s and w on one side, dnw and similar on two sides, cnw and similar "
+                  "only at the corner.")
+            : QStringLiteral(
+                  "Percentages of ground items are their share in the brush. Wall pieces are listed by the "
+                  "neighbouring walls they join, such as WE for a wall running west to east. Carpet and table "
+                  "pieces are listed by their place: n is the north edge of a carpet, cnw its north-west "
+                  "corner, dnw an inner corner, center the middle."));
     return Mcp::textResult(lines.join(QLatin1Char('\n')));
 }
 

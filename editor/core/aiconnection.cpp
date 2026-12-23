@@ -430,8 +430,9 @@ QJsonObject AiConnection::proposeChanges(const QJsonObject &arguments)
         = arguments.value(QStringLiteral("summary")).toString().simplified().left(kMaxSummary);
     if (summary.isEmpty()) return Mcp::textResult(QStringLiteral("summary is required."), true);
 
-    const QJsonObject result = m_view->proposeAiChanges(
-        arguments.value(QStringLiteral("operations")).toArray(), {m_selectionOnly, m_protectContent});
+    const QJsonObject result
+        = m_view->proposeAiChanges(arguments.value(QStringLiteral("operations")).toArray(),
+            {m_selectionOnly, m_protectContent}, arguments.value(QStringLiteral("borders")).toBool(true));
     const QString error = result.value(QStringLiteral("error")).toString();
     if (!error.isEmpty()) return Mcp::textResult(error, true);
 
@@ -444,6 +445,11 @@ QJsonObject AiConnection::proposeChanges(const QJsonObject &arguments)
         text += QStringLiteral(" Skipped %1 tiles outside the selection.").arg(m_skippedOutside);
     if (m_skippedProtected > 0)
         text += QStringLiteral(" Skipped %1 protected tiles.").arg(m_skippedProtected);
+    const int skippedBorders = result.value(QStringLiteral("skippedBorders")).toInt();
+    if (skippedBorders > 0)
+        text += QStringLiteral(" %1 tiles next to the change need other borders but are protected or outside "
+                               "the selection. Keep new ground one tile away from such tiles.")
+                    .arg(skippedBorders);
 
     if (m_mode == QLatin1String("auto")) {
         const QString applyError = applyProposal();

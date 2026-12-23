@@ -4,6 +4,7 @@
 #include <QObject>
 #include <QHash>
 #include <QJsonObject>
+#include <QMap>
 #include <QVariantList>
 #include <QVariantMap>
 #include <QSet>
@@ -25,6 +26,8 @@ public:
     int groundBrushLookId(const QString &name) const;
     Q_INVOKABLE QStringList wallBrushNames() const;
     Q_INVOKABLE QStringList doodadBrushNames() const;
+    QStringList carpetBrushNames() const;
+    QStringList tableBrushNames() const;
     QJsonObject generationCatalog() const;
     int revision() const { return m_revision; }
 
@@ -86,6 +89,8 @@ public:
     bool groundBrushHasOptional(const QString &name) const;
 
     int pickGroundItem(const QString &name) const;
+    /** Item IDs of a ground brush, each with its own chance. */
+    QVector<QPair<int, int>> groundBrushItems(const QString &name) const;
 
     bool isManagedBorderItem(int serverId) const { return m_borderItemIds.contains(serverId); }
     int rotatedSelectionBorderItem(int serverId, int quarterTurns) const;
@@ -134,6 +139,10 @@ public:
     Q_INVOKABLE bool isCarpetBrushItem(int serverId) const { return m_carpetByServerId.contains(serverId); }
     int computeCarpetItem(const QString &name, bool nw, bool n, bool ne,
                           bool w, bool e, bool sw, bool s, bool se) const;
+
+    /** Item IDs of a carpet or table brush by alignment, such as "n", "cnw", "center" or "horizontal". */
+    QMap<QString, QVector<int>> carpetBrushPieces(const QString &name) const;
+    QMap<QString, QVector<int>> tableBrushPieces(const QString &name) const;
 
     bool isTableBrush(const QString &name) const { return m_tables.contains(name); }
     QString tableBrushForServerId(int serverId) const { return m_tableByServerId.value(serverId); }
@@ -245,6 +254,7 @@ private:
     QHash<int, QString> m_carpetByServerId;
     QHash<QString, ConnectedDef> m_tables;
     QHash<int, QString> m_tableByServerId;
+    static QMap<QString, QVector<int>> connectedPieces(const ConnectedDef &def);
     int pickConnectedItem(const ConnectedDef &def, const QString &alignment,
                           const QString &fallback) const;
 

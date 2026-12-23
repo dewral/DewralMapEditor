@@ -5,6 +5,7 @@
 #include <QRandomGenerator>
 #include <algorithm>
 #include <cmath>
+#include <random>
 
 namespace {
 constexpr int kMaxProposalTiles = 10000;
@@ -38,7 +39,9 @@ struct AiOperation {
     QString type;
     QRect area;
     int z = 0;
+    QString brush;
     QVector<quint16> itemIds;
+    QVector<int> chances;
     int count = 0;
 };
 
@@ -72,6 +75,11 @@ QString parseOperation(const QJsonObject &source, AiOperation &operation)
     operation.area = QRect(x, y, width, height);
 
     if (operation.type.startsWith(QLatin1String("clear_"))) return {};
+    operation.brush = source.value(QStringLiteral("brush")).toString();
+    if (!operation.brush.isEmpty())
+        return operation.type == QLatin1String("set_ground")
+            ? QString()
+            : QStringLiteral("brush works only with set_ground");
     QJsonArray ids = source.value(QStringLiteral("item_ids")).toArray();
     if (ids.isEmpty()) ids.append(source.value(QStringLiteral("item_id")));
     for (const QJsonValue &value : std::as_const(ids)) {
@@ -82,6 +90,7 @@ QString parseOperation(const QJsonObject &source, AiOperation &operation)
     if (source.contains(QStringLiteral("count"))
         && !wholeNumber(source.value(QStringLiteral("count")), 1, 255, operation.count))
         return QStringLiteral("count must be from 1 to 255");
+    operation.chances.fill(1, operation.itemIds.size());
     return {};
 }
 
@@ -119,6 +128,77 @@ bool MapView::inAiEditArea(int x, int y, int z) const
         || (z == m_selectionController.selectedBoxFloor && m_selectionController.selectedBox.contains(x, y));
 }
 
+bool MapView::aiMayEdit(int x, int y, int z, const AiLimits &limits) const
+{
+    if (limits.selectionOnly && !inAiEditArea(x, y, z)) return false;
+    const OtbmTile *tile = m_otbm->tileAt(x, y, z);
+    return !limits.protectContent || !tile || !hasProtectedContent(*tile);
+}
+
+int MapView::stageAiBorders(QHash<quint64, OtbmTile> &staged, const QSet<quint64> &cleared,
+    const QSet<quint64> &handmade, const AiLimits &limits) const
+{
+    const BrushStore *store = m_brushController.store();
+    if (!store || !store->hasData()) return 0;
+    const auto groundBrush = [&](const OtbmTile *tile) {
+        const int id = groundServerIdAt(tile);
+        return id > 0 ? store->groundBrushForServerId(id) : QString();
+    };
+    const auto currentTile = [&](int x, int y, int z) {
+        const auto tile = staged.constFind(selKey(x, y, z));
+        return tile != staged.cend() ? &*tile : m_otbm->tileAt(x, y, z);
+    };
+    const QRect mapArea(0, 0, m_otbm->width(), m_otbm->height());
+
+    QSet<quint64> candidates = cleared;
+    for (auto it = staged.cbegin(); it != staged.cend(); ++it) {
+        if (groundBrush(&*it) == groundBrush(m_otbm->tileAt(it->x, it->y, it->z))) continue;
+        for (int y = it->y - 1; y <= it->y + 1; ++y)
+            for (int x = it->x - 1; x <= it->x + 1; ++x)
+                if (mapArea.contains(x, y)) candidates.insert(selKey(x, y, it->z));
+    }
+    candidates.subtract(handmade);
+
+    int skipped = 0;
+    for (const quint64 key : std::as_const(candidates)) {
+        const int x = selX(key), y = selY(key), z = selZ(key);
+        const OtbmTile *tile = currentTile(x, y, z);
+        QStringList neighbours;
+        for (int dy = -1; dy <= 1; ++dy)
+            for (int dx = -1; dx <= 1; ++dx)
+                if (dx || dy) neighbours.append(groundBrush(currentTile(x + dx, y + dy, z)));
+
+        QVector<int> before;
+        bool optional = m_optionalBorderTiles.contains(key);
+        if (tile)
+            for (const OtbmMapItem &item : tile->items) {
+                if (store->isManagedBorderItem(item.server_id)) before.append(item.server_id);
+                optional |= store->isOptionalBorderItem(item.server_id);
+            }
+        QVector<int> after = borderItemsFor(groundBrush(tile), neighbours, optional);
+        after.removeIf([this](int id) { return m_otb->clientIdForServerId(id) <= 0; });
+        if (after == before) continue;
+        if (!aiMayEdit(x, y, z, limits)) {
+            ++skipped;
+            continue;
+        }
+
+        OtbmTile bordered = tile ? *tile : OtbmTile{};
+        bordered.x = static_cast<uint16_t>(x);
+        bordered.y = static_cast<uint16_t>(y);
+        bordered.z = static_cast<uint8_t>(z);
+        auto &items = bordered.items;
+        for (int i = static_cast<int>(items.size()) - 1; i >= 0; --i)
+            if (store->isManagedBorderItem(items[static_cast<size_t>(i)].server_id))
+                items.erase(items.begin() + i);
+        int index = !items.empty() && itemCategory(items[0].server_id) == 0 ? 1 : 0;
+        for (int id : std::as_const(after))
+            items.insert(items.begin() + index++, m_otbm->makeItem(static_cast<uint16_t>(id)));
+        staged.insert(key, std::move(bordered));
+    }
+    return skipped;
+}
+
 bool MapView::hasProtectedContent(const OtbmTile &tile)
 {
     return tile.is_house || !tile.zone_ids.empty() || !tile.creature_name.isEmpty() || tile.spawn_radius > 0
@@ -126,7 +206,8 @@ bool MapView::hasProtectedContent(const OtbmTile &tile)
             tile.items.begin(), tile.items.end(), [](const OtbmMapItem &item) { return bool(item.extra); });
 }
 
-QJsonObject MapView::proposeAiChanges(const QJsonArray &operations, const AiLimits &limits)
+QJsonObject MapView::proposeAiChanges(
+    const QJsonArray &operations, const AiLimits &limits, bool automaticBorders)
 {
     if (!m_otbm || !m_otbm->isLoaded() || !m_otb || !m_otb->isLoaded())
         return failure(QStringLiteral("No map with a client is open in DME."));
@@ -144,10 +225,22 @@ QJsonObject MapView::proposeAiChanges(const QJsonArray &operations, const AiLimi
 
     std::lock_guard<std::recursive_mutex> lock(m_dataMutex);
     QHash<quint64, OtbmTile> staged;
-    QSet<quint64> outside, protectedTiles;
+    QSet<quint64> outside, protectedTiles, cleared, handmadeBorders;
+    const BrushStore *store = m_brushController.store();
     for (int index = 0; index < operations.size(); ++index) {
         AiOperation operation;
         QString error = parseOperation(operations.at(index).toObject(), operation);
+        if (error.isEmpty() && !operation.brush.isEmpty()) {
+            if (store)
+                for (const auto &[id, chance] : store->groundBrushItems(operation.brush)) {
+                    if (chance <= 0 || m_otb->clientIdForServerId(id) <= 0) continue;
+                    operation.itemIds.append(static_cast<quint16>(id));
+                    operation.chances.append(chance);
+                }
+            if (operation.itemIds.isEmpty())
+                error = QStringLiteral("there is no ground brush \"%1\" in this client, use list_brushes")
+                            .arg(operation.brush);
+        }
         for (quint16 id : std::as_const(operation.itemIds)) {
             if (!error.isEmpty() || operation.type == QLatin1String("remove_item")) break;
             const bool ground = itemCategory(id) == 0;
@@ -166,6 +259,11 @@ QJsonObject MapView::proposeAiChanges(const QJsonArray &operations, const AiLimi
         if (!error.isEmpty())
             return failure(
                 QStringLiteral("Operation %1: %2. Nothing was proposed.").arg(index + 1).arg(error));
+
+        const bool editsBorders = store
+            && std::any_of(operation.itemIds.begin(), operation.itemIds.end(),
+                [store](quint16 id) { return store->isManagedBorderItem(id); });
+        std::discrete_distribution<int> pickItem(operation.chances.begin(), operation.chances.end());
 
         for (int y = operation.area.top(); y <= operation.area.bottom(); ++y)
             for (int x = operation.area.left(); x <= operation.area.right(); ++x) {
@@ -190,6 +288,8 @@ QJsonObject MapView::proposeAiChanges(const QJsonArray &operations, const AiLimi
                     copy.z = static_cast<uint8_t>(operation.z);
                     tile = staged.insert(key, std::move(copy));
                 }
+                if (editsBorders) handmadeBorders.insert(key);
+                if (operation.type == QLatin1String("clear_items")) cleared.insert(key);
                 auto &items = tile->items;
                 const auto eraseItems = [&items](auto matches) {
                     for (int i = static_cast<int>(items.size()) - 1; i >= 0; --i)
@@ -203,8 +303,7 @@ QJsonObject MapView::proposeAiChanges(const QJsonArray &operations, const AiLimi
                     eraseItems(
                         [&](const OtbmMapItem &item) { return operation.itemIds.contains(item.server_id); });
                 } else {
-                    const quint16 id = operation.itemIds.at(
-                        QRandomGenerator::global()->bounded(static_cast<int>(operation.itemIds.size())));
+                    const quint16 id = operation.itemIds.at(pickItem(*QRandomGenerator::global()));
                     OtbmMapItem item = m_otbm->makeItem(id);
                     item.is_ground = itemCategory(id) == 0;
                     if (operation.count > 0 && item.has_subtype_attribute)
@@ -224,6 +323,9 @@ QJsonObject MapView::proposeAiChanges(const QJsonArray &operations, const AiLimi
             }
     }
 
+    const int skippedBorders
+        = automaticBorders ? stageAiBorders(staged, cleared, handmadeBorders, limits) : 0;
+
     auto proposal = std::make_unique<AiProposal>();
     for (auto it = staged.begin(); it != staged.end(); ++it) {
         const OtbmTile *current = m_otbm->tileAt(it->x, it->y, it->z);
@@ -236,7 +338,8 @@ QJsonObject MapView::proposeAiChanges(const QJsonArray &operations, const AiLimi
         proposal->tiles.push_back(*it);
     }
     QJsonObject result{{QStringLiteral("skippedOutside"), outside.size()},
-        {QStringLiteral("skippedProtected"), protectedTiles.size()}};
+        {QStringLiteral("skippedProtected"), protectedTiles.size()},
+        {QStringLiteral("skippedBorders"), skippedBorders}};
     if (proposal->tiles.empty()) {
         result.insert(QStringLiteral("error"),
             QStringLiteral(

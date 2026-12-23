@@ -664,6 +664,24 @@ int BrushStore::doorBrushItem(int wallServerId, int exampleDoorId) const
     return fallback;
 }
 
+QMap<QString, QVector<int>> BrushStore::connectedPieces(const ConnectedDef &def)
+{
+    QMap<QString, QVector<int>> pieces;
+    for (auto it = def.align.cbegin(); it != def.align.cend(); ++it)
+        for (const auto &item : it->items) pieces[it.key()].append(item.first);
+    return pieces;
+}
+
+QMap<QString, QVector<int>> BrushStore::carpetBrushPieces(const QString &name) const
+{
+    return connectedPieces(m_carpets.value(name));
+}
+
+QMap<QString, QVector<int>> BrushStore::tableBrushPieces(const QString &name) const
+{
+    return connectedPieces(m_tables.value(name));
+}
+
 int BrushStore::pickConnectedItem(
     const ConnectedDef &def, const QString &alignment, const QString &fallback) const
 {
@@ -1016,6 +1034,20 @@ static QString borderKeyFor(const QString &name, const QString &to, const QStrin
 QStringList BrushStore::doodadBrushNames() const
 {
     QStringList names = m_doodads.keys();
+    names.sort(Qt::CaseInsensitive);
+    return names;
+}
+
+QStringList BrushStore::carpetBrushNames() const
+{
+    QStringList names = m_carpets.keys();
+    names.sort(Qt::CaseInsensitive);
+    return names;
+}
+
+QStringList BrushStore::tableBrushNames() const
+{
+    QStringList names = m_tables.keys();
     names.sort(Qt::CaseInsensitive);
     return names;
 }
@@ -1459,6 +1491,17 @@ int BrushStore::computeWallItem(const QString &name, bool n, bool w, bool e, boo
         if (!node.items.isEmpty()) return pickWallFromNode(node);
     }
     return 0;
+}
+
+QVector<QPair<int, int>> BrushStore::groundBrushItems(const QString &name) const
+{
+    QVector<QPair<int, int>> items;
+    int previous = 0;
+    for (const auto &[id, cumulative] : m_grounds.value(name).items) {
+        items.append({id, cumulative - previous});
+        previous = cumulative;
+    }
+    return items;
 }
 
 int BrushStore::pickGroundItem(const QString &name) const

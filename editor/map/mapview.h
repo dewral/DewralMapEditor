@@ -778,10 +778,11 @@ public:
     static bool hasProtectedContent(const OtbmTile &tile);
     /**
      * Stages AI operations on copies of the current tiles and shows them as a preview, replacing the
-     * previous proposal. The map is not modified. Returns {tiles, skippedOutside, skippedProtected}
-     * or {error}.
+     * previous proposal. The map is not modified. With automaticBorders, borders are recalculated where
+     * the ground changed. Returns {tiles, skippedOutside, skippedProtected, skippedBorders} or {error}.
      */
-    QJsonObject proposeAiChanges(const QJsonArray &operations, const AiLimits &limits);
+    QJsonObject proposeAiChanges(
+        const QJsonArray &operations, const AiLimits &limits, bool automaticBorders = true);
     bool aiProposalActive() const { return bool(m_aiProposal); }
     bool aiProposalShown() const { return m_aiProposal && m_aiProposal->shown; }
     QVariantMap aiProposalArea() const;
@@ -945,6 +946,13 @@ private:
     std::shared_ptr<const std::vector<QuadRef>> luaPreviewChunkQuads(int z,quint64 key);
     void showPreviewTiles(const std::vector<OtbmTile> &tiles);
     bool inAiEditArea(int x, int y, int z) const;
+    bool aiMayEdit(int x, int y, int z, const AiLimits &limits) const;
+    /**
+     * Recalculates borders on staged tiles whose ground changed, on their neighbours and on the tiles in
+     * cleared, except those in handmade. Returns how many tiles need other borders but may not be edited.
+     */
+    int stageAiBorders(QHash<quint64, OtbmTile> &staged, const QSet<quint64> &cleared,
+        const QSet<quint64> &handmade, const AiLimits &limits) const;
 
     void collectFloorChunkQuads(int z, quint64 chunkKey, std::vector<QuadRef> &out,
                                 bool *animated = nullptr);
@@ -1038,6 +1046,9 @@ private:
     bool m_pathPreserveGround = true;
 
     void recomputeBordersAt(int x, int y, bool force = false);
+    /** Border items from bottom to top for a ground brush and its eight neighbours, row by row. */
+    QVector<int> borderItemsFor(
+        const QString &center, const QStringList &neighbours, bool tileHasOptional) const;
 
     void paintWallBrushAt(int cx, int cy);
 

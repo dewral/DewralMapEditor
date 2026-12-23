@@ -45,13 +45,25 @@ spawns, zones, towns and waypoints.
 | `get_map_info` | Map name and size, visible area, permissions, state of the last proposal |
 | `get_selection` | The selected area |
 | `read_area` | Item stacks in up to 2500 tiles |
-| `list_brushes` | Ground, wall and doodad brushes with their item IDs |
+| `list_brushes` | Ground, wall, doodad, carpet and table brushes with their item IDs, and the border pieces of ground brushes |
 | `find_items` | Items by name or server ID |
 | `view_map` | A picture of up to 64 × 64 tiles on one floor, with or without the proposal |
 | `propose_changes` | Ground, items and clearing on up to 10000 tiles |
 
-Borders are not added automatically yet. Use **Borderize Selection** after
-applying a proposal.
+### Ground and borders
+
+`propose_changes` can paint ground by brush name. DME then picks each tile with
+the chances of the brush, as when you paint by hand.
+
+Borders are part of the proposal, so you see them before **Apply**. DME
+recalculates them where the ground changed and on the tiles around it. Tiles where
+the AI places or removes border pieces itself keep its version, and the AI can turn
+automatic borders off for a proposal. Borders follow the same limits as other
+changes: outside the selection and on protected tiles they stay as they were, and
+the AI is told how many tiles that concerns.
+
+Walls, carpets and tables do not join automatically. The AI gets their pieces from
+`list_brushes`.
 
 ## Privacy
 
@@ -78,6 +90,8 @@ Design decisions:
   (2024-11-05 to 2025-11-25) and the stateless 2026-07-28 revision.
 - **Proposals are staged on copies of the current tiles,** so attributes of items
   that stay are kept. They use the same preview as the Lua generators.
+- **DME picks ground items and borders, not the AI.** They come from the same brush
+  rules as painting by hand, and the AI does not have to calculate them.
 
 One DME window at a time can use the connection.
 

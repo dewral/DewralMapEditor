@@ -5,7 +5,7 @@ cmake_minimum_required(VERSION 3.24)
 set(QT_CREATOR_SKIP_VCPKG_SETUP ON CACHE BOOL
     "Disable Qt Creator package-manager auto setup" FORCE)
 
-project(DewralMapEditor VERSION 1.1.75 LANGUAGES C CXX)
+project(DewralMapEditor VERSION 1.1.76 LANGUAGES C CXX)
 
 if(MSVC AND CMAKE_GENERATOR MATCHES "Visual Studio")
     add_compile_options(/MP)
@@ -169,6 +169,12 @@ add_executable(DewralMapEditor
     editor/core/aimapassistant.h
     editor/core/aispritestudio.cpp
     editor/core/aispritestudio.h
+    editor/core/aiconnection.cpp
+    editor/core/aiconnection.h
+    editor/core/aimaptools.cpp
+    editor/core/aimaptools.h
+    editor/mcp/mcpprotocol.cpp
+    editor/mcp/mcpprotocol.h
     editor/core/brushstore.cpp
     editor/core/brushstore.h
     editor/core/tilesetstore.cpp
@@ -208,6 +214,7 @@ add_executable(DewralMapEditor
     editor/core/tilemapgenbridge.h
     editor/map/mapview_tmg.cpp
     editor/map/mapview_lua.cpp
+    editor/map/mapview_ai.cpp
     editor/map/mapview_edit.cpp
     editor/map/mapview_brush_core.cpp
     editor/map/mapview_brush_ground.cpp
@@ -309,6 +316,7 @@ qt_add_qml_module(DewralMapEditor
         editor/core/tilemapgenprofiles.h
         editor/core/aimapassistant.h
         editor/core/aispritestudio.h
+        editor/core/aiconnection.h
         editor/map/mapview.h
         editor/map/maprhiview.h
         editor/map/minimapview.h
@@ -335,7 +343,7 @@ qt_add_qml_module(DewralMapEditor
         libs/otformats/itemsxmlreader.h
 )
 
-target_include_directories(DewralMapEditor PRIVATE editor/core editor/map editor/preview)
+target_include_directories(DewralMapEditor PRIVATE editor/core editor/map editor/mcp editor/preview)
 
 target_compile_definitions(DewralMapEditor PRIVATE
     DME_VERSION="${PROJECT_VERSION}")
@@ -455,6 +463,10 @@ if(BUILD_TESTING)
             -platform "$<IF:$<PLATFORM_ID:Windows>,windows,offscreen>"
             -input "${CMAKE_SOURCE_DIR}/tests/qml/tst_search_results.qml"
             -import "${CMAKE_SOURCE_DIR}/tests/qml/imports")
+        add_test(NAME ai_connection_qml COMMAND tibia_ui_qml_test
+            -platform "$<IF:$<PLATFORM_ID:Windows>,windows,offscreen>"
+            -input "${CMAKE_SOURCE_DIR}/tests/qml/tst_ai_connection.qml"
+            -import "${CMAKE_SOURCE_DIR}/tests/qml/imports")
         add_test(NAME save_feedback_qml COMMAND tibia_ui_qml_test
             -platform "$<IF:$<PLATFORM_ID:Windows>,windows,offscreen>"
             -input "${CMAKE_SOURCE_DIR}/tests/qml/tst_save_feedback.qml"
@@ -475,7 +487,7 @@ if(BUILD_TESTING)
             -platform "${_dme_theme_test_platform}"
             -input "${CMAKE_SOURCE_DIR}/tests/qml/tst_object_pending_drafts.qml"
             -import "${CMAKE_SOURCE_DIR}/tests/qml/imports")
-        set_tests_properties(tibia_ui_qml classic_panels_qml search_results_qml save_feedback_qml item_properties_teleport_qml container_dialog_qml animation_preview_qml object_pending_drafts_qml PROPERTIES
+        set_tests_properties(tibia_ui_qml classic_panels_qml search_results_qml ai_connection_qml save_feedback_qml item_properties_teleport_qml container_dialog_qml animation_preview_qml object_pending_drafts_qml PROPERTIES
             WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
             ENVIRONMENT "QT_QUICK_CONTROLS_STYLE=Basic;QT_QUICK_BACKEND=software"
             ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>"
@@ -831,6 +843,33 @@ if(BUILD_TESTING)
         set_tests_properties(map_creature_refresh map_creature_direction map_view_position map_item_locations map_rubber_band map_raw_erase PROPERTIES ENVIRONMENT
             "QT_QPA_PLATFORM=minimal;QT_QPA_PLATFORM_PLUGIN_PATH=$<TARGET_FILE_DIR:Qt6::QWindowsIntegrationPlugin>")
     endif()
+    add_executable(ai_connection_test EXCLUDE_FROM_ALL
+        tests/ai_connection_test.cpp
+        editor/core/aiconnection.cpp
+        editor/core/aiconnection.h
+        editor/core/aimaptools.cpp
+        editor/core/brushstore.cpp
+        editor/core/creaturestore.cpp
+        editor/core/doodadimage.cpp
+        editor/core/generationlibrary.cpp
+        editor/core/generationlibrary.h
+        editor/core/mapgeneration.cpp
+        editor/core/proceduralgeneration.cpp
+        editor/core/rawmapgeneration.cpp
+        editor/mcp/mcpprotocol.cpp
+        editor/preview/ingamepreviewscene.cpp
+        tests/preview772.qrc
+        ${_dme_creature_refresh_sources})
+    target_include_directories(ai_connection_test PRIVATE
+        libs/otformats editor/map editor/core editor/mcp)
+    target_link_libraries(ai_connection_test PRIVATE
+        OTFormats DmeLuaScripts Qt6::Quick Qt6::Concurrent Qt6::Network Qt6::Test)
+    target_compile_definitions(ai_connection_test PRIVATE
+        DME_MCP_PROGRAM="$<TARGET_FILE:dme-mcp>")
+    add_dependencies(ai_connection_test dme-mcp)
+    add_test(NAME ai_connection COMMAND ai_connection_test -platform offscreen)
+    set_tests_properties(ai_connection PROPERTIES TIMEOUT 60
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
     add_executable(activity_service_test EXCLUDE_FROM_ALL tests/activity_service_test.cpp editor/core/activityservice.cpp editor/core/documentmanager.cpp)
     target_include_directories(activity_service_test PRIVATE editor/core libs/otformats)
     target_link_libraries(activity_service_test PRIVATE OTFormats Qt6::Core Qt6::Network Qt6::Sql Qt6::Qml)
@@ -908,6 +947,20 @@ endif()
 
 set(DME_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}/dist" CACHE PATH
     "Directory used for the built application and deployed Qt runtime")
+
+# Started by AI apps over stdio; relays their MCP tool calls to the running editor.
+add_executable(dme-mcp
+    editor/mcp/main.cpp
+    editor/mcp/mcpprotocol.cpp
+    editor/mcp/mcpprotocol.h)
+target_compile_features(dme-mcp PRIVATE cxx_std_20)
+target_compile_definitions(dme-mcp PRIVATE DME_VERSION="${PROJECT_VERSION}")
+target_link_libraries(dme-mcp PRIVATE Qt6::Core Qt6::Network)
+set_target_properties(dme-mcp PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${DME_RUNTIME_OUTPUT_DIRECTORY}"
+    RUNTIME_OUTPUT_DIRECTORY_DEBUG "${DME_RUNTIME_OUTPUT_DIRECTORY}"
+    RUNTIME_OUTPUT_DIRECTORY_RELEASE "${DME_RUNTIME_OUTPUT_DIRECTORY}")
+add_dependencies(DewralMapEditor dme-mcp)
 
 set_target_properties(DewralMapEditor PROPERTIES
     OUTPUT_NAME "DME"
@@ -1015,7 +1068,7 @@ if(WIN32)
     endif()
 
     add_custom_target(package_release
-        DEPENDS DewralMapEditor DMEUpdater
+        DEPENDS DewralMapEditor DMEUpdater dme-mcp
         COMMAND "${CMAKE_COMMAND}"
                 "-DDEPLOYED_DIRECTORY=$<TARGET_FILE_DIR:DewralMapEditor>"
                 "-DRELEASE_ROOT=${CMAKE_SOURCE_DIR}/release"

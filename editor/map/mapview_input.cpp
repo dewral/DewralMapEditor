@@ -144,7 +144,7 @@ const OtbmTile *MapView::currentFloorTileAt(int x, int y) const
 
 void MapView::clearSelection()
 {
-    if (m_selectionController.selected().isEmpty()) return;
+    if (m_selectionController.selected().isEmpty() && m_selectionController.selectedBox.isNull()) return;
     m_selectionController.selected().clear();
     notifySelectionChanged();
     emit contentUpdated();
@@ -178,7 +178,7 @@ void MapView::applyRubberBand()
                     m_selectionController.selected().insert(selKey(tile.x, tile.y, z));
                 });
         }
-    notifySelectionChanged();
+    notifySelectionChanged(QRect(QPoint(x0, y0), QPoint(x1, y1)));
 }
 
 void MapView::appendLassoPoint(const QPoint &point)

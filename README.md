@@ -134,6 +134,20 @@ The API key is read from the `OPENAI_API_KEY` environment variable. The model is
 taken from `OPENAI_MODEL`, or `gpt-5.6-luna` if that is not set. Nothing is sent
 unless you run the assistant.
 
+### AI connection (experimental)
+
+**Tools → AI Connection…** lets an AI app on your computer, such as Claude Code,
+Claude Desktop or Codex, read the open map and propose changes to it. A proposal
+appears on the map as a preview, and you press **Apply** or **Reject**. By
+default the AI can change only the area you selected, and tiles with houses,
+spawns, numbered zones or action IDs stay as they are.
+
+The connection is off until you turn it on. The parts of the map that the AI
+reads go to the company that runs it. See
+[AI connection](docs/ai-connection.md).
+
+![A proposal from an AI app shown on the map](docs/screenshots/ai-connection.png)
+
 ### Map and Objects side by side
 
 **Map**, **Split** and **Objects** in the toolbar choose the visible editors.

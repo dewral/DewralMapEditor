@@ -20,8 +20,8 @@ if(SYSTEM_RUNTIME_LIBRARIES)
 endif()
 
 # The deployment directory is also used for local development and can contain
-# old diagnostic executables. Only the application and its updater belong in
-# the portable release.
+# old diagnostic executables. Only the application, its updater and the AI
+# connection program belong in the portable release.
 file(GLOB packaged_executables
     LIST_DIRECTORIES FALSE
     "${package_directory}/*.exe"
@@ -29,7 +29,8 @@ file(GLOB packaged_executables
 foreach(packaged_executable IN LISTS packaged_executables)
     get_filename_component(executable_name "${packaged_executable}" NAME)
     if(NOT executable_name STREQUAL "DME.exe"
-       AND NOT executable_name STREQUAL "DMEUpdater.exe")
+       AND NOT executable_name STREQUAL "DMEUpdater.exe"
+       AND NOT executable_name STREQUAL "dme-mcp.exe")
         file(REMOVE "${packaged_executable}")
     endif()
 endforeach()
@@ -90,6 +91,7 @@ if(RUNTIME_DEPENDENCY_COMMAND)
     file(GLOB_RECURSE runtime_libraries "${package_directory}/*.dll")
     file(GET_RUNTIME_DEPENDENCIES
         EXECUTABLES "${application_file}" "${package_directory}/DMEUpdater.exe"
+            "${package_directory}/dme-mcp.exe"
         LIBRARIES ${runtime_libraries}
         DIRECTORIES "${package_directory}" "${qt_runtime_directory}"
         PRE_EXCLUDE_REGEXES "^(api-ms-|ext-ms-)"

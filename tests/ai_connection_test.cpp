@@ -1,0 +1,558 @@
+#include "aiconnection.h"
+#include "brushstore.h"
+#include "itemsxmlreader.h"
+#include "mapview.h"
+#include "mcpprotocol.h"
+
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QMouseEvent>
+#include <QProcess>
+#include <QSettings>
+#include <QStandardPaths>
+#include <QTemporaryDir>
+#include <QtTest>
+
+namespace {
+constexpr int Grass = 100;
+constexpr int Dirt = 101;
+constexpr int Wall = 102;
+constexpr int Gem = 103;
+
+void appendU16(QByteArray &data, quint16 value)
+{
+    data.append(static_cast<char>(value & 0xff));
+    data.append(static_cast<char>(value >> 8));
+}
+
+void appendU32(QByteArray &data, quint32 value)
+{
+    appendU16(data, value & 0xffff);
+    appendU16(data, value >> 16);
+}
+
+bool writeFile(const QString &path, const QByteArray &contents)
+{
+    QFile file(path);
+    return file.open(QIODevice::WriteOnly) && file.write(contents) == contents.size();
+}
+
+/** Writes a synthetic 8.60 client with two grounds, a wall and a stackable item, one colour each. */
+bool writeClient(const QTemporaryDir &directory)
+{
+    const QList<QByteArray> flags{QByteArray("\0\x64\0", 3), QByteArray("\0\x64\0", 3), "\x02", "\x05"};
+    const QList<QColor> colors{
+        QColor(0, 160, 0), QColor(120, 80, 40), QColor(150, 150, 150), QColor(200, 0, 60)};
+    QByteArray dat, otb("OTBI"), spr;
+    appendU32(dat, 0x12345678);
+    appendU16(dat, static_cast<quint16>(99 + flags.size()));
+    dat.append(QByteArray(6, '\0'));
+    otb.append('\xfe').append(QByteArray(5, '\0'));
+    appendU32(spr, 0x12345678);
+    appendU16(spr, static_cast<quint16>(colors.size()));
+    constexpr int kSpriteBytes = 3 + 2 + 4 + 1024 * 3;
+    for (int i = 0; i < flags.size(); ++i) {
+        dat.append(flags[i]).append('\xff').append(QByteArray(7, '\1'));
+        appendU16(dat, static_cast<quint16>(i + 1));
+
+        const quint16 id = static_cast<quint16>(Grass + i);
+        QByteArray item(1, '\0');
+        appendU32(item, id == Gem ? 1u << 7 : 0);
+        for (char attribute : {'\x10', '\x11'}) {
+            item.append(attribute);
+            appendU16(item, 2);
+            appendU16(item, id);
+        }
+        otb.append('\xfe').append(item).append('\xff');
+        appendU32(spr, static_cast<quint32>(6 + 4 * colors.size() + i * kSpriteBytes));
+    }
+    otb.append('\xff');
+    for (const QColor &color : colors) {
+        spr.append(QByteArray(3, '\0'));
+        appendU16(spr, 4 + 1024 * 3);
+        appendU16(spr, 0);
+        appendU16(spr, 1024);
+        const char pixel[] = {static_cast<char>(color.red()), static_cast<char>(color.green()),
+            static_cast<char>(color.blue())};
+        for (int i = 0; i < 1024; ++i) spr.append(pixel, 3);
+    }
+    const QByteArray xml = "<items><item id=\"100\" name=\"grass\"/><item id=\"101\" name=\"dirt\"/>"
+                           "<item id=\"102\" name=\"stone wall\"/><item id=\"103\" name=\"ruby\"/></items>";
+    return writeFile(directory.filePath("Tibia.dat"), dat) && writeFile(directory.filePath("Tibia.spr"), spr)
+        && writeFile(directory.filePath("items.otb"), otb) && writeFile(directory.filePath("items.xml"), xml);
+}
+
+QJsonObject operation(const char *type, int x, int y, int width, int height, int itemId = 0)
+{
+    QJsonObject result{{"type", type}, {"x", x}, {"y", y}, {"z", 7}, {"width", width}, {"height", height}};
+    if (itemId) result.insert("item_id", itemId);
+    return result;
+}
+
+QJsonObject proposal(const QJsonArray &operations)
+{
+    return {{"summary", "Test change"}, {"operations", operations}};
+}
+
+QString text(const QJsonObject &result)
+{
+    return result.value("content").toArray().first().toObject().value("text").toString();
+}
+
+bool failed(const QJsonObject &result)
+{
+    return result.value("isError").toBool();
+}
+
+QByteArray request(const QString &method, const QJsonObject &params = {}, int id = 1)
+{
+    return QJsonDocument(QJsonObject{{"jsonrpc", "2.0"}, {"id", id}, {"method", method}, {"params", params}})
+               .toJson(QJsonDocument::Compact)
+        + '\n';
+}
+
+QJsonObject parsed(const QByteArray &line)
+{
+    return QJsonDocument::fromJson(line).object();
+}
+
+QVector<int> itemIds(const OtbmReader &map, int x, int y)
+{
+    QVector<int> ids;
+    if (const OtbmTile *tile = map.tileAt(x, y, 7))
+        for (const OtbmMapItem &item : tile->items) ids.append(item.server_id);
+    return ids;
+}
+
+/** Selects tiles the way the user does, by dragging with Shift. */
+class SelectableMapView : public MapView {
+public:
+    void selectBox(const QRect &tiles)
+    {
+        setSelectionMode(true);
+        const auto pixel = [this](const QPoint &tile) {
+            return QPointF((tile.x() + 0.5 - renderOriginX()) * tileSize(),
+                (tile.y() + 0.5 - renderOriginY()) * tileSize());
+        };
+        const QPointF first = pixel(tiles.topLeft()), last = pixel(tiles.bottomRight());
+        QMouseEvent press(
+            QEvent::MouseButtonPress, first, first, Qt::LeftButton, Qt::LeftButton, Qt::ShiftModifier);
+        QMouseEvent move(QEvent::MouseMove, last, last, Qt::NoButton, Qt::LeftButton, Qt::ShiftModifier);
+        QMouseEvent release(
+            QEvent::MouseButtonRelease, last, last, Qt::LeftButton, Qt::NoButton, Qt::ShiftModifier);
+        mousePressEvent(&press);
+        mouseMoveEvent(&move);
+        advancePointerFrame();
+        mouseReleaseEvent(&release);
+    }
+};
+}
+
+class AiConnectionTest : public QObject {
+    Q_OBJECT
+
+private slots:
+    void initTestCase();
+    void init();
+    void cleanup();
+
+    void protocolHandshake();
+    void protocolStateless();
+    void protocolErrors();
+
+    void readsMap();
+    void findsItems();
+    void drawsMap();
+    void proposalIsPreviewOnly();
+    void appliesAsOneUndoStep();
+    void rejects();
+    void keepsStackOrderAndAttributes();
+    void limitsToSelection();
+    void allowsEmptySelectedArea();
+    void protectsContent();
+    void refusesInvalidOperations();
+    void refusesOutdatedProposal();
+    void dropsProposalWithDocument();
+    void readOnlyAndAutomaticModes();
+    void bridgeProgram();
+
+private:
+    QJsonObject propose(const QJsonArray &operations)
+    {
+        return m_connection->callTool("propose_changes", proposal(operations));
+    }
+
+    QTemporaryDir m_directory;
+    OtbReader m_otb;
+    DatReader m_dat;
+    SprReader m_spr;
+    ItemsXmlReader m_xml;
+    BrushStore m_brushes;
+    std::unique_ptr<OtbmReader> m_map;
+    std::unique_ptr<SelectableMapView> m_view;
+    std::unique_ptr<AiConnection> m_connection;
+};
+
+void AiConnectionTest::initTestCase()
+{
+    QStandardPaths::setTestModeEnabled(true);
+    QCoreApplication::setOrganizationName("DewralTests");
+    QCoreApplication::setApplicationName("AiConnectionTest");
+    QSettings::setDefaultFormat(QSettings::IniFormat);
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, m_directory.path());
+    qputenv("DME_MCP_SERVER", "dme-ai-test-" + QByteArray::number(QCoreApplication::applicationPid()));
+
+    QVERIFY(writeClient(m_directory));
+    m_dat.setClientVersion(860);
+    m_otb.setDatReader(&m_dat);
+    m_otb.setItemsXml(&m_xml);
+    QVERIFY(m_dat.loadFile(m_directory.filePath("Tibia.dat")));
+    QVERIFY(m_spr.loadFile(m_directory.filePath("Tibia.spr")));
+    QVERIFY(m_otb.loadFile(m_directory.filePath("items.otb")));
+    QVERIFY(m_xml.loadFile(m_directory.filePath("items.xml")));
+}
+
+void AiConnectionTest::init()
+{
+    QSettings().clear();
+    m_map = std::make_unique<OtbmReader>();
+    m_map->newMap(256, 256, 860, 2, 22);
+    m_view = std::make_unique<SelectableMapView>();
+    m_view->setOtb(&m_otb);
+    m_view->setDat(&m_dat);
+    m_view->setSpr(&m_spr);
+    m_view->setOtbm(m_map.get());
+    m_view->setBrushStore(&m_brushes);
+    for (int y = 10; y < 14; ++y)
+        for (int x = 10; x < 14; ++x) m_view->placeItemAt(x, y, Grass);
+    QTRY_VERIFY(!m_view->atlasBuilding());
+    m_connection = std::make_unique<AiConnection>(&m_brushes);
+    m_connection->setMapView(m_view.get());
+    m_connection->setSelectionOnly(false);
+}
+
+void AiConnectionTest::cleanup()
+{
+    m_connection.reset();
+    m_view.reset();
+    m_map.reset();
+}
+
+void AiConnectionTest::protocolHandshake()
+{
+    QString client;
+    Mcp::Session session(
+        "1.2.3", [](const QString &tool, const QJsonObject &) { return Mcp::textResult(tool); },
+        [&](const QString &name) { client = name; });
+    const QJsonObject parameters{{"protocolVersion", "2025-06-18"},
+        {"clientInfo", QJsonObject{{"name", "claude-code"}, {"version", "2"}}}};
+    const QJsonObject result
+        = parsed(session.handleLine(request("initialize", parameters))).value("result").toObject();
+    QCOMPARE(result.value("protocolVersion").toString(), "2025-06-18");
+    QCOMPARE(result.value("serverInfo").toObject().value("version").toString(), "1.2.3");
+    QVERIFY(result.value("capabilities").toObject().contains("tools"));
+    QCOMPARE(client, "claude-code");
+    QVERIFY(session.handleLine(R"({"jsonrpc":"2.0","method":"notifications/initialized"})").isEmpty());
+
+    const QJsonObject unknownVersion
+        = parsed(session.handleLine(request("initialize", {{"protocolVersion", "1999-01-01"}})))
+              .value("result")
+              .toObject();
+    QCOMPARE(unknownVersion.value("protocolVersion").toString(), "2025-11-25");
+
+    const QJsonObject listed = parsed(session.handleLine(request("tools/list"))).value("result").toObject();
+    QCOMPARE(listed.value("tools").toArray().size(), 7);
+    QVERIFY(!listed.contains("resultType"));
+    const QJsonObject called
+        = parsed(session.handleLine(request("tools/call", {{"name", "get_map_info"}}, 7)));
+    QCOMPARE(called.value("id").toInt(), 7);
+    QCOMPARE(text(called.value("result").toObject()), "get_map_info");
+    QVERIFY(parsed(session.handleLine(request("ping"))).value("result").toObject().isEmpty());
+}
+
+void AiConnectionTest::protocolStateless()
+{
+    QString client;
+    Mcp::Session session(
+        "1.2.3", [](const QString &tool, const QJsonObject &) { return Mcp::textResult(tool); },
+        [&](const QString &name) { client = name; });
+    const auto parameters = [](const QString &version, QJsonObject values = {}) {
+        values.insert("_meta",
+            QJsonObject{{"io.modelcontextprotocol/protocolVersion", version},
+                {"io.modelcontextprotocol/clientInfo", QJsonObject{{"name", "codex"}, {"version", "1"}}},
+                {"io.modelcontextprotocol/clientCapabilities", QJsonObject{}}});
+        return values;
+    };
+    const QJsonObject discovered
+        = parsed(session.handleLine(request("server/discover", parameters("2026-07-28"))))
+              .value("result")
+              .toObject();
+    QCOMPARE(discovered.value("supportedVersions").toArray(), QJsonArray{"2026-07-28"});
+    QCOMPARE(client, "codex");
+    const QJsonObject listed = parsed(session.handleLine(request("tools/list", parameters("2026-07-28"))))
+                                   .value("result")
+                                   .toObject();
+    QCOMPARE(listed.value("resultType").toString(), "complete");
+    QVERIFY(listed.value("ttlMs").toInt() > 0);
+    const QJsonObject called
+        = parsed(session.handleLine(request("tools/call", parameters("2026-07-28", {{"name", "view_map"}}))))
+              .value("result")
+              .toObject();
+    QCOMPARE(called.value("resultType").toString(), "complete");
+    const QJsonObject refused = parsed(session.handleLine(request("tools/list", parameters("2030-01-01"))))
+                                    .value("error")
+                                    .toObject();
+    QCOMPARE(refused.value("code").toInt(), -32022);
+    QCOMPARE(refused.value("data").toObject().value("requested").toString(), "2030-01-01");
+}
+
+void AiConnectionTest::protocolErrors()
+{
+    Mcp::Session session("1", [](const QString &, const QJsonObject &) { return QJsonObject{}; });
+    const auto code = [&](const QByteArray &line) {
+        return parsed(session.handleLine(line)).value("error").toObject().value("code").toInt();
+    };
+    QCOMPARE(code("{broken"), -32700);
+    QCOMPARE(code("[]"), -32600);
+    QCOMPARE(code(request("resources/list")), -32601);
+    QCOMPARE(code(request("tools/call", {{"name", "delete_map"}})), -32602);
+    QVERIFY(session.handleLine("\n").isEmpty());
+}
+
+void AiConnectionTest::readsMap()
+{
+    m_view->placeItemAt(11, 10, Wall);
+    const QString read = text(
+        m_connection->callTool("read_area", {{"x", 9}, {"y", 10}, {"z", 7}, {"width", 3}, {"height", 2}}));
+    QVERIFY2(read.contains("y=10: . 100 100+102\n"), qPrintable(read));
+    QVERIFY2(read.contains("102 stone wall"), qPrintable(read));
+    QVERIFY(failed(m_connection->callTool(
+        "read_area", {{"x", 0}, {"y", 0}, {"z", 7}, {"width", 100}, {"height", 100}})));
+    const QString info = text(m_connection->callTool("get_map_info", {}));
+    QVERIFY2(info.contains("256 x 256 tiles") && info.contains("none yet"), qPrintable(info));
+}
+
+void AiConnectionTest::findsItems()
+{
+    QCOMPARE(text(m_connection->callTool("find_items", {{"name", "wall"}})), "102 stone wall");
+    QCOMPARE(text(m_connection->callTool("find_items", {{"item_id", Grass}})), "100 grass [ground]");
+    QVERIFY(failed(m_connection->callTool("find_items", {})));
+}
+
+void AiConnectionTest::drawsMap()
+{
+    QVERIFY(!failed(propose({operation("set_ground", 11, 10, 1, 1, Dirt)})));
+    const auto colorAt = [&](bool withProposal, int column) {
+        const QJsonObject result = m_connection->callTool("view_map",
+            {{"x", 10}, {"y", 10}, {"z", 7}, {"width", 4}, {"height", 4}, {"proposal", withProposal}});
+        const QJsonObject image = result.value("content").toArray().at(1).toObject();
+        const QImage picture
+            = QImage::fromData(QByteArray::fromBase64(image.value("data").toString().toLatin1()), "PNG");
+        return picture.pixelColor(
+            picture.width() - 4 * 32 + column * 32 + 16, picture.height() - 4 * 32 + 16);
+    };
+    QCOMPARE(colorAt(true, 0), QColor(0, 160, 0));
+    QCOMPARE(colorAt(true, 1), QColor(120, 80, 40));
+    QCOMPARE(colorAt(false, 1), QColor(0, 160, 0));
+}
+
+void AiConnectionTest::proposalIsPreviewOnly()
+{
+    const int undoCount = m_map->undoCount();
+    const QJsonObject result = propose({operation("set_ground", 10, 10, 2, 2, Dirt)});
+    QVERIFY2(!failed(result), qPrintable(text(result)));
+    QCOMPARE(m_connection->proposal().value("tiles").toInt(), 4);
+    QVERIFY(m_view->luaPreviewActive());
+    QCOMPARE(itemIds(*m_map, 10, 10), QVector<int>{Grass});
+    QCOMPARE(m_map->undoCount(), undoCount);
+    m_connection->setProposalShown(false);
+    QVERIFY(!m_view->luaPreviewActive());
+    QCOMPARE(m_connection->proposal().value("tiles").toInt(), 4);
+    m_connection->setProposalShown(true);
+    QVERIFY(m_view->luaPreviewActive());
+}
+
+void AiConnectionTest::appliesAsOneUndoStep()
+{
+    const int undoCount = m_map->undoCount();
+    propose({operation("set_ground", 10, 10, 2, 2, Dirt), operation("add_item", 20, 20, 1, 1, Wall)});
+    QCOMPARE(m_connection->applyProposal(), QString());
+    QCOMPARE(itemIds(*m_map, 11, 11), QVector<int>{Dirt});
+    QCOMPARE(itemIds(*m_map, 20, 20), QVector<int>{Wall});
+    QCOMPARE(m_map->undoCount(), undoCount + 1);
+    QVERIFY(m_connection->proposal().isEmpty());
+    QVERIFY(!m_view->luaPreviewActive());
+    QVERIFY(text(m_connection->callTool("get_map_info", {})).contains("applied to the map"));
+    m_view->undo();
+    QCOMPARE(itemIds(*m_map, 11, 11), QVector<int>{Grass});
+    QVERIFY(itemIds(*m_map, 20, 20).isEmpty());
+    m_view->redo();
+    QCOMPARE(itemIds(*m_map, 11, 11), QVector<int>{Dirt});
+}
+
+void AiConnectionTest::rejects()
+{
+    propose({operation("set_ground", 10, 10, 2, 2, Dirt)});
+    m_connection->rejectProposal();
+    QVERIFY(m_connection->proposal().isEmpty());
+    QVERIFY(!m_view->luaPreviewActive());
+    QCOMPARE(itemIds(*m_map, 10, 10), QVector<int>{Grass});
+    QVERIFY(text(m_connection->callTool("get_map_info", {})).contains("rejected by the user"));
+    QVERIFY(!m_connection->applyProposal().isEmpty());
+}
+
+void AiConnectionTest::keepsStackOrderAndAttributes()
+{
+    m_connection->setProtectContent(false);
+    OtbmMapItem gem = m_map->makeItem(Gem);
+    gem.count = 5;
+    gem.setActionId(1234);
+    m_map->placeItem(10, 10, 7, gem, 1, false, false);
+    QJsonObject stack = operation("add_item", 10, 10, 1, 1, Gem);
+    stack.insert("count", 9);
+    propose({operation("add_item", 10, 10, 1, 1, Wall), stack, operation("set_ground", 10, 10, 1, 1, Dirt)});
+    QCOMPARE(m_connection->applyProposal(), QString());
+    QCOMPARE(itemIds(*m_map, 10, 10), (QVector<int>{Dirt, Wall, Gem, Gem}));
+    const OtbmTile *tile = m_map->tileAt(10, 10, 7);
+    QCOMPARE(tile->items[2].actionId(), 1234u);
+    QCOMPARE(tile->items[2].count, 5);
+    QCOMPARE(tile->items[3].count, 9);
+
+    propose({operation("remove_item", 10, 10, 1, 1, Wall)});
+    m_connection->applyProposal();
+    QCOMPARE(itemIds(*m_map, 10, 10), (QVector<int>{Dirt, Gem, Gem}));
+    propose({operation("clear_items", 10, 10, 1, 1)});
+    m_connection->applyProposal();
+    QCOMPARE(itemIds(*m_map, 10, 10), QVector<int>{Dirt});
+    propose({operation("clear_tile", 10, 10, 1, 1)});
+    m_connection->applyProposal();
+    QVERIFY(itemIds(*m_map, 10, 10).isEmpty());
+}
+
+void AiConnectionTest::limitsToSelection()
+{
+    m_connection->setSelectionOnly(true);
+    QVERIFY(text(propose({operation("set_ground", 10, 10, 4, 4, Dirt)})).contains("Nothing is selected"));
+    m_view->selectBox(QRect(10, 10, 2, 1));
+    const QJsonObject result = propose({operation("set_ground", 10, 10, 4, 4, Dirt)});
+    QVERIFY2(text(result).startsWith("2 tiles change. Skipped 14 tiles outside"), qPrintable(text(result)));
+    QCOMPARE(m_connection->proposal().value("skippedOutside").toInt(), 14);
+    m_connection->applyProposal();
+    QCOMPARE(itemIds(*m_map, 12, 10), QVector<int>{Grass});
+}
+
+void AiConnectionTest::allowsEmptySelectedArea()
+{
+    m_connection->setSelectionOnly(true);
+    m_view->selectBox(QRect(30, 30, 5, 4));
+    QCOMPARE(m_connection->editArea().value("tiles").toInt(), 20);
+    QVERIFY(text(m_connection->callTool("get_selection", {})).startsWith("5 x 4 tiles from x=30 y=30 z=7"));
+    QVERIFY(text(propose({operation("set_ground", 30, 30, 5, 4, Dirt)})).startsWith("20 tiles change."));
+    m_view->clearSelection();
+    QVERIFY(m_connection->editArea().isEmpty());
+}
+
+void AiConnectionTest::protectsContent()
+{
+    m_map->setCreatureAt(10, 10, 7, "Rat", 60, false);
+    OtbmMapItem gem = m_map->makeItem(Gem);
+    gem.setActionId(7);
+    m_map->placeItem(11, 10, 7, gem, 1, false, false);
+    const QJsonObject result = propose({operation("clear_tile", 10, 10, 4, 1)});
+    QVERIFY2(text(result).startsWith("2 tiles change. Skipped 2 protected tiles."), qPrintable(text(result)));
+    m_connection->applyProposal();
+    QCOMPARE(itemIds(*m_map, 11, 10), (QVector<int>{Grass, Gem}));
+    QVERIFY(itemIds(*m_map, 12, 10).isEmpty());
+}
+
+void AiConnectionTest::refusesInvalidOperations()
+{
+    const QList<QJsonArray> invalid{{}, {operation("explode", 1, 1, 1, 1)},
+        {operation("set_ground", 1, 1, 1, 1)}, {operation("set_ground", 1, 1, 1, 1, Wall)},
+        {operation("add_item", 1, 1, 1, 1, Grass)}, {operation("add_item", 1, 1, 1, 1, 60000)},
+        {operation("clear_tile", 250, 60, 10, 1)}, {operation("clear_tile", 1, 1, 0, 1)},
+        {operation("clear_tile", -1, 1, 1, 1)}, {operation("remove_item", 10, 10, 1, 1, Wall)}, {42}};
+    for (const QJsonArray &operations : invalid) {
+        const QJsonObject result = propose(operations);
+        QVERIFY2(failed(result), QJsonDocument(operations).toJson().constData());
+        QVERIFY(m_connection->proposal().isEmpty());
+    }
+}
+
+void AiConnectionTest::refusesOutdatedProposal()
+{
+    propose({operation("set_ground", 10, 10, 2, 1, Dirt)});
+    m_view->placeItemAt(11, 10, Wall);
+    QVERIFY(m_connection->applyProposal().contains("11, 10, 7"));
+    QCOMPARE(itemIds(*m_map, 10, 10), QVector<int>{Grass});
+    QCOMPARE(itemIds(*m_map, 11, 10), (QVector<int>{Grass, Wall}));
+    QVERIFY(text(m_connection->callTool("get_map_info", {})).contains("the map changed under it"));
+}
+
+void AiConnectionTest::dropsProposalWithDocument()
+{
+    propose({operation("set_ground", 10, 10, 2, 1, Dirt)});
+    m_connection->setProposalShown(false);
+    OtbmReader other;
+    other.newMap(256, 256, 860, 2, 22);
+    m_view->setOtbm(&other);
+    QVERIFY(m_connection->proposal().isEmpty());
+    QVERIFY(!m_connection->applyProposal().isEmpty());
+    QVERIFY(itemIds(other, 10, 10).isEmpty());
+    m_view->setOtbm(m_map.get());
+}
+
+void AiConnectionTest::readOnlyAndAutomaticModes()
+{
+    m_connection->setMode("read");
+    QVERIFY(text(propose({operation("set_ground", 10, 10, 1, 1, Dirt)})).contains("allows only reading"));
+    m_connection->setMode("auto");
+    QVERIFY(text(propose({operation("set_ground", 10, 10, 1, 1, Dirt)})).contains("Applied to the map"));
+    QCOMPARE(itemIds(*m_map, 10, 10), QVector<int>{Dirt});
+    m_connection->setMode("anything");
+    QCOMPARE(m_connection->mode(), "auto");
+    QCOMPARE(AiConnection(&m_brushes).mode(), "auto");
+}
+
+void AiConnectionTest::bridgeProgram()
+{
+    QProcess bridge;
+    bridge.start(DME_MCP_PROGRAM, QStringList{});
+    QVERIFY(bridge.waitForStarted());
+    const auto ask = [&](const QByteArray &line) {
+        bridge.write(line);
+        if (!QTest::qWaitFor([&] { return bridge.canReadLine(); }, 10000)) return QJsonObject{};
+        return parsed(bridge.readLine()).value("result").toObject();
+    };
+    const QJsonObject introduction{{"protocolVersion", "2025-11-25"},
+        {"clientInfo", QJsonObject{{"name", "claude-code"}, {"version", "2"}}}};
+    QCOMPARE(ask(request("initialize", introduction)).value("protocolVersion").toString(), "2025-11-25");
+    const QByteArray infoRequest = request("tools/call", {{"name", "get_map_info"}});
+    QVERIFY(text(ask(infoRequest)).contains("DME is not answering"));
+
+    m_connection->setEnabled(true);
+    QCOMPARE(m_connection->error(), QString());
+    QVERIFY(!m_connection->connected());
+    QVERIFY(text(ask(infoRequest)).contains("256 x 256 tiles"));
+    QCOMPARE(m_connection->clientName(), "Claude Code");
+
+    AiConnection second(&m_brushes);
+    MapView secondView;
+    second.setMapView(&secondView);
+    QVERIFY(second.error().contains("Another DME window"));
+
+    m_connection->setEnabled(false);
+    QVERIFY(!m_connection->connected());
+    QVERIFY(text(ask(infoRequest)).contains("DME is not answering"));
+    m_connection->setEnabled(true);
+    QVERIFY(text(ask(infoRequest)).contains("256 x 256 tiles"));
+    QVERIFY(m_connection->connected());
+
+    bridge.closeWriteChannel();
+    QVERIFY(bridge.waitForFinished(5000));
+    QCOMPARE(bridge.exitCode(), 0);
+    QTRY_VERIFY(!m_connection->connected());
+}
+
+QTEST_MAIN(AiConnectionTest)
+#include "ai_connection_test.moc"

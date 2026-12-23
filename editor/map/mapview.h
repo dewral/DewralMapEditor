@@ -6,6 +6,8 @@
 #include <QHash>
 #include <QSet>
 #include <QImage>
+#include <QJsonArray>
+#include <QJsonObject>
 #include <QPointF>
 #include <QRect>
 #include <QElapsedTimer>
@@ -330,6 +332,8 @@ public:
         emit viewFlagsChanged(); emit contentUpdated(); update();
     }
     double selectionOpacity() const { return m_selectionOpacity; }
+    /** The tint would hide the colours of a waiting AI proposal, which has its own outline. */
+    double renderSelectionOpacity() const { return m_aiProposal ? 0.0 : m_selectionOpacity; }
     void setSelectionOpacity(double value) {
         if (!std::isfinite(value)) return;
         value = qBound(0.0, value, 1.0);
@@ -765,6 +769,30 @@ public:
     Q_INVOKABLE QVariantMap applyLuaPreview();
     Q_INVOKABLE void clearLuaPreview();
 
+    struct AiLimits {
+        bool selectionOnly = true;
+        bool protectContent = true;
+    };
+    /** Bounds, floor and tile count of the area selected for the AI, empty when nothing is selected. */
+    QVariantMap aiEditArea() const;
+    static bool hasProtectedContent(const OtbmTile &tile);
+    /**
+     * Stages AI operations on copies of the current tiles and shows them as a preview, replacing the
+     * previous proposal. The map is not modified. Returns {tiles, skippedOutside, skippedProtected}
+     * or {error}.
+     */
+    QJsonObject proposeAiChanges(const QJsonArray &operations, const AiLimits &limits);
+    bool aiProposalActive() const { return bool(m_aiProposal); }
+    bool aiProposalShown() const { return m_aiProposal && m_aiProposal->shown; }
+    QVariantMap aiProposalArea() const;
+    /** Switches the map between the proposal and the current state without dropping the proposal. */
+    void showAiProposal(bool shown);
+    /** Writes the proposal as one undo step. Returns an error when the map changed underneath it. */
+    QString applyAiProposal();
+    void dropAiProposal();
+    /** One floor of an area at 32 px per tile, or a null image while sprites are loading. */
+    QImage renderAiView(const QRect &area, int z, bool withProposal);
+
     Q_INVOKABLE int removeItemOnSelection(int serverId);
 
     Q_INVOKABLE int replaceItemsOnSelection(int fromId, int toId);
@@ -838,6 +866,7 @@ signals:
     void pathBuilderChanged();
     void terrainGeneratorChanged();
     void luaPreviewChanged();
+    void aiProposalChanged();
     void groundClusterStampChanged();
     void terrainLearningChanged();
     void terrainProfileLearned(const QVariantMap &result);
@@ -914,6 +943,8 @@ private:
     QString prepareLuaPatch(const QVariantMap &patch,int x,int y,int z,
                             std::vector<OtbmTile> &tiles) const;
     std::shared_ptr<const std::vector<QuadRef>> luaPreviewChunkQuads(int z,quint64 key);
+    void showPreviewTiles(const std::vector<OtbmTile> &tiles);
+    bool inAiEditArea(int x, int y, int z) const;
 
     void collectFloorChunkQuads(int z, quint64 chunkKey, std::vector<QuadRef> &out,
                                 bool *animated = nullptr);
@@ -930,7 +961,9 @@ private:
     struct SelectionHit { QPoint tile; int entity = -1; bool hit = false; };
     SelectionHit pickSelection(const QPointF &position) const;
     void refreshSelectionTint();
-    void notifySelectionChanged() {
+    void notifySelectionChanged(const QRect &box = {}) {
+        m_selectionController.selectedBox = box;
+        m_selectionController.selectedBoxFloor = m_navigationController.floor();
         if (m_selectionController.wholeStack()) m_selectionController.entities.clear();
         else {
             auto &entities = m_selectionController.entities;
@@ -1038,6 +1071,12 @@ private:
     void refreshAfterEdit(uint16_t serverId);
 
     int itemCategory(uint16_t serverId) const;
+    struct StackPosition {
+        int index = 0;
+        bool replace = false;
+    };
+    /** Where a new item goes in a tile's stack: ground is replaced, borders are ordered, the rest is on top. */
+    StackPosition stackPositionFor(const OtbmTile *tile, uint16_t serverId) const;
     int rotatedPathItemId(int serverId, int quarterTurns) const;
     QVector<BrushStore::DoodadTile> rotatedDoodadTiles(
         QVector<BrushStore::DoodadTile> tiles, int quarterTurns) const;
@@ -1091,6 +1130,16 @@ private:
     int m_luaPreviewAnimationFrame=-1;
     QVariantMap m_luaPreviewPatch;
     int m_luaPreviewX=0,m_luaPreviewY=0,m_luaPreviewZ=7;
+    struct AiProposal {
+        // Parallel lists: each proposed tile and the tile it was made from.
+        std::vector<OtbmTile> tiles;
+        std::vector<OtbmTile> original;
+        QRect area;
+        QSet<int> floors;
+        bool shown = false;
+    };
+    std::unique_ptr<AiProposal> m_aiProposal;
+    bool m_aiProposalUpdating = false;
     QVector<TerrainPreviewSprite> m_terrainPreviewSprites;
     struct TerrainDecorationPreview {
         int x = 0;

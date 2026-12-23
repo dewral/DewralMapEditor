@@ -39,6 +39,32 @@ QtObject {
         property bool loading: false
         function ensureLoaded() {}
     }
+    property QtObject aiConnection: QtObject {
+        property bool enabled: false
+        property string error: ""
+        property bool connected: false
+        property string clientName: ""
+        property string mode: "ask"
+        property bool selectionOnly: true
+        property bool protectContent: true
+        property var editArea: ({})
+        property var proposal: ({})
+        property bool proposalShown: false
+        property var activity: []
+        property string applyError: ""
+        property var calls: []
+        function setMapView(view) {}
+        function setupText(app) { return "setup for " + app; }
+        function applyProposal() {
+            calls = calls.concat(["apply"]);
+            proposal = {};
+            return applyError;
+        }
+        function rejectProposal() {
+            calls = calls.concat(["reject"]);
+            proposal = {};
+        }
+    }
     property string screenshotPath: ""
     property var brushArchiveCalls: []
     property string brushArchiveError: ""

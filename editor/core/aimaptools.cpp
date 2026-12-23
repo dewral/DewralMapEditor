@@ -233,9 +233,10 @@ QJsonObject AiMapTools::listBrushes(
                   "only at the corner.")
             : QStringLiteral(
                   "Percentages of ground items are their share in the brush. Wall pieces are listed by the "
-                  "neighbouring walls they join, such as WE for a wall running west to east. Carpet and table "
-                  "pieces are listed by their place: n is the north edge of a carpet, cnw its north-west "
-                  "corner, dnw an inner corner, center the middle."));
+                  "neighbouring walls they join, such as WE for a wall running west to east. Carpet pieces "
+                  "are named by the side where the carpet continues: n is its south edge, cnw its "
+                  "south-east corner, dnw a full tile whose only gap is to the south-east, center the "
+                  "middle. Table pieces are named by their place: west is the west end."));
     return Mcp::textResult(lines.join(QLatin1Char('\n')));
 }
 

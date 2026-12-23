@@ -29,11 +29,15 @@ the box also counts where the map is still empty.
 | **Ask me first** (default) | Each proposal waits on the map for **Apply** or **Reject**. |
 | **Apply at once** | Proposals go on the map without asking, each as one Undo step. |
 | **Only inside my selection** (default on) | Changes outside the selection are skipped. |
+| **Same area on every floor** (default on) | The selected area is open to the AI on all floors, so that it can build storeys and cellars. Off limits it to the floor of the selection. |
 | **Protect special tiles** (default on) | Skips houses, spawns, creatures, numbered zones, and tiles with items that have action IDs, unique IDs, texts, teleport targets or contents. |
 
 **Show before** on the map hides the proposal so that you can compare. A new
 proposal replaces the one that is waiting. If you edit the same tiles while a
 proposal waits, **Apply** refuses it instead of overwriting your work.
+
+The AI can prepare a large map as a draft first. A draft is not shown on the map,
+and it cannot be applied until the AI turns it into a proposal.
 
 The AI cannot save, open or close maps, change the client files or edit houses,
 spawns, zones, towns and waypoints.
@@ -45,10 +49,12 @@ spawns, zones, towns and waypoints.
 | `get_map_info` | Map name and size, visible area, permissions, state of the last proposal |
 | `get_selection` | The selected area |
 | `read_area` | Item stacks in up to 2500 tiles |
-| `list_brushes` | Ground, wall, doodad, carpet and table brushes with their item IDs, and the border pieces of ground brushes |
+| `list_brushes` | Ground, wall, doodad, carpet and table brushes with their item IDs, the border pieces of ground brushes, and stairs, holes and ladders |
 | `find_items` | Items by name or server ID |
-| `view_map` | A picture of up to 64 × 64 tiles on one floor, with or without the proposal |
-| `propose_changes` | Ground, items and clearing on up to 10000 tiles |
+| `view_items` | A picture of items with their IDs: chosen ones, a palette, or the variants of a doodad brush |
+| `view_map` | A picture of up to 64 × 64 tiles, with or without the proposal, the floors below and light |
+| `check_access` | Walks through the area on all floors and reports what cannot be reached |
+| `propose_changes` | Ground, walls, doors, carpets, tables, doodads, items and clearing on up to 40000 tiles, on any number of floors |
 
 ### Ground and borders
 
@@ -62,8 +68,27 @@ automatic borders off for a proposal. Borders follow the same limits as other
 changes: outside the selection and on protected tiles they stay as they were, and
 the AI is told how many tiles that concerns.
 
-Walls, carpets and tables do not join automatically. The AI gets their pieces from
-`list_brushes`.
+### Walls, doors, carpets and tables
+
+Pieces placed by brush name join their neighbours of the same brush, also those
+that were on the map before. A piece that already fits stays, so handmade variants
+are kept. Pieces that the AI places by item ID stay as they are. `add_door` turns
+the wall on a tile into a door or window of the same wall brush. Where the brush
+has none for that piece, the wall stays and the AI is told.
+
+### Plans and floors
+
+A `plan` operation draws a floor as rows of text with a legend, for example `#` for
+a floor with a wall. One proposal can hold plans for several floors.
+
+When stairs, holes or ladders change, DME checks where they lead and tells the AI
+about blocked arrivals and missing ways back. `check_access` then walks from a start
+tile through all floors, with doors open, and lists areas that cannot be reached,
+large bare squares and dark places underground. If the client profile does not say
+which items lead to another floor, DME uses the IDs that classic clients share.
+
+`draft` keeps a proposal hidden from you, and `extend` adds to the draft or the
+waiting proposal. If you edit tiles under it in the meantime, your version stays.
 
 ## Privacy
 
@@ -92,6 +117,11 @@ Design decisions:
   that stay are kept. They use the same preview as the Lua generators.
 - **DME picks ground items and borders, not the AI.** They come from the same brush
   rules as painting by hand, and the AI does not have to calculate them.
+
+- **Drafts are kept in DME.** The AI corrects small parts of a large map without
+  sending it again, and you see only finished proposals.
+- **The access check runs on the proposal,** with the same rules for stairs as the
+  in-game preview, so mistakes are found before **Apply**.
 
 One DME window at a time can use the connection.
 

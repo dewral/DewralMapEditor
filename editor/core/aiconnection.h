@@ -14,6 +14,7 @@ class BrushStore;
 class MapView;
 class QLocalServer;
 class QLocalSocket;
+class TilesetStore;
 
 /**
  * Lets an AI app (Claude Code, Claude Desktop and others) read the open map and propose changes.
@@ -34,6 +35,7 @@ class AiConnection : public QObject {
     Q_PROPERTY(QString clientName READ clientName NOTIFY connectionChanged)
     Q_PROPERTY(QString mode READ mode WRITE setMode NOTIFY permissionsChanged)
     Q_PROPERTY(bool selectionOnly READ selectionOnly WRITE setSelectionOnly NOTIFY permissionsChanged)
+    Q_PROPERTY(bool allFloors READ allFloors WRITE setAllFloors NOTIFY permissionsChanged)
     Q_PROPERTY(bool protectContent READ protectContent WRITE setProtectContent NOTIFY permissionsChanged)
     Q_PROPERTY(QVariantMap editArea READ editArea NOTIFY editAreaChanged)
     Q_PROPERTY(QVariantMap proposal READ proposal NOTIFY proposalChanged)
@@ -42,7 +44,8 @@ class AiConnection : public QObject {
     Q_PROPERTY(QString bridgePath READ bridgePath CONSTANT)
 
 public:
-    explicit AiConnection(BrushStore *brushStore, QObject *parent = nullptr);
+    explicit AiConnection(
+        BrushStore *brushStore, TilesetStore *tilesetStore = nullptr, QObject *parent = nullptr);
     ~AiConnection() override;
 
     bool enabled() const { return m_enabled; }
@@ -63,6 +66,11 @@ public:
     bool selectionOnly() const { return m_selectionOnly; }
 
     void setSelectionOnly(bool selectionOnly);
+
+    /** Whether the selected area is open to the AI on every floor or only where it was selected. */
+    bool allFloors() const { return m_allFloors; }
+
+    void setAllFloors(bool allFloors);
 
     bool protectContent() const { return m_protectContent; }
 
@@ -110,9 +118,11 @@ private:
     QJsonObject mapInfo() const;
     QJsonObject selectionInfo() const;
     QJsonObject viewMap(const QJsonObject &arguments);
+    QJsonObject checkAccess(const QJsonObject &arguments);
     QJsonObject proposeChanges(const QJsonObject &arguments);
 
     BrushStore *m_brushStore;
+    TilesetStore *m_tilesetStore;
     QPointer<MapView> m_view;
     QLocalServer *m_server = nullptr;
     /** Open connections with the name each AI app gave, empty until it introduces itself. */
@@ -122,6 +132,7 @@ private:
     QString m_error;
     QString m_mode;
     bool m_selectionOnly = true;
+    bool m_allFloors = true;
     bool m_protectContent = true;
     ProposalState m_proposalState = ProposalState::None;
     QString m_proposalSummary;

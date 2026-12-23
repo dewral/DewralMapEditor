@@ -17,7 +17,7 @@
 Backend *Backend::s_instance = nullptr;
 
 Backend::Backend(QObject *parent)
-    : QObject(parent), m_aiConnection(&m_brushStore), m_updateService(&m_docMgr), m_workTimer(&m_docMgr),
+    : QObject(parent), m_aiConnection(&m_brushStore, &m_tilesetStore), m_updateService(&m_docMgr), m_workTimer(&m_docMgr),
       m_activity(&m_docMgr), m_tileMapGen(this)
 {
     Q_ASSERT(!s_instance);

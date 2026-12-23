@@ -1,0 +1,37 @@
+#ifndef AIOPERATION_H
+#define AIOPERATION_H
+
+#include <QJsonArray>
+#include <QPoint>
+#include <QString>
+#include <QVector>
+
+/** One change the AI asks for, with the tiles it concerns. */
+struct AiOperation {
+    QString type;
+    int z = 0;
+    QVector<QPoint> cells;
+    QString brush;
+    /** Which variant of a doodad brush to place, or -1 for a random one. */
+    int variant = -1;
+    /** Share of the tiles in percent that get the change, picked at random. */
+    int chance = 100;
+    QString door;
+    bool open = false;
+    QVector<quint16> itemIds;
+    /** Weight of each entry in itemIds. */
+    QVector<int> chances;
+    int count = 0;
+
+    /** Most operations and tiles that one call may contain. */
+    static constexpr int kMaxOperations = 5000;
+    static constexpr int kMaxCells = 1000000;
+
+    /**
+     * Reads the operations of a call in order. A "plan" becomes one operation per character and legend
+     * entry. Returns an error the AI can act on, or an empty string.
+     */
+    static QString readAll(const QJsonArray &source, QVector<AiOperation> &operations);
+};
+
+#endif

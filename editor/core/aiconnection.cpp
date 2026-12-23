@@ -23,6 +23,7 @@ constexpr int kProbeTimeoutMs = 300;
 const QString EnabledKey = QStringLiteral("aiConnection/enabled");
 const QString ModeKey = QStringLiteral("aiConnection/mode");
 const QString SelectionOnlyKey = QStringLiteral("aiConnection/selectionOnly");
+const QString AllFloorsKey = QStringLiteral("aiConnection/allFloors");
 const QString ProtectContentKey = QStringLiteral("aiConnection/protectContent");
 
 bool isMode(const QString &mode)
@@ -60,14 +61,15 @@ QString areaLabel(const QRect &area, int z)
 }
 }
 
-AiConnection::AiConnection(BrushStore *brushStore, QObject *parent)
-    : QObject(parent), m_brushStore(brushStore)
+AiConnection::AiConnection(BrushStore *brushStore, TilesetStore *tilesetStore, QObject *parent)
+    : QObject(parent), m_brushStore(brushStore), m_tilesetStore(tilesetStore)
 {
     const QSettings settings;
     m_enabled = settings.value(EnabledKey, false).toBool();
     m_mode = settings.value(ModeKey).toString();
     if (!isMode(m_mode)) m_mode = QStringLiteral("ask");
     m_selectionOnly = settings.value(SelectionOnlyKey, true).toBool();
+    m_allFloors = settings.value(AllFloorsKey, true).toBool();
     m_protectContent = settings.value(ProtectContentKey, true).toBool();
 }
 
@@ -106,6 +108,14 @@ void AiConnection::setSelectionOnly(bool selectionOnly)
     if (selectionOnly == m_selectionOnly) return;
     m_selectionOnly = selectionOnly;
     QSettings().setValue(SelectionOnlyKey, selectionOnly);
+    emit permissionsChanged();
+}
+
+void AiConnection::setAllFloors(bool allFloors)
+{
+    if (allFloors == m_allFloors) return;
+    m_allFloors = allFloors;
+    QSettings().setValue(AllFloorsKey, allFloors);
     emit permissionsChanged();
 }
 
@@ -329,7 +339,10 @@ QJsonObject AiConnection::callTool(const QString &tool, const QJsonObject &argum
             arguments.value(QStringLiteral("search")).toString().trimmed());
     }
     if (tool == QLatin1String("find_items")) return AiMapTools::findItems(*m_view, arguments);
+    if (tool == QLatin1String("view_items"))
+        return AiMapTools::viewItems(*m_view, *m_brushStore, m_tilesetStore, arguments);
     if (tool == QLatin1String("view_map")) return viewMap(arguments);
+    if (tool == QLatin1String("check_access")) return checkAccess(arguments);
     if (tool == QLatin1String("propose_changes")) return proposeChanges(arguments);
     return Mcp::textResult(
         QStringLiteral("This version of DME has no tool %1. Restart the AI app.").arg(tool), true);
@@ -373,13 +386,17 @@ QJsonObject AiConnection::mapInfo() const
         lines.append((m_mode == QLatin1String("auto")
                              ? QStringLiteral("Changes: applied at once as one undo step")
                              : QStringLiteral("Changes: the user applies or rejects each proposal"))
-            + (m_selectionOnly ? QStringLiteral(", only inside the selection")
-                               : QStringLiteral(", anywhere on the map"))
+            + (!m_selectionOnly   ? QStringLiteral(", anywhere on the map")
+                    : m_allFloors ? QStringLiteral(", inside the selected area on every floor")
+                                  : QStringLiteral(", only inside the selection on its floor"))
             + (m_protectContent
                     ? QStringLiteral(
                           ", except tiles with a house, spawn, zone or an item with its own attributes")
                     : QString()));
     lines.append(QStringLiteral("Your last proposal: ") + proposalStateText());
+    if (m_view->aiDraftActive())
+        lines.append(QStringLiteral("Draft: one is open. Show it with propose_changes, extend true and draft "
+                                    "false."));
     return Mcp::textResult(lines.join(QLatin1Char('\n')));
 }
 
@@ -407,16 +424,37 @@ QJsonObject AiConnection::viewMap(const QJsonObject &arguments)
     int z = 0;
     const QString error = AiMapTools::areaFromArguments(arguments, 64, 64 * 64, area, z);
     if (!error.isEmpty()) return Mcp::textResult(error, true);
-    const bool withProposal = arguments.value(QStringLiteral("proposal")).toBool(true)
-        && m_proposalState == ProposalState::Waiting;
-    const QImage picture = m_view->renderAiView(area, z, withProposal);
+    const bool draft = m_view->aiDraftActive();
+    MapView::AiViewOptions options;
+    options.withProposal = arguments.value(QStringLiteral("proposal")).toBool(true)
+        && (draft || m_proposalState == ProposalState::Waiting);
+    options.light = arguments.value(QStringLiteral("light")).toBool();
+    options.floorsBelow = arguments.value(QStringLiteral("floors_below")).toBool();
+    const QImage picture = m_view->renderAiView(area, z, options);
     if (picture.isNull())
         return Mcp::textResult(
             QStringLiteral("DME is still loading sprites. Try again in a few seconds."), true);
     addActivity(tr("Looked at %1").arg(areaLabel(area, z)));
     return AiMapTools::pictureResult(picture, area, z,
-        withProposal ? QStringLiteral("The map with your waiting proposal,")
-                     : QStringLiteral("The current map,"));
+        !options.withProposal ? QStringLiteral("The current map,")
+            : draft           ? QStringLiteral("The map with your draft,")
+                              : QStringLiteral("The map with your waiting proposal,"));
+}
+
+QJsonObject AiConnection::checkAccess(const QJsonObject &arguments)
+{
+    const auto number = [&](const char *name) { return arguments.value(QLatin1String(name)).toInt(-1); };
+    const int startX = number("start_x"), startY = number("start_y"), startZ = number("start_z");
+    if (startX < 0 || startY < 0 || startZ < 0 || startZ > 15)
+        return Mcp::textResult(QStringLiteral("start_x, start_y and start_z are required."), true);
+    QJsonObject areaArguments = arguments;
+    areaArguments.insert(QStringLiteral("z"), startZ);
+    QRect area;
+    int z = 0;
+    const QString error = AiMapTools::areaFromArguments(areaArguments, 256, 160 * 160, area, z);
+    if (!error.isEmpty()) return Mcp::textResult(error, true);
+    addActivity(tr("Checked the ways in %1").arg(areaLabel(area, z)));
+    return AiMapTools::accessResult(m_view->checkAiAccess(QPoint(startX, startY), startZ, area), area);
 }
 
 QJsonObject AiConnection::proposeChanges(const QJsonObject &arguments)
@@ -430,36 +468,49 @@ QJsonObject AiConnection::proposeChanges(const QJsonObject &arguments)
         = arguments.value(QStringLiteral("summary")).toString().simplified().left(kMaxSummary);
     if (summary.isEmpty()) return Mcp::textResult(QStringLiteral("summary is required."), true);
 
+    MapView::AiProposalOptions options;
+    options.borders = arguments.value(QStringLiteral("borders")).toBool(true);
+    options.extend = arguments.value(QStringLiteral("extend")).toBool();
+    options.draft = arguments.value(QStringLiteral("draft")).toBool();
     const QJsonObject result
         = m_view->proposeAiChanges(arguments.value(QStringLiteral("operations")).toArray(),
-            {m_selectionOnly, m_protectContent}, arguments.value(QStringLiteral("borders")).toBool(true));
+            {m_selectionOnly, m_protectContent, m_allFloors}, options);
     const QString error = result.value(QStringLiteral("error")).toString();
     if (!error.isEmpty()) return Mcp::textResult(error, true);
 
-    m_proposalState = ProposalState::Waiting;
-    m_proposalSummary = summary;
-    m_skippedOutside = result.value(QStringLiteral("skippedOutside")).toInt();
-    m_skippedProtected = result.value(QStringLiteral("skippedProtected")).toInt();
+    const int skippedOutside = result.value(QStringLiteral("skippedOutside")).toInt();
+    const int skippedProtected = result.value(QStringLiteral("skippedProtected")).toInt();
     QString text = QStringLiteral("%1 tiles change.").arg(result.value(QStringLiteral("tiles")).toInt());
-    if (m_skippedOutside > 0)
-        text += QStringLiteral(" Skipped %1 tiles outside the selection.").arg(m_skippedOutside);
-    if (m_skippedProtected > 0)
-        text += QStringLiteral(" Skipped %1 protected tiles.").arg(m_skippedProtected);
+    if (skippedOutside > 0)
+        text += QStringLiteral(" Skipped %1 tiles outside the selection.").arg(skippedOutside);
+    if (skippedProtected > 0) text += QStringLiteral(" Skipped %1 protected tiles.").arg(skippedProtected);
     const int skippedBorders = result.value(QStringLiteral("skippedBorders")).toInt();
     if (skippedBorders > 0)
         text += QStringLiteral(" %1 tiles next to the change need other borders but are protected or outside "
                                "the selection. Keep new ground one tile away from such tiles.")
                     .arg(skippedBorders);
+    const QJsonArray notes = result.value(QStringLiteral("notes")).toArray();
+    if (!notes.isEmpty()) text += QStringLiteral(" Check these:");
+    for (const QJsonValue &note : notes) text += QStringLiteral("\n- ") + note.toString();
+    if (options.draft)
+        return Mcp::textResult(text
+            + QStringLiteral(
+                "\nThis is a draft that only you see. view_map and check_access use it. Correct it "
+                "with extend true, and show it to the user with draft false."));
 
+    m_proposalState = ProposalState::Waiting;
+    m_proposalSummary = summary;
+    m_skippedOutside = skippedOutside;
+    m_skippedProtected = skippedProtected;
     if (m_mode == QLatin1String("auto")) {
         const QString applyError = applyProposal();
         if (!applyError.isEmpty()) return Mcp::textResult(applyError, true);
-        return Mcp::textResult(text + QStringLiteral(" Applied to the map as one undo step."));
+        return Mcp::textResult(text + QStringLiteral("\nApplied to the map as one undo step."));
     }
     addActivity(tr("Proposed: %1").arg(summary));
     emit proposalChanged();
     emit proposalReceived(summary);
     return Mcp::textResult(text
         + QStringLiteral(
-            " The proposal is shown on the map and waits for the user to press Apply or Reject in DME."));
+            "\nThe proposal is shown on the map and waits for the user to press Apply or Reject in DME."));
 }

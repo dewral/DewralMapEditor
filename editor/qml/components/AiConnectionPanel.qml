@@ -23,7 +23,7 @@ FocusScope {
         if (!(editArea.tiles > 0))
             return "Nothing is selected, so the AI cannot change anything yet. Hold Shift and drag over the map. Empty areas count too.";
         const rectangle = editArea.tiles === editArea.width * editArea.height;
-        return "Selected: " + (rectangle ? editArea.width + " × " + editArea.height : editArea.tiles) + " tiles, floor " + editArea.z + ".";
+        return "Selected: " + (rectangle ? editArea.width + " × " + editArea.height : editArea.tiles) + " tiles, " + (connection.allFloors ? "every floor." : "floor " + editArea.z + ".");
     }
 
     component Label: Text {
@@ -160,6 +160,15 @@ FocusScope {
                 text: "Only inside my selection"
                 checked: panel.connection.selectionOnly
                 onClicked: panel.connection.selectionOnly = !panel.connection.selectionOnly
+            }
+            DmeCheckBox {
+                objectName: "aiAllFloors"
+                visible: panel.connection.selectionOnly
+                enabled: panel.connection.mode !== "read"
+                opacity: enabled ? 1 : 0.5
+                text: "Same area on every floor"
+                checked: panel.connection.allFloors
+                onClicked: panel.connection.allFloors = !panel.connection.allFloors
             }
             Label {
                 objectName: "aiEditArea"

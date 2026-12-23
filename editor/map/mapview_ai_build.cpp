@@ -1,0 +1,411 @@
+#include "aioperation.h"
+#include "flooritems.h"
+#include "mapview.h"
+#include "mapview_p.h"
+
+#include <QRandomGenerator>
+#include <algorithm>
+#include <random>
+
+namespace {
+constexpr int kMaxProposalTiles = 40000;
+constexpr int kMaxTileItems = 100;
+constexpr int kMaxNotes = 20;
+
+QString positionText(int x, int y, int z)
+{
+    return QStringLiteral("%1, %2, %3").arg(x).arg(y).arg(z);
+}
+
+void eraseItems(OtbmTile &tile, const std::function<bool(const OtbmMapItem &)> &matches)
+{
+    auto &items = tile.items;
+    for (int i = static_cast<int>(items.size()) - 1; i >= 0; --i)
+        if (matches(items[static_cast<size_t>(i)])) items.erase(items.begin() + i);
+}
+
+/** Names of the wall, carpet and table brushes on a tile, to tell whether its neighbours have to change. */
+QStringList joiningBrushes(const BrushStore &store, const OtbmTile *tile)
+{
+    QStringList names;
+    if (!tile) return names;
+    for (const OtbmMapItem &item : tile->items) {
+        const QString wall = store.wallBrushForServerId(item.server_id);
+        const QString carpet = store.carpetBrushForServerId(item.server_id);
+        const QString table = store.tableBrushForServerId(item.server_id);
+        if (!wall.isEmpty()) names.append(QStringLiteral("wall ") + wall);
+        if (!carpet.isEmpty()) names.append(QStringLiteral("carpet ") + carpet);
+        if (!table.isEmpty()) names.append(QStringLiteral("table ") + table);
+    }
+    names.sort();
+    return names;
+}
+}
+
+const OtbmTile *MapView::aiDraftTileAt(const AiDraft &draft, int x, int y, int z) const
+{
+    const auto tile = draft.tiles.constFind(selKey(x, y, z));
+    return tile != draft.tiles.cend() ? &*tile : m_otbm->tileAt(x, y, z);
+}
+
+OtbmTile *MapView::aiDraftTile(int x, int y, int z, AiDraft &draft, const AiLimits &limits) const
+{
+    const quint64 key = selKey(x, y, z);
+    if (limits.selectionOnly && !inAiEditArea(x, y, z, limits.allFloors)) {
+        draft.outside.insert(key);
+        return nullptr;
+    }
+    const OtbmTile *current = m_otbm->tileAt(x, y, z);
+    if (limits.protectContent && current && hasProtectedContent(*current)) {
+        draft.protectedTiles.insert(key);
+        return nullptr;
+    }
+    auto tile = draft.tiles.find(key);
+    if (tile == draft.tiles.end()) {
+        if (draft.tiles.size() >= kMaxProposalTiles) {
+            draft.full = true;
+            return nullptr;
+        }
+        OtbmTile copy = current ? *current : OtbmTile{};
+        copy.x = static_cast<uint16_t>(x);
+        copy.y = static_cast<uint16_t>(y);
+        copy.z = static_cast<uint8_t>(z);
+        tile = draft.tiles.insert(key, std::move(copy));
+    }
+    return &*tile;
+}
+
+QString MapView::prepareAiOperation(AiOperation &operation) const
+{
+    const BrushStore *store = m_brushController.store();
+    const auto inClient = [this](int id) { return id > 0 && m_otb->clientIdForServerId(id) > 0; };
+    const auto unknownBrush = [&](const char *kind) {
+        return QStringLiteral("There is no %1 brush \"%2\" in this client, use list_brushes.")
+            .arg(QLatin1String(kind), operation.brush);
+    };
+    if (operation.type == QLatin1String("add_wall"))
+        return store && inClient(store->wallPoleItem(operation.brush)) ? QString() : unknownBrush("wall");
+    if (operation.type == QLatin1String("add_carpet"))
+        return store && store->isCarpetBrush(operation.brush) ? QString() : unknownBrush("carpet");
+    if (operation.type == QLatin1String("add_table"))
+        return store && store->isTableBrush(operation.brush) ? QString() : unknownBrush("table");
+    if (operation.type == QLatin1String("add_doodad"))
+        return store && store->doodadVariantCount(operation.brush) > 0 ? QString() : unknownBrush("doodad");
+    if (!operation.brush.isEmpty()) {
+        if (store)
+            for (const auto &[id, chance] : store->groundBrushItems(operation.brush)) {
+                if (chance <= 0 || !inClient(id)) continue;
+                operation.itemIds.append(static_cast<quint16>(id));
+                operation.chances.append(chance);
+            }
+        return operation.itemIds.isEmpty() ? unknownBrush("ground") : QString();
+    }
+    if (operation.type == QLatin1String("remove_item")) return {};
+    for (quint16 id : std::as_const(operation.itemIds)) {
+        const bool ground = itemCategory(id) == 0;
+        if (!inClient(id)) return QStringLiteral("Item %1 does not exist in this client.").arg(id);
+        if (operation.type == QLatin1String("set_ground") && !ground)
+            return QStringLiteral("Item %1 is not a ground item, use add_item.").arg(id);
+        if (operation.type == QLatin1String("add_item") && ground)
+            return QStringLiteral("Item %1 is a ground item, use set_ground.").arg(id);
+    }
+    return {};
+}
+
+bool MapView::stageAiItem(OtbmTile &tile, int serverId, int count) const
+{
+    const auto id = static_cast<uint16_t>(serverId);
+    if (m_otb->clientIdForServerId(id) <= 0) return true;
+    OtbmMapItem item = m_otbm->makeItem(id);
+    item.is_ground = itemCategory(id) == 0;
+    if (count > 0 && item.has_subtype_attribute) item.count = static_cast<uint16_t>(count);
+    const StackPosition position = stackPositionFor(&tile, id);
+    if (position.replace)
+        tile.items[static_cast<size_t>(position.index)] = std::move(item);
+    else if (tile.items.size() >= kMaxTileItems)
+        return false;
+    else
+        tile.items.insert(tile.items.begin() + position.index, std::move(item));
+    return true;
+}
+
+QString MapView::stageAiOperation(const AiOperation &operation, AiDraft &draft, const AiLimits &limits) const
+{
+    const BrushStore *store = m_brushController.store();
+    const QRect mapArea(0, 0, std::max(1, m_otbm->width()), std::max(1, m_otbm->height()));
+    QRandomGenerator &random = *QRandomGenerator::global();
+    std::discrete_distribution<int> pickItem(operation.chances.begin(), operation.chances.end());
+    const bool editsBorders = store
+        && std::any_of(operation.itemIds.begin(), operation.itemIds.end(),
+            [store](quint16 id) { return store->isManagedBorderItem(id); });
+    const bool editsPieces
+        = store && std::any_of(operation.itemIds.begin(), operation.itemIds.end(), [store](quint16 id) {
+              return store->isWallBrushItem(id) || store->isCarpetBrushItem(id)
+                  || store->isTableBrushItem(id);
+          });
+    const auto isFree = [&](int x, int y, int z) {
+        const OtbmTile *tile = aiDraftTileAt(draft, x, y, z);
+        return isAiWalkable(tile)
+            && std::all_of(tile->items.begin(), tile->items.end(), [&](const OtbmMapItem &item) {
+                   return itemCategory(item.server_id) == 0 || store->isManagedBorderItem(item.server_id);
+               });
+    };
+    /** Puts a joining piece on a tile that has none of its brush and takes away pieces of other brushes. */
+    const auto placePiece = [&](OtbmTile &tile, auto brushOf, int id) {
+        bool present = false;
+        eraseItems(tile, [&](const OtbmMapItem &item) {
+            const QString brush = brushOf(item.server_id);
+            present |= brush == operation.brush;
+            return !brush.isEmpty() && brush != operation.brush;
+        });
+        return present || stageAiItem(tile, id, 0);
+    };
+
+    for (const QPoint &cell : operation.cells) {
+        const int x = cell.x(), y = cell.y(), z = operation.z;
+        if (!mapArea.contains(cell))
+            return QStringLiteral("The area leaves the map, which is %1 x %2 tiles.")
+                .arg(m_otbm->width())
+                .arg(m_otbm->height());
+        const bool scattered = operation.chance < 100;
+        if (scattered && random.bounded(100) >= operation.chance) continue;
+
+        bool fits = true;
+        if (operation.type == QLatin1String("add_doodad")) {
+            const QVector<BrushStore::DoodadTile> pieces = operation.variant >= 0
+                ? store->doodadVariantTiles(operation.brush, operation.variant)
+                : store->pickDoodad(operation.brush);
+            if (scattered && !std::all_of(pieces.begin(), pieces.end(), [&](const auto &piece) {
+                    return isFree(x + piece.dx, y + piece.dy, z + piece.dz);
+                }))
+                continue;
+            for (const BrushStore::DoodadTile &piece : pieces) {
+                const int pieceZ = z + piece.dz;
+                if (!mapArea.contains(x + piece.dx, y + piece.dy) || pieceZ < 0 || pieceZ > 15) continue;
+                OtbmTile *tile = aiDraftTile(x + piece.dx, y + piece.dy, pieceZ, draft, limits);
+                if (!tile) continue;
+                for (int id : piece.items) fits &= stageAiItem(*tile, id, 0);
+            }
+        } else if (OtbmTile *tile = aiDraftTile(x, y, z, draft, limits)) {
+            const quint64 key = selKey(x, y, z);
+            if (editsBorders) draft.marks.borders.insert(key);
+            if (editsPieces) draft.marks.pieces.insert(key);
+            if (operation.type == QLatin1String("clear_tile")
+                || operation.type == QLatin1String("clear_items")) {
+                const bool keepGround = operation.type == QLatin1String("clear_items");
+                eraseItems(*tile, [&](const OtbmMapItem &item) {
+                    return !keepGround || itemCategory(item.server_id) != 0;
+                });
+                if (keepGround) draft.marks.cleared.insert(key);
+                draft.marks.pieces.remove(key);
+                draft.marks.doors.remove(key);
+            } else if (operation.type == QLatin1String("remove_item")) {
+                eraseItems(*tile,
+                    [&](const OtbmMapItem &item) { return operation.itemIds.contains(item.server_id); });
+            } else if (operation.type == QLatin1String("add_door")) {
+                draft.marks.doors.insert(key, {operation.door, operation.open});
+            } else if (operation.type == QLatin1String("add_wall")) {
+                draft.marks.pieces.remove(key);
+                draft.marks.doors.remove(key);
+                fits = placePiece(
+                    *tile, [store](int id) { return store->wallBrushForServerId(id); },
+                    store->wallPoleItem(operation.brush));
+            } else if (operation.type == QLatin1String("add_carpet")) {
+                draft.marks.pieces.remove(key);
+                fits = placePiece(
+                    *tile, [store](int id) { return store->carpetBrushForServerId(id); },
+                    store->computeCarpetItem(
+                        operation.brush, true, true, true, true, true, true, true, true));
+            } else if (operation.type == QLatin1String("add_table")) {
+                draft.marks.pieces.remove(key);
+                fits = placePiece(
+                    *tile, [store](int id) { return store->tableBrushForServerId(id); },
+                    store->computeTableItem(operation.brush, false, false, false, false));
+            } else {
+                fits = stageAiItem(*tile, operation.itemIds.at(pickItem(random)), operation.count);
+            }
+        }
+        if (!fits)
+            return QStringLiteral("Tile %1 would hold more than %2 items.")
+                .arg(positionText(x, y, z))
+                .arg(kMaxTileItems);
+        if (draft.full)
+            return QStringLiteral("A proposal can change at most %1 tiles.").arg(kMaxProposalTiles);
+    }
+    return {};
+}
+
+void MapView::joinAiPieces(AiDraft &draft, const AiLimits &limits) const
+{
+    const BrushStore *store = m_brushController.store();
+    if (!store) return;
+    const QRect mapArea(0, 0, m_otbm->width(), m_otbm->height());
+    QSet<quint64> candidates;
+    for (const OtbmTile &tile : std::as_const(draft.tiles)) {
+        if (joiningBrushes(*store, &tile) == joiningBrushes(*store, m_otbm->tileAt(tile.x, tile.y, tile.z)))
+            continue;
+        for (int y = tile.y - 1; y <= tile.y + 1; ++y)
+            for (int x = tile.x - 1; x <= tile.x + 1; ++x)
+                if (mapArea.contains(x, y)) candidates.insert(selKey(x, y, tile.z));
+    }
+    candidates.subtract(draft.marks.pieces);
+
+    for (const quint64 key : std::as_const(candidates)) {
+        const int x = selX(key), y = selY(key), z = selZ(key);
+        const OtbmTile *tile = aiDraftTileAt(draft, x, y, z);
+        if (!tile || !aiMayEdit(x, y, z, limits)) continue;
+        for (size_t i = 0; i < tile->items.size(); ++i) {
+            const int current = tile->items[i].server_id;
+            const auto joins = [&](auto brushOf, const QString &brush) {
+                return [&, brushOf, brush](int dx, int dy) {
+                    const OtbmTile *next = aiDraftTileAt(draft, x + dx, y + dy, z);
+                    return next
+                        && std::any_of(next->items.begin(), next->items.end(),
+                            [&](const OtbmMapItem &item) { return brushOf(item.server_id) == brush; });
+                };
+            };
+            int fitting = 0;
+            const QString wall = store->wallBrushForServerId(current);
+            const QString carpet = store->carpetBrushForServerId(current);
+            const QString table = store->tableBrushForServerId(current);
+            if (!wall.isEmpty()) {
+                const auto at = joins([store](int id) { return store->wallBrushForServerId(id); }, wall);
+                fitting = store->computeWallItem(wall, at(0, -1), at(-1, 0), at(1, 0), at(0, 1), current);
+                if (fitting != current && store->isDoorItem(current)) {
+                    const int door = store->doorBrushItem(fitting, current);
+                    if (door > 0) fitting = door;
+                }
+            } else if (!carpet.isEmpty()) {
+                const auto at = joins([store](int id) { return store->carpetBrushForServerId(id); }, carpet);
+                fitting = store->computeCarpetItem(carpet, at(-1, -1), at(0, -1), at(1, -1), at(-1, 0),
+                    at(1, 0), at(-1, 1), at(0, 1), at(1, 1), current);
+            } else if (!table.isEmpty()) {
+                const auto at = joins([store](int id) { return store->tableBrushForServerId(id); }, table);
+                fitting = store->computeTableItem(table, at(0, -1), at(-1, 0), at(1, 0), at(0, 1), current);
+            }
+            if (fitting <= 0 || fitting == current || m_otb->clientIdForServerId(fitting) <= 0) continue;
+            OtbmTile *changed = aiDraftTile(x, y, z, draft, limits);
+            if (!changed) break;
+            changed->items[i].server_id = static_cast<uint16_t>(fitting);
+            tile = changed;
+        }
+    }
+}
+
+void MapView::stageAiDoors(AiDraft &draft) const
+{
+    const BrushStore *store = m_brushController.store();
+    for (auto door = draft.marks.doors.cbegin(); store && door != draft.marks.doors.cend(); ++door) {
+        const auto tile = draft.tiles.find(door.key());
+        if (tile == draft.tiles.end()) continue;
+        const QString position = positionText(tile->x, tile->y, tile->z);
+        const auto wall = std::find_if(tile->items.begin(), tile->items.end(),
+            [store](const OtbmMapItem &item) { return store->isWallBrushItem(item.server_id); });
+        if (wall == tile->items.end()) {
+            draft.notes.append(QStringLiteral("No door at %1, because there is no wall.").arg(position));
+            continue;
+        }
+        const auto &[type, open] = *door;
+        const int id = store->doorItemForWall(wall->server_id, type, open);
+        if (id <= 0 || m_otb->clientIdForServerId(id) <= 0) {
+            draft.notes.append(QStringLiteral("No door at %1: wall \"%2\" has no %3 door for a piece in this "
+                                              "position. Doors fit only straight walls.")
+                                   .arg(position, store->wallBrushForServerId(wall->server_id), type));
+            continue;
+        }
+        wall->server_id = static_cast<uint16_t>(id);
+    }
+}
+
+void MapView::noteAiFloorLinks(AiDraft &draft) const
+{
+    const FloorItems floorItems(*m_otb);
+    const auto tileAt = [&](int x, int y, int z) { return aiDraftTileAt(draft, x, y, z); };
+    QStringList notes;
+    for (const OtbmTile &tile : std::as_const(draft.tiles)) {
+        const uint32_t flags = floorItems.tileFlags(&tile);
+        const bool ladder = floorItems.hasLadder(&tile);
+        if (!flags && !ladder) continue;
+        const QString position = positionText(tile.x, tile.y, tile.z);
+        const auto to = floorItems.destination(tileAt, {tile.x, tile.y, tile.z}, true);
+        if (!to) continue;
+        const OtbmTile *landing = tileAt(to->x, to->y, to->z);
+        if (!isAiWalkable(landing) && !floorItems.tileFlags(landing))
+            notes.append(QStringLiteral("The way from %1 leads to %2, which is %3.")
+                             .arg(position, positionText(to->x, to->y, to->z),
+                                 landing && !landing->items.empty() ? QStringLiteral("blocked")
+                                                                    : QStringLiteral("empty")));
+        const bool leadsUp = to->z < tile.z;
+        if (leadsUp && !(floorItems.tileFlags(tileAt(tile.x, tile.y, to->z)) & FloorItems::Down))
+            notes.append(QStringLiteral("There is no way back down to %1: put a hole or stairs down at %2.")
+                             .arg(position, positionText(tile.x, tile.y, to->z)));
+    }
+    notes.sort();
+    if (notes.size() > kMaxNotes) {
+        const qsizetype more = notes.size() - kMaxNotes;
+        notes.resize(kMaxNotes);
+        notes.append(QStringLiteral("%1 more problems with stairs and holes.").arg(more));
+    }
+    draft.notes += notes;
+}
+
+int MapView::stageAiBorders(AiDraft &draft, const AiLimits &limits) const
+{
+    QHash<quint64, OtbmTile> &staged = draft.tiles;
+    const BrushStore *store = m_brushController.store();
+    if (!store || !store->hasData()) return 0;
+    const auto groundBrush = [&](const OtbmTile *tile) {
+        const int id = groundServerIdAt(tile);
+        return id > 0 ? store->groundBrushForServerId(id) : QString();
+    };
+    const auto currentTile = [&](int x, int y, int z) { return aiDraftTileAt(draft, x, y, z); };
+    const QRect mapArea(0, 0, m_otbm->width(), m_otbm->height());
+
+    QSet<quint64> candidates = draft.marks.cleared;
+    for (auto it = staged.cbegin(); it != staged.cend(); ++it) {
+        if (groundBrush(&*it) == groundBrush(m_otbm->tileAt(it->x, it->y, it->z))) continue;
+        for (int y = it->y - 1; y <= it->y + 1; ++y)
+            for (int x = it->x - 1; x <= it->x + 1; ++x)
+                if (mapArea.contains(x, y)) candidates.insert(selKey(x, y, it->z));
+    }
+    candidates.subtract(draft.marks.borders);
+
+    int skipped = 0;
+    for (const quint64 key : std::as_const(candidates)) {
+        const int x = selX(key), y = selY(key), z = selZ(key);
+        const OtbmTile *tile = currentTile(x, y, z);
+        QStringList neighbours;
+        for (int dy = -1; dy <= 1; ++dy)
+            for (int dx = -1; dx <= 1; ++dx)
+                if (dx || dy) neighbours.append(groundBrush(currentTile(x + dx, y + dy, z)));
+
+        QVector<int> before;
+        bool optional = m_optionalBorderTiles.contains(key);
+        if (tile)
+            for (const OtbmMapItem &item : tile->items) {
+                if (store->isManagedBorderItem(item.server_id)) before.append(item.server_id);
+                optional |= store->isOptionalBorderItem(item.server_id);
+            }
+        QVector<int> after = borderItemsFor(groundBrush(tile), neighbours, optional);
+        after.removeIf([this](int id) { return m_otb->clientIdForServerId(id) <= 0; });
+        if (after == before) continue;
+        if (!aiMayEdit(x, y, z, limits)) {
+            ++skipped;
+            continue;
+        }
+
+        OtbmTile bordered = tile ? *tile : OtbmTile{};
+        bordered.x = static_cast<uint16_t>(x);
+        bordered.y = static_cast<uint16_t>(y);
+        bordered.z = static_cast<uint8_t>(z);
+        auto &items = bordered.items;
+        for (int i = static_cast<int>(items.size()) - 1; i >= 0; --i)
+            if (store->isManagedBorderItem(items[static_cast<size_t>(i)].server_id))
+                items.erase(items.begin() + i);
+        int index = !items.empty() && itemCategory(items[0].server_id) == 0 ? 1 : 0;
+        for (int id : std::as_const(after))
+            items.insert(items.begin() + index++, m_otbm->makeItem(static_cast<uint16_t>(id)));
+        staged.insert(key, std::move(bordered));
+    }
+    return skipped;
+}

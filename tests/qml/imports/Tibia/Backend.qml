@@ -46,6 +46,7 @@ QtObject {
         property string clientName: ""
         property string mode: "ask"
         property bool selectionOnly: true
+        property bool allFloors: true
         property bool protectContent: true
         property var editArea: ({})
         property var proposal: ({})

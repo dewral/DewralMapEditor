@@ -54,6 +54,7 @@ Item {
             ai.connected = false;
             ai.mode = "ask";
             ai.selectionOnly = true;
+            ai.allFloors = true;
             ai.editArea = {};
             ai.proposal = {};
             ai.calls = [];
@@ -80,16 +81,20 @@ Item {
         function test_permissions() {
             mouseClick(locate("aiMode-auto"));
             compare(ai.mode, "auto");
+            mouseClick(locate("aiAllFloors"));
+            compare(ai.allFloors, false);
             mouseClick(locate("aiSelectionOnly"));
             compare(ai.selectionOnly, false);
             verify(!locate("aiEditArea").visible);
+            verify(!locate("aiAllFloors").visible);
             mouseClick(locate("aiMode-read"));
             verify(!locate("aiSelectionOnly").enabled);
         }
         function test_editArea() {
             verify(locate("aiEditArea").text.startsWith("Nothing is selected"));
             ai.editArea = { x: 1, y: 2, z: 7, width: 5, height: 4, tiles: 20 };
-            compare(locate("aiEditArea").text, "Selected: 5 × 4 tiles, floor 7.");
+            compare(locate("aiEditArea").text, "Selected: 5 × 4 tiles, every floor.");
+            ai.allFloors = false;
             ai.editArea = { x: 1, y: 2, z: 7, width: 5, height: 4, tiles: 11 };
             compare(locate("aiEditArea").text, "Selected: 11 tiles, floor 7.");
         }

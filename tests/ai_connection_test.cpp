@@ -24,6 +24,15 @@ constexpr int NorthEastBorder = FirstBorder + 9;
 constexpr int SouthEastBorder = FirstBorder + 10;
 constexpr int SouthWestBorder = FirstBorder + 11;
 constexpr int TallGrass = 116;
+constexpr int Hole = 117;
+constexpr int StairsNorth = 118;
+constexpr int BrickHorizontal = 119;
+constexpr int BrickVertical = 120;
+constexpr int BrickPole = 121;
+constexpr int BrickCorner = 122;
+constexpr int ClosedDoor = 123;
+constexpr int OpenDoor = 124;
+constexpr int Torch = 125;
 
 void appendU16(QByteArray &data, quint16 value)
 {
@@ -43,14 +52,18 @@ bool writeFile(const QString &path, const QByteArray &contents)
     return file.open(QIODevice::WriteOnly) && file.write(contents) == contents.size();
 }
 
-/** Writes a synthetic 8.60 client: three grounds, a wall, a stackable item and twelve border pieces. */
+/**
+ * Writes a synthetic 8.60 client: three grounds, a wall, a stackable item, twelve border pieces, a way down
+ * and up, a brick wall with a door, and a torch.
+ */
 bool writeClient(const QTemporaryDir &directory)
 {
     const QByteArray ground("\0\x64\0", 3);
     QList<QByteArray> flags{ground, ground, "\x02", "\x05"};
     QList<QColor> colors{QColor(0, 160, 0), QColor(120, 80, 40), QColor(150, 150, 150), QColor(200, 0, 60)};
     flags += QList<QByteArray>(TallGrass - FirstBorder, "\x01");
-    flags.append(ground);
+    const QByteArray solid("\x0c"), light("\x15\5\0\xd7\0", 5);
+    flags += QList<QByteArray>{ground, ground, "", solid, solid, solid, solid, solid, "", light};
     colors += QList<QColor>(flags.size() - colors.size(), QColor(0, 200, 0));
     QByteArray dat, otb("OTBI"), spr;
     appendU32(dat, 0x12345678);
@@ -85,8 +98,12 @@ bool writeClient(const QTemporaryDir &directory)
             static_cast<char>(color.blue())};
         for (int i = 0; i < 1024; ++i) spr.append(pixel, 3);
     }
-    const QByteArray xml = "<items><item id=\"100\" name=\"grass\"/><item id=\"101\" name=\"dirt\"/>"
-                           "<item id=\"102\" name=\"stone wall\"/><item id=\"103\" name=\"ruby\"/></items>";
+    const QByteArray xml
+        = "<items><item id=\"100\" name=\"grass\"/><item id=\"101\" name=\"dirt\"/>"
+          "<item id=\"102\" name=\"stone wall\"/><item id=\"103\" name=\"ruby\"/>"
+          "<item id=\"117\" name=\"hole\"><attribute key=\"floorchange\" value=\"down\"/></item>"
+          "<item id=\"118\" name=\"stairs\"><attribute key=\"floorchange\" value=\"north\"/>"
+          "</item></items>";
     return writeFile(directory.filePath("Tibia.dat"), dat) && writeFile(directory.filePath("Tibia.spr"), spr)
         && writeFile(directory.filePath("items.otb"), otb) && writeFile(directory.filePath("items.xml"), xml);
 }
@@ -101,6 +118,14 @@ bool writeBrushes(const QTemporaryDir &directory)
                       "borders": [{"align": "outer", "to": "*", "border": "1"}]},
             "dirt": {"zorder": 1, "lookid": 101, "items": [[101, 1]], "borders": []}},
         "carpets": {"rug": {"lookid": 103, "items": {"center": [[103, 1]], "n": [[60000, 1]]}}},
+        "walls": {"brick": {"lookid": 119, "items": {"6": [[119, 1]], "9": [[120, 1]], "0": [[121, 1]],
+                                                     "3": [[122, 1]]}}},
+        "doors": {"123": {"to": 124, "open": false, "brush": "brick", "align": 6, "type": "normal"},
+                  "124": {"to": 123, "open": true, "brush": "brick", "align": 6, "type": "normal"}},
+        "doodads": {"camp": {"lookid": 125, "alternates": [
+            {"singles": [[125, 1]], "composites": []},
+            {"singles": [], "composites": [{"chance": 1, "tiles": [
+                {"dx": 0, "dy": 0, "dz": 0, "items": [125]}, {"dx": 1, "dy": 0, "dz": 0, "items": [103]}]}]}]}},
         "tables": {"desk": {"lookid": 102, "items": {"alone": [[102, 1]]}}}})");
 }
 
@@ -144,10 +169,10 @@ QJsonObject parsed(const QByteArray &line)
     return QJsonDocument::fromJson(line).object();
 }
 
-QVector<int> itemIds(const OtbmReader &map, int x, int y)
+QVector<int> itemIds(const OtbmReader &map, int x, int y, int z = 7)
 {
     QVector<int> ids;
-    if (const OtbmTile *tile = map.tileAt(x, y, 7))
+    if (const OtbmTile *tile = map.tileAt(x, y, z))
         for (const OtbmMapItem &item : tile->items) ids.append(item.server_id);
     return ids;
 }
@@ -207,6 +232,14 @@ private slots:
     void addsBorders();
     void keepsHandmadeBorders();
     void keepsBordersInsideLimits();
+    void joinsWallsAndDoors();
+    void drawsPlans();
+    void reportsOneWayStairs();
+    void draftsStayHidden();
+    void changesEveryFloorOfTheSelection();
+    void checksAccess();
+    void drawsLightAndFloorsBelow();
+    void showsItems();
     void bridgeProgram();
 
 private:
@@ -304,7 +337,7 @@ void AiConnectionTest::protocolHandshake()
     QCOMPARE(unknownVersion.value("protocolVersion").toString(), "2025-11-25");
 
     const QJsonObject listed = parsed(session.handleLine(request("tools/list"))).value("result").toObject();
-    QCOMPARE(listed.value("tools").toArray().size(), 7);
+    QCOMPARE(listed.value("tools").toArray().size(), 9);
     QVERIFY(!listed.contains("resultType"));
     const QJsonObject called
         = parsed(session.handleLine(request("tools/call", {{"name", "get_map_info"}}, 7)));
@@ -564,7 +597,9 @@ void AiConnectionTest::listsBrushes()
         return text(m_connection->callTool("list_brushes", arguments)).section('\n', 1);
     };
     QCOMPARE(list({}),
-        "ground \"dirt\": 101=100%\nground \"grass\": 100=75% 116=25%\ncarpet \"rug\": center=103\n"
+        "ground \"dirt\": 101=100%\nground \"grass\": 100=75% 116=25%\n"
+        "wall \"brick\": alone=121 NW=122 WE=119 NS=120\ndoodad \"camp\": 103,125\n"
+        "carpet \"rug\": center=103\n"
         "table \"desk\": alone=102");
     QCOMPARE(list({{"kind", "border"}}),
         "border \"grass\": placed on any other ground next to it: n=104 e=105 s=106 w=107 cnw=108 cne=109 "
@@ -643,6 +678,168 @@ void AiConnectionTest::keepsBordersInsideLimits()
     m_connection->applyProposal();
     QCOMPARE(itemIds(*m_map, 13, 11), QVector<int>{Grass});
     QCOMPARE(itemIds(*m_map, 14, 11), QVector<int>{Dirt});
+}
+
+void AiConnectionTest::joinsWallsAndDoors()
+{
+    useBrushes();
+    QJsonObject walls = operation("add_wall", 10, 10, 4, 4);
+    walls.insert("brush", "brick");
+    walls.insert("outline", true);
+    const QJsonObject result = propose({walls, operation("add_door", 12, 10, 1, 1)});
+    QVERIFY2(!failed(result), qPrintable(text(result)));
+    m_connection->applyProposal();
+    QCOMPARE(itemIds(*m_map, 11, 10), (QVector<int>{Grass, BrickHorizontal}));
+    QCOMPARE(itemIds(*m_map, 12, 10), (QVector<int>{Grass, ClosedDoor}));
+    QCOMPARE(itemIds(*m_map, 13, 11), (QVector<int>{Grass, BrickVertical}));
+    QCOMPARE(itemIds(*m_map, 13, 13), (QVector<int>{Grass, BrickCorner}));
+    QCOMPARE(itemIds(*m_map, 10, 10), (QVector<int>{Grass, BrickPole}));
+    QCOMPARE(itemIds(*m_map, 11, 11), QVector<int>{Grass});
+
+    propose({operation("remove_item", 11, 10, 1, 1, BrickHorizontal)});
+    m_connection->applyProposal();
+    QCOMPARE(itemIds(*m_map, 11, 10), QVector<int>{Grass});
+    QVERIFY(text(propose({operation("add_item", 20, 20, 1, 1, Gem), operation("add_door", 21, 20, 1, 1)}))
+                .contains("No door at 21, 20, 7"));
+}
+
+void AiConnectionTest::drawsPlans()
+{
+    useBrushes();
+    const QJsonObject floor{{"type", "set_ground"}, {"item_id", Dirt}};
+    QJsonObject plan{{"type", "plan"}, {"x", 40}, {"y", 40}, {"z", 6},
+        {"rows", QJsonArray{"###", "#,.", "###"}},
+        {"legend",
+            QJsonObject{{"#", QJsonArray{floor, QJsonObject{{"type", "add_wall"}, {"brush", "brick"}}}},
+                {",", floor}}}};
+    const QJsonObject result = propose({plan});
+    QVERIFY2(text(result).startsWith("8 tiles change."), qPrintable(text(result)));
+    m_connection->applyProposal();
+    QCOMPARE(itemIds(*m_map, 41, 40, 6), (QVector<int>{Dirt, BrickHorizontal}));
+    QCOMPARE(itemIds(*m_map, 41, 41, 6), QVector<int>{Dirt});
+    QVERIFY(itemIds(*m_map, 42, 41, 6).isEmpty());
+
+    plan.insert("rows", QJsonArray{"?"});
+    QVERIFY(text(propose({plan})).contains("not in the legend"));
+}
+
+void AiConnectionTest::reportsOneWayStairs()
+{
+    QJsonObject upstairs = operation("set_ground", 11, 9, 1, 1, Dirt);
+    upstairs.insert("z", 6);
+    const QString problems = text(propose({operation("add_item", 11, 10, 1, 1, StairsNorth)}));
+    QVERIFY2(problems.contains("11, 9, 6, which is empty") && problems.contains("no way back down"),
+        qPrintable(problems));
+    QJsonObject hole = operation("set_ground", 11, 10, 1, 1, Hole);
+    hole.insert("z", 6);
+    const QString linked = text(propose({operation("add_item", 11, 10, 1, 1, StairsNorth), upstairs, hole}));
+    QVERIFY2(!linked.contains("Check these"), qPrintable(linked));
+}
+
+void AiConnectionTest::draftsStayHidden()
+{
+    const auto send = [&](const QJsonArray &operations, bool draft, bool extend) {
+        QJsonObject arguments = proposal(operations);
+        arguments.insert("draft", draft);
+        arguments.insert("extend", extend);
+        return text(m_connection->callTool("propose_changes", arguments));
+    };
+    QVERIFY(send({}, false, true).contains("no draft"));
+    QVERIFY(send({operation("set_ground", 10, 10, 1, 1, Dirt)}, true, false).contains("only you see"));
+    QVERIFY(m_connection->proposal().isEmpty());
+    QVERIFY(!m_view->luaPreviewActive());
+    QVERIFY(text(
+        m_connection->callTool("view_map", {{"x", 10}, {"y", 10}, {"z", 7}, {"width", 2}, {"height", 2}}))
+                .contains("with your draft"));
+    send({operation("set_ground", 12, 10, 1, 1, Dirt)}, true, true);
+    m_view->placeItemAt(12, 10, Wall);
+    const QString shown = send({operation("add_item", 10, 10, 1, 1, Gem)}, false, true);
+    QVERIFY2(shown.contains("The user edited 1 tiles"), qPrintable(shown));
+    QCOMPARE(m_connection->proposal().value("tiles").toInt(), 1);
+    QVERIFY(!m_view->aiDraftActive());
+    QCOMPARE(m_connection->applyProposal(), QString());
+    QCOMPARE(itemIds(*m_map, 10, 10), (QVector<int>{Dirt, Gem}));
+    QCOMPARE(itemIds(*m_map, 12, 10), (QVector<int>{Grass, Wall}));
+}
+
+void AiConnectionTest::changesEveryFloorOfTheSelection()
+{
+    m_connection->setSelectionOnly(true);
+    m_view->selectBox(QRect(30, 30, 2, 2));
+    QJsonObject upstairs = operation("set_ground", 30, 30, 3, 1, Dirt);
+    upstairs.insert("z", 5);
+    QVERIFY(text(propose({upstairs})).startsWith("2 tiles change. Skipped 1 tiles outside"));
+    m_connection->setAllFloors(false);
+    QVERIFY(failed(propose({upstairs})));
+    QVERIFY(!AiConnection(&m_brushes).allFloors());
+}
+
+void AiConnectionTest::checksAccess()
+{
+    useBrushes();
+    const auto onFloor = [](QJsonObject change, int z) {
+        change.insert("z", z);
+        return change;
+    };
+    QJsonObject wall = onFloor(operation("add_wall", 34, 30, 1, 8), 6);
+    wall.insert("brush", "brick");
+    propose({operation("set_ground", 30, 30, 8, 8, Dirt), operation("add_item", 31, 33, 1, 1, StairsNorth),
+        onFloor(operation("set_ground", 30, 30, 8, 8, Dirt), 6),
+        onFloor(operation("set_ground", 31, 33, 1, 1, Hole), 6), wall});
+    QJsonObject arguments{
+        {"x", 30}, {"y", 30}, {"width", 8}, {"height", 8}, {"start_x", 36}, {"start_y", 36}, {"start_z", 7}};
+    const QString report = text(m_connection->callTool("check_access", arguments));
+    QVERIFY2(report.contains("z=6: 32 tiles, z=7: 64 tiles"), qPrintable(report));
+    QVERIFY2(
+        report.contains("31,33,7 to 31,32,6") && report.contains("31,33,6 to 31,34,7"), qPrintable(report));
+    QVERIFY2(report.contains("- z=6 x=35..37 y=30..37: 24 tiles"), qPrintable(report));
+    QVERIFY2(
+        report.contains("- z=7 x=32..37 y=30..35, 6 x 6") || report.contains(", 6 x 6"), qPrintable(report));
+    arguments.insert("start_x", 200);
+    QVERIFY(failed(m_connection->callTool("check_access", arguments)));
+}
+
+void AiConnectionTest::drawsLightAndFloorsBelow()
+{
+    const auto brightness = [&](bool light, bool floorsBelow, int column) {
+        const QJsonObject result = m_connection->callTool("view_map",
+            {{"x", 10}, {"y", 10}, {"z", 6}, {"width", 4}, {"height", 4}, {"light", light},
+                {"floors_below", floorsBelow}});
+        const QImage picture = QImage::fromData(QByteArray::fromBase64(
+            result.value("content").toArray().last().toObject().value("data").toString().toLatin1()));
+        return picture.pixelColor(picture.width() - 4 * 32 + column * 32 + 16, picture.height() - 48).green();
+    };
+    QTRY_VERIFY(!m_view->atlasBuilding());
+    QCOMPARE(brightness(false, false, 2), 0);
+    QCOMPARE(brightness(false, true, 2), 160);
+    const int dark = brightness(true, true, 2);
+    QVERIFY2(dark > 0 && dark < 80, qPrintable(QString::number(dark)));
+    m_view->placeItemAt(11, 11, Torch);
+    QTRY_VERIFY(!m_view->atlasBuilding());
+    QVERIFY(brightness(true, true, 2) > dark);
+}
+
+void AiConnectionTest::showsItems()
+{
+    useBrushes();
+    const auto shown = [&](const QJsonObject &arguments) {
+        const QJsonObject result = m_connection->callTool("view_items", arguments);
+        return qMakePair(text(result), result.value("content").toArray().size());
+    };
+    QCOMPARE(shown({{"item_ids", QJsonArray{Grass, BrickPole}}}).second, 2);
+    const auto doodad = shown({{"brush", "camp"}});
+    QVERIFY2(doodad.first.contains("2 variants") && doodad.second == 2, qPrintable(doodad.first));
+    QVERIFY(shown({{"brush", "nothing"}}).first.contains("no doodad brush"));
+    QVERIFY(
+        text(m_connection->callTool("list_brushes", {{"kind", "stairs"}})).contains("up to the north: 118"));
+
+    QJsonObject camp = operation("add_doodad", 11, 11, 1, 1);
+    camp.insert("brush", "camp");
+    camp.insert("variant", 1);
+    propose({camp});
+    m_connection->applyProposal();
+    QCOMPARE(itemIds(*m_map, 11, 11), (QVector<int>{Grass, Torch}));
+    QCOMPARE(itemIds(*m_map, 12, 11), (QVector<int>{Grass, Gem}));
 }
 
 void AiConnectionTest::bridgeProgram()

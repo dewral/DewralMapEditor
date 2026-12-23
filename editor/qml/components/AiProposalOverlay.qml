@@ -16,7 +16,8 @@ Item {
     readonly property bool showsEditArea: !waiting && connection.enabled && connection.selectionOnly
         && connection.mode !== "read" && editArea.tiles > 0 && editArea.tiles === editArea.width * editArea.height
     readonly property var outlinedArea: waiting ? proposal : showsEditArea ? editArea : null
-    readonly property var outlinedFloors: waiting ? proposal.floors : showsEditArea ? [editArea.z] : []
+    readonly property var outlinedFloors: waiting ? proposal.floors : !showsEditArea ? []
+        : connection.allFloors ? Array.from({ length: 16 }, (_, floor) => floor) : [editArea.z]
     signal applyFailed(string message)
 
     function floorText() {
@@ -29,6 +30,7 @@ Item {
     }
 
     onOutlinedAreaChanged: outline.requestPaint()
+    onOutlinedFloorsChanged: outline.requestPaint()
 
     Canvas {
         id: outline

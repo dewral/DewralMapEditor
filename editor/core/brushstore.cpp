@@ -643,22 +643,31 @@ int BrushStore::doorBrushItem(int wallServerId, int exampleDoorId) const
 {
     auto example = m_doors.constFind(exampleDoorId);
     if (example == m_doors.cend()) return 0;
+    const auto existing = m_doors.constFind(wallServerId);
+    return doorItemForWall(
+        wallServerId, example->type, existing != m_doors.cend() ? existing->open : example->open);
+}
+
+bool BrushStore::isPassableDoor(int serverId) const
+{
+    const auto door = m_doors.constFind(serverId);
+    return door != m_doors.cend() && !door->type.contains(QLatin1String("window"));
+}
+
+int BrushStore::doorItemForWall(int wallServerId, const QString &type, bool open) const
+{
     const QString wallBrush = m_wallByServerId.value(wallServerId);
     const int wallAlign = m_wallAlignByServerId.value(wallServerId, -1);
     if (wallBrush.isEmpty() || wallAlign < 0) return 0;
 
-    bool wantOpen = example->open;
-    auto existing = m_doors.constFind(wallServerId);
-    if (existing != m_doors.cend()) wantOpen = existing->open;
-
     int fallback = 0;
     for (auto it = m_doors.cbegin(); it != m_doors.cend(); ++it) {
         const DoorDef &candidate = it.value();
-        if (candidate.brush != wallBrush || candidate.align != wallAlign || candidate.type != example->type
-            || candidate.open != wantOpen) {
+        if (candidate.brush != wallBrush || candidate.align != wallAlign || candidate.type != type
+            || candidate.open != open) {
             continue;
         }
-        if (wantOpen || !candidate.locked) return it.key();
+        if (open || !candidate.locked) return it.key();
         if (fallback == 0) fallback = it.key();
     }
     return fallback;
@@ -683,13 +692,17 @@ QMap<QString, QVector<int>> BrushStore::tableBrushPieces(const QString &name) co
 }
 
 int BrushStore::pickConnectedItem(
-    const ConnectedDef &def, const QString &alignment, const QString &fallback) const
+    const ConnectedDef &def, const QString &alignment, const QString &fallback, int current) const
 {
     auto it = def.align.constFind(alignment);
     if (it == def.align.cend() || it->items.isEmpty()) {
         it = def.align.constFind(fallback);
     }
     if (it == def.align.cend() || it->items.isEmpty() || it->total <= 0) return 0;
+    if (current > 0
+        && std::any_of(it->items.cbegin(), it->items.cend(),
+            [current](const auto &item) { return item.first == current; }))
+        return current;
     static thread_local std::mt19937 rng{std::random_device{}()};
     std::uniform_int_distribution<int> dist(1, it->total);
     const int roll = dist(rng);
@@ -699,7 +712,7 @@ int BrushStore::pickConnectedItem(
 }
 
 int BrushStore::computeCarpetItem(
-    const QString &name, bool nw, bool n, bool ne, bool w, bool e, bool sw, bool s, bool se) const
+    const QString &name, bool nw, bool n, bool ne, bool w, bool e, bool sw, bool s, bool se, int current) const
 {
     auto it = m_carpets.constFind(name);
     if (it == m_carpets.cend()) return 0;
@@ -729,10 +742,10 @@ int BrushStore::computeCarpetItem(
         alignment = QStringLiteral("dnw");
     else if (s && w && !sw)
         alignment = QStringLiteral("dne");
-    return pickConnectedItem(*it, alignment, QStringLiteral("center"));
+    return pickConnectedItem(*it, alignment, QStringLiteral("center"), current);
 }
 
-int BrushStore::computeTableItem(const QString &name, bool n, bool w, bool e, bool s) const
+int BrushStore::computeTableItem(const QString &name, bool n, bool w, bool e, bool s, int current) const
 {
     auto it = m_tables.constFind(name);
     if (it == m_tables.cend()) return 0;
@@ -749,7 +762,7 @@ int BrushStore::computeTableItem(const QString &name, bool n, bool w, bool e, bo
         alignment = QStringLiteral("south");
     else if (s)
         alignment = QStringLiteral("north");
-    return pickConnectedItem(*it, alignment, QStringLiteral("alone"));
+    return pickConnectedItem(*it, alignment, QStringLiteral("alone"), current);
 }
 
 bool BrushStore::saveJson()
@@ -1475,7 +1488,7 @@ int BrushStore::wallPoleItem(const QString &name) const
     return 0;
 }
 
-int BrushStore::computeWallItem(const QString &name, bool n, bool w, bool e, bool s) const
+int BrushStore::computeWallItem(const QString &name, bool n, bool w, bool e, bool s, int current) const
 {
     const WallDef *def = wallDef(name);
     if (!def) return 0;
@@ -1488,7 +1501,10 @@ int BrushStore::computeWallItem(const QString &name, bool n, bool w, bool e, boo
     for (int pass = 0; pass < 2; ++pass) {
         const int align = (pass == 0) ? kFull[tiledata] : kHalf[tiledata];
         const WallDef::Node &node = def->align[align];
-        if (!node.items.isEmpty()) return pickWallFromNode(node);
+        if (node.items.isEmpty()) continue;
+        const bool fits = current > 0 && m_wallByServerId.value(current) == name
+            && m_wallAlignByServerId.value(current, -1) == align;
+        return fits ? current : pickWallFromNode(node);
     }
     return 0;
 }

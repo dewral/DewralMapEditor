@@ -215,6 +215,12 @@ add_executable(DewralMapEditor
     editor/map/mapview_tmg.cpp
     editor/map/mapview_lua.cpp
     editor/map/mapview_ai.cpp
+    editor/map/mapview_ai_build.cpp
+    editor/map/mapview_ai_view.cpp
+    editor/map/aioperation.cpp
+    editor/map/aioperation.h
+    editor/map/flooritems.cpp
+    editor/map/flooritems.h
     editor/map/mapview_edit.cpp
     editor/map/mapview_brush_core.cpp
     editor/map/mapview_brush_ground.cpp
@@ -796,7 +802,7 @@ if(BUILD_TESTING)
     add_test(NAME map_generation COMMAND map_generation_test)
     get_target_property(_dme_creature_refresh_sources DewralMapEditor SOURCES)
     list(FILTER _dme_creature_refresh_sources INCLUDE REGEX
-        "^editor/map/(mapview[^/]*|mapservices|mappathbuilder|mapgroundclustergenerator|mapterraingenerator|mapterrainprofile|mapdungeongenerator)\\.(cpp|h)$")
+        "^editor/map/(mapview[^/]*|aioperation|flooritems|mapservices|mappathbuilder|mapgroundclustergenerator|mapterraingenerator|mapterrainprofile|mapdungeongenerator)\\.(cpp|h)$")
     add_executable(map_creature_refresh_test EXCLUDE_FROM_ALL
         editor/core/mapgeneration.cpp
     editor/core/rawmapgeneration.cpp
@@ -856,6 +862,7 @@ if(BUILD_TESTING)
         editor/core/mapgeneration.cpp
         editor/core/proceduralgeneration.cpp
         editor/core/rawmapgeneration.cpp
+        editor/core/tilesetstore.cpp
         editor/mcp/mcpprotocol.cpp
         editor/preview/ingamepreviewscene.cpp
         tests/preview772.qrc

@@ -1,7 +1,8 @@
 #include "aimaptools.h"
 #include "brushstore.h"
-#include "mapview.h"
+#include "flooritems.h"
 #include "mcpprotocol.h"
+#include "tilesetstore.h"
 
 #include <QBuffer>
 #include <QJsonArray>
@@ -16,6 +17,12 @@ constexpr int kMaxListedItems = 60;
 constexpr int kMaxPictureSide = 1024;
 constexpr int kMaxPictureBytes = 700 * 1024;
 constexpr int kLabelStep = 5;
+constexpr int kSpritePixels = 32;
+constexpr int kItemsPerPage = 120;
+constexpr int kItemColumns = 12;
+constexpr int kLabelPixels = 14;
+constexpr int kMaxListedRegions = 15;
+constexpr int kMaxListedLinks = 40;
 
 QString itemText(const OtbmMapItem &item)
 {
@@ -67,6 +74,123 @@ QString connectedBrushText(const MapView &view, const QMap<QString, QVector<int>
         texts.append(pieceText(view, it.key(), it.value()));
     texts.removeAll(QString());
     return texts.join(QLatin1Char(' '));
+}
+
+QImage itemImage(const MapView &view, int serverId)
+{
+    const int clientId = view.otb()->clientIdForServerId(serverId);
+    const ClientItem *item
+        = clientId > 0 ? view.dat()->itemByClientId(static_cast<uint16_t>(clientId)) : nullptr;
+    return item ? view.spr()->itemPatternImage(*item, 0) : QImage();
+}
+
+bool blocksWalking(const MapView &view, int serverId)
+{
+    return view.otb()->isUnpassableForServerId(serverId)
+        || view.otb()->isClientUnpassableForServerId(serverId);
+}
+
+/** Encodes a picture and appends it to a text result. Large pictures become JPEG to keep their scale. */
+QJsonObject withPicture(const QString &text, const QImage &picture)
+{
+    QByteArray data;
+    QString mimeType = QStringLiteral("image/png");
+    const auto encode = [&](const char *format, int quality) {
+        data.clear();
+        QBuffer buffer(&data);
+        buffer.open(QIODevice::WriteOnly);
+        picture.save(&buffer, format, quality);
+    };
+    encode("PNG", -1);
+    for (int quality = 90; data.size() > kMaxPictureBytes && quality >= 50; quality -= 20) {
+        encode("JPG", quality);
+        mimeType = QStringLiteral("image/jpeg");
+    }
+    QJsonObject result = Mcp::textResult(text);
+    QJsonArray content = result.value(QStringLiteral("content")).toArray();
+    content.append(QJsonObject{{QStringLiteral("type"), QStringLiteral("image")},
+        {QStringLiteral("data"), QString::fromLatin1(data.toBase64())},
+        {QStringLiteral("mimeType"), mimeType}});
+    result.insert(QStringLiteral("content"), content);
+    return result;
+}
+
+struct SheetCell {
+    QString label;
+    QImage image;
+    bool highlighted = false;
+};
+
+QImage sheet(const QVector<SheetCell> &cells)
+{
+    QSize largest(kSpritePixels * 2, kSpritePixels * 2);
+    for (const SheetCell &cell : cells) largest = largest.expandedTo(cell.image.size());
+    const QSize cellSize(largest.width() + 8, largest.height() + kLabelPixels + 6);
+    const int columns = std::clamp<int>(kMaxPictureSide / cellSize.width(), 1, kItemColumns);
+    const int rows = (cells.size() + columns - 1) / columns;
+    QImage result(columns * cellSize.width(), rows * cellSize.height(), QImage::Format_RGB32);
+    result.fill(QColor(72, 72, 72));
+    QPainter painter(&result);
+    QFont font = painter.font();
+    font.setPixelSize(12);
+    painter.setFont(font);
+    for (int i = 0; i < cells.size(); ++i) {
+        const QRect frame(QPoint(i % columns * cellSize.width(), i / columns * cellSize.height()), cellSize);
+        const SheetCell &cell = cells.at(i);
+        painter.setPen(QColor(96, 96, 96));
+        painter.drawRect(frame.adjusted(0, 0, -1, -1));
+        painter.drawImage(frame.x() + 4, frame.y() + 3 + largest.height() - cell.image.height(), cell.image);
+        painter.setPen(cell.highlighted ? QColor(255, 120, 110) : QColor(Qt::white));
+        painter.drawText(frame.x() + 4, frame.bottom() - 4, cell.label);
+    }
+    return result;
+}
+
+/** One variant of a doodad brush, put together from its tiles. */
+QImage doodadImage(const MapView &view, const QVector<BrushStore::DoodadTile> &tiles)
+{
+    // Pieces larger than a tile reach up and left of it.
+    constexpr int kReach = 1;
+    QRect area;
+    for (const auto &tile : tiles) area |= QRect(tile.dx - kReach, tile.dy - kReach, 1 + kReach, 1 + kReach);
+    QImage result(area.size() * kSpritePixels, QImage::Format_ARGB32_Premultiplied);
+    result.fill(Qt::transparent);
+    QPainter painter(&result);
+    for (const auto &tile : tiles)
+        for (int id : tile.items) {
+            const QImage image = itemImage(view, id);
+            const QPoint corner = (QPoint(tile.dx + 1, tile.dy + 1) - area.topLeft()) * kSpritePixels;
+            painter.drawImage(corner - QPoint(image.width(), image.height()), image);
+        }
+    return result;
+}
+
+/** Lists items that lead to another floor, by the way they lead. */
+QStringList stairsLines(const MapView &view)
+{
+    const FloorItems floorItems(*view.otb());
+    const QVector<QPair<uint32_t, QString>> ways{
+        {FloorItems::Down, QStringLiteral("down (holes, trapdoors, stairs down)")},
+        {FloorItems::North, QStringLiteral("up to the north")},
+        {FloorItems::East, QStringLiteral("up to the east")},
+        {FloorItems::South, QStringLiteral("up to the south")},
+        {FloorItems::West, QStringLiteral("up to the west")}};
+    QStringList lines;
+    for (const auto &[flag, text] : ways) {
+        QStringList ids;
+        for (int id = 1; id <= 65535; ++id)
+            if (floorItems.stepFlags(id) & flag && inClient(view, id))
+                ids.append(QString::number(id)
+                    + (view.otb()->isClientGroundForServerId(id) ? QStringLiteral(" ground") : QString()));
+        if (!ids.isEmpty())
+            lines.append(QStringLiteral("stairs %1: %2").arg(text, ids.join(QStringLiteral(", "))));
+    }
+    QStringList ladders;
+    for (int id = 1; id <= 65535; ++id)
+        if (inClient(view, id) && floorItems.isLadder(id) && !floorItems.stepFlags(id))
+            ladders.append(QString::number(id));
+    if (!ladders.isEmpty()) lines.append(QStringLiteral("ladders up: ") + ladders.join(QStringLiteral(", ")));
+    return lines;
 }
 
 /** Lists the border sets of a ground brush, in the piece order used by BrushStore. */
@@ -221,7 +345,19 @@ QJsonObject AiMapTools::listBrushes(
         add(kind, brushes.groundBrushNames(),
             [&](const QString &name) { return borderBrushText(view, brushes, name); });
 
-    if (matches == 0) return Mcp::textResult(QStringLiteral("No brush matches. Try find_items instead."));
+    if (kind == QLatin1String("stairs")) {
+        lines = stairsLines(view);
+        if (lines.isEmpty())
+            return Mcp::textResult(
+                QStringLiteral("This client profile does not say which items are stairs."));
+        lines.prepend(QStringLiteral(
+            "A way up needs two tiles above each other: the stairs or ladder at x, y on floor z, and an item "
+            "that leads down at the same x, y on floor z - 1. Stairs up to the north arrive at y - 1, to the "
+            "south at y + 1, to the west at x - 1, to the east at x + 1; a ladder arrives at y + 1. The tile "
+            "of arrival on floor z - 1 needs ground and nothing that blocks. Look at the items with view_items."));
+        return Mcp::textResult(lines.join(QLatin1Char('\n')));
+    }
+    if (matches == 0) return Mcp::textResult(QStringLiteral("No brush matches. Try view_items instead."));
     if (matches > kMaxListedBrushes)
         lines.append(QStringLiteral("Shown %1 of %2 brushes. Narrow the list with kind or search.")
                          .arg(kMaxListedBrushes)
@@ -258,63 +394,178 @@ QJsonObject AiMapTools::findItems(const MapView &view, const QJsonObject &argume
         QString line
             = QStringLiteral("%1 %2").arg(serverId).arg(item.value(QStringLiteral("name")).toString());
         if (view.otb()->isClientGroundForServerId(serverId)) line += QStringLiteral(" [ground]");
-        if (view.otb()->isUnpassableForServerId(serverId)) line += QStringLiteral(" [blocks walking]");
+        if (blocksWalking(view, serverId)) line += QStringLiteral(" [blocks walking]");
         lines.append(line);
     }
-    if (lines.isEmpty()) return Mcp::textResult(QStringLiteral("No item matches."));
+    if (lines.isEmpty())
+        return Mcp::textResult(QStringLiteral(
+            "No item matches. Some client profiles have few names; use list_brushes and view_items instead."));
     if (results.size() > kMaxListedItems)
         lines.append(QStringLiteral("Shown the first %1 items. Use a longer name.").arg(kMaxListedItems));
+    return Mcp::textResult(lines.join(QLatin1Char('\n')));
+}
+
+QJsonObject AiMapTools::viewItems(const MapView &view, const BrushStore &brushes,
+    const TilesetStore *palettes, const QJsonObject &arguments)
+{
+    static const QStringList categories{QStringLiteral("raw"), QStringLiteral("doodad"),
+        QStringLiteral("terrain"), QStringLiteral("item"), QStringLiteral("door"),
+        QStringLiteral("collection")};
+    const int page = std::max(1, arguments.value(QStringLiteral("page")).toInt(1));
+    const QString brush = arguments.value(QStringLiteral("brush")).toString();
+    const QString palette = arguments.value(QStringLiteral("palette")).toString();
+    const QJsonArray given = arguments.value(QStringLiteral("item_ids")).toArray();
+    QVector<SheetCell> cells;
+    QString caption;
+
+    if (!brush.isEmpty()) {
+        const int variants = brushes.doodadVariantCount(brush);
+        if (variants <= 0)
+            return Mcp::textResult(QStringLiteral("There is no doodad brush \"%1\".").arg(brush), true);
+        const int first = (page - 1) * kItemsPerPage;
+        for (int i = first; i < std::min(variants, first + kItemsPerPage); ++i)
+            cells.append(
+                {QStringLiteral("v%1").arg(i), doodadImage(view, brushes.doodadVariantTiles(brush, i))});
+        caption
+            = QStringLiteral("Doodad \"%1\", %2 variants. The number after v is the variant for add_doodad.")
+                  .arg(brush)
+                  .arg(variants);
+    } else {
+        QVector<int> ids;
+        for (const QJsonValue &value : given) ids.append(value.toInt());
+        if (ids.isEmpty() && palettes) {
+            QStringList names;
+            for (const QString &category : categories) {
+                const QStringList inCategory = palettes->namesFor(category);
+                for (const QString &name : inCategory) {
+                    const QString path = category + QLatin1Char('/') + name;
+                    names.append(path);
+                    if (path.compare(palette, Qt::CaseInsensitive) != 0) continue;
+                    const QVariantList items = palettes->itemsFor(category, name);
+                    for (const QVariant &item : items) ids.append(item.toInt());
+                }
+            }
+            if (palette.isEmpty() || (ids.isEmpty() && !names.contains(palette, Qt::CaseInsensitive)))
+                return Mcp::textResult(
+                    QStringLiteral("Palettes: ") + names.join(QStringLiteral("; ")), !palette.isEmpty());
+        }
+        ids.removeIf([&](int id) { return !inClient(view, id); });
+        const int pages = (ids.size() + kItemsPerPage - 1) / kItemsPerPage;
+        for (int id : ids.mid((page - 1) * kItemsPerPage, kItemsPerPage))
+            cells.append({QString::number(id)
+                    + (view.otb()->isClientGroundForServerId(id) ? QStringLiteral(" g") : QString()),
+                itemImage(view, id), blocksWalking(view, id)});
+        caption = QStringLiteral("Items by server ID, page %1 of %2. A red number blocks walking, g is a "
+                                 "ground item.")
+                      .arg(page)
+                      .arg(std::max(1, pages));
+    }
+    if (cells.isEmpty()) return Mcp::textResult(QStringLiteral("There are no items to show."), true);
+    return withPicture(caption, sheet(cells));
+}
+
+QJsonObject AiMapTools::accessResult(const MapView::AiAccess &access, const QRect &area)
+{
+    if (access.startBlocked)
+        return Mcp::textResult(
+            QStringLiteral("Nobody can stand on the start tile. Give a free tile with ground in the area."),
+            true);
+    const auto areaText = [](const QRect &bounds) {
+        return QStringLiteral("x=%1..%2 y=%3..%4")
+            .arg(bounds.left())
+            .arg(bounds.right())
+            .arg(bounds.top())
+            .arg(bounds.bottom());
+    };
+    QStringList lines, floors;
+    for (auto it = access.reached.cbegin(); it != access.reached.cend(); ++it)
+        floors.append(QStringLiteral("z=%1: %2 tiles").arg(it.key()).arg(it.value()));
+    lines.append(QStringLiteral("Reached in %1 on foot: %2. Doors count as passable.")
+                     .arg(areaText(area), floors.join(QStringLiteral(", "))));
+
+    QStringList links;
+    int blocked = 0;
+    for (const auto &link : access.links) {
+        blocked += link.blocked;
+        if (!link.blocked && links.size() >= kMaxListedLinks) continue;
+        links.append(QStringLiteral("%1,%2,%3 to %4,%5,%6%7")
+                         .arg(link.from.x())
+                         .arg(link.from.y())
+                         .arg(link.fromZ)
+                         .arg(link.to.x())
+                         .arg(link.to.y())
+                         .arg(link.toZ)
+                         .arg(link.blocked ? QStringLiteral(" BLOCKED") : QString()));
+    }
+    lines.append(QStringLiteral("Ways between floors: %1, blocked: %2. %3")
+                     .arg(access.links.size())
+                     .arg(blocked)
+                     .arg(links.join(QStringLiteral("; "))));
+
+    if (access.unreached.isEmpty())
+        lines.append(QStringLiteral("Every walkable tile in the area is reached."));
+    else
+        lines.append(QStringLiteral("Not reached: %1 groups of walkable tiles. This is fine for roofs and "
+                                    "scenery, otherwise open a way.")
+                         .arg(access.unreached.size()));
+    for (const auto &region : access.unreached.mid(0, kMaxListedRegions))
+        lines.append(QStringLiteral("- z=%1 %2: %3 tiles, for example %4,%5")
+                         .arg(region.z)
+                         .arg(areaText(region.bounds))
+                         .arg(region.tiles)
+                         .arg(region.tile.x())
+                         .arg(region.tile.y()));
+    if (!access.bare.isEmpty())
+        lines.append(QStringLiteral("Largest squares of plain floor without any object:"));
+    for (const auto &square : access.bare)
+        lines.append(QStringLiteral("- z=%1 %2, %3 x %3")
+                         .arg(square.z)
+                         .arg(areaText(square.bounds))
+                         .arg(square.bounds.width()));
+    for (auto it = access.dark.cbegin(); it != access.dark.cend(); ++it)
+        lines.append(QStringLiteral("Underground z=%1: %2 of %3 reached tiles have no light nearby.")
+                         .arg(it.key())
+                         .arg(it.value())
+                         .arg(access.reached.value(it.key())));
     return Mcp::textResult(lines.join(QLatin1Char('\n')));
 }
 
 QJsonObject AiMapTools::pictureResult(const QImage &picture, const QRect &area, int z, const QString &caption)
 {
     const QSize margin(44, 18);
-    int tilePixels = std::min(32, kMaxPictureSide / std::max(area.width(), area.height()));
-    QByteArray png;
-    do {
-        const QSize mapSize = area.size() * tilePixels;
-        QImage labelled(mapSize + margin, QImage::Format_RGB32);
-        labelled.fill(QColor(24, 24, 24));
-        QPainter painter(&labelled);
-        painter.setRenderHint(QPainter::SmoothPixmapTransform);
-        painter.drawImage(QRect(QPoint(margin.width(), margin.height()), mapSize), picture);
-        painter.setPen(Qt::white);
-        QFont font = painter.font();
-        font.setPixelSize(12);
-        painter.setFont(font);
-        for (int x = area.left(); x <= area.right(); ++x) {
-            if (x % kLabelStep) continue;
-            const int left = margin.width() + (x - area.left()) * tilePixels;
-            painter.drawLine(left, margin.height() - 4, left, margin.height() - 1);
-            painter.drawText(left + 2, margin.height() - 5, QString::number(x));
-        }
-        for (int y = area.top(); y <= area.bottom(); ++y) {
-            if (y % kLabelStep) continue;
-            const int top = margin.height() + (y - area.top()) * tilePixels;
-            painter.drawLine(margin.width() - 4, top, margin.width() - 1, top);
-            painter.drawText(2, top + 11, QString::number(y));
-        }
-        painter.end();
-        png.clear();
-        QBuffer buffer(&png);
-        buffer.open(QIODevice::WriteOnly);
-        labelled.save(&buffer, "PNG");
-        tilePixels /= 2;
-    } while (png.size() > kMaxPictureBytes && tilePixels >= 4);
-
-    QJsonObject result = Mcp::textResult(QStringLiteral("%1 x=%2..%3 y=%4..%5 z=%6. Labels mark the west and "
-                                                        "north edge of every fifth tile.")
-                                             .arg(caption)
-                                             .arg(area.left())
-                                             .arg(area.right())
-                                             .arg(area.top())
-                                             .arg(area.bottom())
-                                             .arg(z));
-    QJsonArray content = result.value(QStringLiteral("content")).toArray();
-    content.append(QJsonObject{{QStringLiteral("type"), QStringLiteral("image")},
-        {QStringLiteral("data"), QString::fromLatin1(png.toBase64())},
-        {QStringLiteral("mimeType"), QStringLiteral("image/png")}});
-    result.insert(QStringLiteral("content"), content);
-    return result;
+    const int tilePixels = std::min(kSpritePixels, kMaxPictureSide / std::max(area.width(), area.height()));
+    const QSize mapSize = area.size() * tilePixels;
+    QImage labelled(mapSize + margin, QImage::Format_RGB32);
+    labelled.fill(QColor(24, 24, 24));
+    QPainter painter(&labelled);
+    painter.setRenderHint(QPainter::SmoothPixmapTransform);
+    painter.drawImage(QRect(QPoint(margin.width(), margin.height()), mapSize), picture);
+    painter.setPen(Qt::white);
+    QFont font = painter.font();
+    font.setPixelSize(12);
+    painter.setFont(font);
+    for (int x = area.left(); x <= area.right(); ++x) {
+        if (x % kLabelStep) continue;
+        const int left = margin.width() + (x - area.left()) * tilePixels;
+        painter.drawLine(left, margin.height() - 4, left, margin.height() - 1);
+        painter.drawText(left + 2, margin.height() - 5, QString::number(x));
+    }
+    for (int y = area.top(); y <= area.bottom(); ++y) {
+        if (y % kLabelStep) continue;
+        const int top = margin.height() + (y - area.top()) * tilePixels;
+        painter.drawLine(margin.width() - 4, top, margin.width() - 1, top);
+        painter.drawText(2, top + 11, QString::number(y));
+    }
+    painter.end();
+    return withPicture(
+        QStringLiteral("%1 x=%2..%3 y=%4..%5 z=%6, %7 pixels per tile. Labels mark the west and "
+                       "north edge of every fifth tile.")
+            .arg(caption)
+            .arg(area.left())
+            .arg(area.right())
+            .arg(area.top())
+            .arg(area.bottom())
+            .arg(z)
+            .arg(tilePixels),
+        labelled);
 }

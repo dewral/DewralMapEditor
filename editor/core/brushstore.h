@@ -110,10 +110,15 @@ public:
     Q_INVOKABLE bool isDoorOpen(int serverId) const;
     Q_INVOKABLE int switchedDoorItem(int serverId) const;
     int doorBrushItem(int wallServerId, int exampleDoorId) const;
+    /** The door of a type such as "normal" or "window" that fits a wall piece, or 0 when the wall has none. */
+    int doorItemForWall(int wallServerId, const QString &type, bool open) const;
+    /** Whether a creature can get past this door or archway, if need be after opening it. */
+    bool isPassableDoor(int serverId) const;
 
     int wallPoleItem(const QString &name) const;
 
-    int computeWallItem(const QString &name, bool n, bool w, bool e, bool s) const;
+    /** Picks a wall piece for the walls next to it. Returns current when that piece already fits. */
+    int computeWallItem(const QString &name, bool n, bool w, bool e, bool s, int current = 0) const;
 
     Q_INVOKABLE bool hasDoodadData() const { return !m_doodads.isEmpty(); }
     QString doodadBrushForServerId(int serverId) const { return m_doodadByServerId.value(serverId); }
@@ -141,10 +146,10 @@ public:
     /**
      * Picks the carpet piece for a tile from the neighbours that hold the same carpet. As in RME, an alignment
      * names the side where the carpet continues, not the finished edge: "s" is the north edge and "cse" the
-     * north-west corner.
+     * north-west corner. Returns current when that piece already fits.
      */
-    int computeCarpetItem(const QString &name, bool nw, bool n, bool ne,
-                          bool w, bool e, bool sw, bool s, bool se) const;
+    int computeCarpetItem(const QString &name, bool nw, bool n, bool ne, bool w, bool e, bool sw, bool s,
+        bool se, int current = 0) const;
 
     /** Item IDs of a carpet or table brush by alignment, such as "n", "cnw", "center" or "horizontal". */
     QMap<QString, QVector<int>> carpetBrushPieces(const QString &name) const;
@@ -153,7 +158,8 @@ public:
     bool isTableBrush(const QString &name) const { return m_tables.contains(name); }
     QString tableBrushForServerId(int serverId) const { return m_tableByServerId.value(serverId); }
     Q_INVOKABLE bool isTableBrushItem(int serverId) const { return m_tableByServerId.contains(serverId); }
-    int computeTableItem(const QString &name, bool n, bool w, bool e, bool s) const;
+    /** Picks a table piece for the pieces next to it. Returns current when that piece already fits. */
+    int computeTableItem(const QString &name, bool n, bool w, bool e, bool s, int current = 0) const;
 
 private:
     friend class ClientLoadService;
@@ -261,8 +267,8 @@ private:
     QHash<QString, ConnectedDef> m_tables;
     QHash<int, QString> m_tableByServerId;
     static QMap<QString, QVector<int>> connectedPieces(const ConnectedDef &def);
-    int pickConnectedItem(const ConnectedDef &def, const QString &alignment,
-                          const QString &fallback) const;
+    int pickConnectedItem(const ConnectedDef &def, const QString &alignment, const QString &fallback,
+        int current = 0) const;
 
     void parseRoot(const QJsonObject &root);
     bool saveJson();

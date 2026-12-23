@@ -3600,7 +3600,7 @@ bool OtbmReader::undo()
     restoreHouseSnapshots(action.houses);
     for (const TileSnapshot &snap : action.tiles)
         m_lastAffected.push_back({ snap.x, snap.y, snap.z });
-    emit tilesRestored();
+    emit tilesMoved(false);
     emit mapChanged();
     return true;
 }
@@ -3634,7 +3634,7 @@ bool OtbmReader::redo()
     restoreHouseSnapshots(action.houses);
     for (const TileSnapshot &snap : action.tiles)
         m_lastAffected.push_back({ snap.x, snap.y, snap.z });
-    emit tilesRestored();
+    emit tilesMoved(false);
     emit mapChanged();
     return true;
 }
@@ -4059,7 +4059,10 @@ QVariantMap OtbmReader::cleanupMap(const QSet<uint16_t> &validServerIds,
         for (const OtbmTile &tile : m_tiles)
             if (isEmptyTile(tile)) recordTile(tile.x, tile.y, tile.z);
         removedTiles = static_cast<int>(std::erase_if(m_tiles, isEmptyTile));
-        if (removedTiles > 0) rebuildPosIndex();
+        if (removedTiles > 0) {
+            rebuildPosIndex();
+            emit tilesMoved(true);
+        }
     }
 
     if (removeUnusedHouses) {

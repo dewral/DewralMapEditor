@@ -1015,7 +1015,10 @@ void AiConnectionTest::refreshesTilesBeforeListeners()
     connect(m_map.get(), &OtbmReader::mapChanged, &listener, [&] { seen.append(lights()); });
     m_view->undo();
     m_view->redo();
-    QCOMPARE(seen, (QVector<int>{0, 400}));
+    propose({operation("clear_tile", 50, 50, 10, 20)});
+    m_connection->applyProposal();
+    m_view->cleanupMap(false, true, false, false, false);
+    QCOMPARE(seen, (QVector<int>{0, 400, 200, 200}));
 }
 
 void AiConnectionTest::countsFromOrigin()

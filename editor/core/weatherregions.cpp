@@ -181,18 +181,11 @@ WeatherRegionDocument::WeatherRegionDocument(OtbmReader *map)
 {
     setObjectName(QStringLiteral("weatherRegions"));
     m_lastPath = path();
-    auto readCompanion = [this] {
-        QFile file(path());
-        if (file.open(QIODevice::ReadOnly))
-            load(file.readAll());
-        else
-            m_error = file.errorString();
-    };
     if (!path().isEmpty() && QFileInfo::exists(path())) readCompanion();
     connect(map, &OtbmReader::mapChanged, this, [this] { emit changed(); });
     connect(map, &OtbmReader::zonesChanged, this, [this] { emit changed(); });
     connect(map, &OtbmReader::zonesImported, this, &WeatherRegionDocument::importZoneWeather);
-    connect(map, &OtbmReader::filePathChanged, this, [this, readCompanion] {
+    connect(map, &OtbmReader::filePathChanged, this, [this] {
         if (m_lastPath.isEmpty() && !m_dirty && m_regions.isEmpty() && QFileInfo::exists(path()))
             readCompanion();
         else if (!m_regions.isEmpty() || m_dirty || QFileInfo::exists(m_lastPath)) {
@@ -203,6 +196,14 @@ WeatherRegionDocument::WeatherRegionDocument(OtbmReader *map)
         emit changed();
         emit selectionChanged();
     });
+}
+
+void WeatherRegionDocument::readCompanion()
+{
+    QFile file(path());
+    const bool opened = file.open(QIODevice::ReadOnly);
+    if (!opened) m_error = file.errorString();
+    m_unreadablePath = opened && load(file.readAll()) ? QString() : path();
 }
 
 void WeatherRegions::setMap(OtbmReader *map)
@@ -753,6 +754,10 @@ bool WeatherRegionDocument::write(const QString &name, bool editor)
 
 bool WeatherRegionDocument::save()
 {
+    if (!m_unreadablePath.isEmpty() && path() == m_unreadablePath)
+        return fail(QStringLiteral("%1 could not be read. Repair or remove it and reopen the map; "
+                                   "saving is disabled to keep its contents.")
+                        .arg(QDir::toNativeSeparators(m_unreadablePath)));
     if (!write(path(), true)) return false;
     m_dirty = false;
     emit changed();

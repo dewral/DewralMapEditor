@@ -1,5 +1,7 @@
 #include "creaturestore.h"
 
+#include "profilefile.h"
+
 #include "dmedatadir.h"
 
 #include <QCoreApplication>
@@ -44,6 +46,7 @@ bool CreatureStore::loadForDir(const QString &dirName)
     m_creatures.clear();
     m_path = QDir(dmeDataDir())
                  .filePath(QStringLiteral("%1/creatures.xml").arg(dirName));
+    m_unreadableFileError.clear();
     const bool ok = QFile::exists(m_path) && loadFile(m_path);
     std::sort(m_creatures.begin(), m_creatures.end(),
               [](const CreatureType &a, const CreatureType &b) {
@@ -64,7 +67,10 @@ void CreatureStore::setErrorString(const QString &error)
 bool CreatureStore::loadFile(const QString &path)
 {
     QFile f(path);
-    if (!f.open(QIODevice::ReadOnly)) return false;
+    if (!f.open(QIODevice::ReadOnly)) {
+        m_unreadableFileError = ProfileFile::unreadableError(path, f.errorString());
+        return false;
+    }
 
     QXmlStreamReader xml(&f);
 
@@ -99,6 +105,7 @@ bool CreatureStore::loadFile(const QString &path)
             if (tag == QLatin1String("npcs")) inNpcsSection = false;
         }
     }
+    if (xml.hasError()) m_unreadableFileError = ProfileFile::unreadableError(path, xml.errorString());
     return !xml.hasError();
 }
 
@@ -160,6 +167,10 @@ bool CreatureStore::saveFile()
 {
     if (m_path.isEmpty()) {
         setErrorString(QStringLiteral("No client profile is loaded."));
+        return false;
+    }
+    if (!m_unreadableFileError.isEmpty()) {
+        setErrorString(m_unreadableFileError);
         return false;
     }
     if (!QDir().mkpath(QFileInfo(m_path).absolutePath())) {

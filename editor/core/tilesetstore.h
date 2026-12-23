@@ -76,6 +76,8 @@ private:
     bool m_preparedPublication = false;
     int m_revision = 0;
     QString m_path;
+    /** Set when the profile file exists but could not be read; saving then would replace it with partial data. */
+    QString m_unreadableFileError;
     QString m_errorString;
 
     QHash<QString, QStringList> m_names;

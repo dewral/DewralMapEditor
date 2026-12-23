@@ -58,14 +58,15 @@ static bool testGenerationTransaction(OtbReader &otb, DatReader &dat, SprReader 
                 && map.tileAt(11, 10, 6)->spawn_radius == 3 && map.tileFlags(10, 10, 7) == TileProtection,
             "Generation was not a single metadata-preserving entity transaction"))
         return false;
-    if (!check(map.undo() && map.tileAt(10, 10, 7)->items[0].server_id == 1000
+    view.undo();
+    if (!check(map.tileAt(10, 10, 7)->items[0].server_id == 1000
                 && (!map.tileAt(11, 10, 6)
                     || (map.tileAt(11, 10, 6)->items.empty() && map.tileAt(11, 10, 6)->creature_name.isEmpty()
                         && map.tileAt(11, 10, 6)->spawn_radius == 0)),
             "Undo left generated entities or items behind"))
         return false;
-    if (!check(map.redo() && map.tileAt(11, 10, 6)->creature_name == QStringLiteral("Rat"),
-            "Redo lost generated entities"))
+    view.redo();
+    if (!check(map.tileAt(11, 10, 6)->creature_name == QStringLiteral("Rat"), "Redo lost generated entities"))
         return false;
     view.setGenerationPreview(patch, view.generationRevision());
     map.addItem(20, 20, 7, 1000);

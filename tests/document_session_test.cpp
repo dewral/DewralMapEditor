@@ -251,6 +251,26 @@ public:
     }
 };
 
+/** Closing after "Close without saving?" must not write the weather changes the user rejected. */
+static bool testCloseDiscardsWeather()
+{
+    DocumentManager manager;
+
+    class Weather : public QObject {
+    public:
+        explicit Weather(QObject *parent) : QObject(parent)
+        {
+            setObjectName(QStringLiteral("weatherRegions"));
+            setProperty("dirty", true);
+        }
+    };
+
+    new Weather(manager.current());
+    manager.newDocument();
+    manager.closeDocument(0);
+    return manager.count() == 1;
+}
+
 int main(int argc, char **argv)
 {
     QCoreApplication app(argc, argv);
@@ -261,6 +281,7 @@ int main(int argc, char **argv)
     for (const auto &test : {std::make_pair("processes", testProcesses(fixture.path() + "/processes")),
              std::make_pair("future-mtime", testTimestamp(fixture.path() + "/future", false)),
              std::make_pair("equal-mtime", testTimestamp(fixture.path() + "/equal", true)),
+             std::make_pair("close-weather", testCloseDiscardsWeather()),
              std::make_pair("legacy", testLegacy(fixture.path() + "/legacy")),
              std::make_pair(
                  "migration-failure", DocumentRecoveryTest::migrationFailure(fixture.path() + "/failure"))}) {

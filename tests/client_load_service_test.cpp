@@ -1,5 +1,6 @@
 #include "backend.h"
 #include "clientloadservice.h"
+#include "dmedatadir.h"
 #include "client_fixture.h"
 #include <QGuiApplication>
 #include <QTemporaryDir>
@@ -225,6 +226,21 @@ int main(int argc, char **argv)
                     && originalSpr->itemImagesRevision() == revision,
                 "Changed source files were published"))
             return 1;
+        const QString damagedProfile = "damaged-" + QUuid::createUuid().toString(QUuid::Id128);
+        QDir profileDirectory(QDir(dmeDataDir()).filePath(damagedProfile));
+        const QByteArray damagedTilesets = "{\"item\": [";
+        if (!profileDirectory.mkpath(".")
+            || !writeFile(profileDirectory.filePath("tilesets.json"), damagedTilesets))
+            return 1;
+        const auto damaged = service->request(damagedProfile, 860, fixture.path(), true);
+        const bool loaded = wait(damaged) && results.value(damaged);
+        const bool saved = backend.tilesetStore()->newTileset("item", "Mine", QVariantList{100});
+        QFile tilesetsFile(profileDirectory.filePath("tilesets.json"));
+        const bool preserved
+            = tilesetsFile.open(QIODevice::ReadOnly) && tilesetsFile.readAll() == damagedTilesets;
+        tilesetsFile.close();
+        profileDirectory.removeRecursively();
+        if (!require(loaded && !saved && preserved, "A damaged tilesets.json was overwritten")) return 1;
         // Finite worker owns no Backend/QObject pointer after it leaves this scope.
         service->request("closing", 860, fixture.path(), false);
     }

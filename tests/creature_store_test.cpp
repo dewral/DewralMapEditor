@@ -96,6 +96,16 @@ int main(int argc, char **argv)
     filter.setTypeFilter(QStringLiteral("monster"));
     passed = passed && filter.rowCount() == 1;
 
+    const QString creaturesPath = QDir(profileDirectory).filePath(QStringLiteral("creatures.xml"));
+    const QByteArray damaged = QByteArrayLiteral("<creatures><monster name=\"Rat\"");
+    CreatureStore unreadable;
+    passed = passed && writeFile(creaturesPath, damaged) && !unreadable.loadForDir(profile)
+        && !unreadable.saveCreature({}, QStringLiteral("Cave Rat"), false, 56, 0, 0, 0, 0, 0)
+        && unreadable.errorString().contains(QStringLiteral("could not be read"));
+    QFile creaturesFile(creaturesPath);
+    passed = passed && creaturesFile.open(QIODevice::ReadOnly) && creaturesFile.readAll() == damaged;
+    creaturesFile.close();
+
     QDir(profileDirectory).removeRecursively();
     return passed ? EXIT_SUCCESS : EXIT_FAILURE;
 }

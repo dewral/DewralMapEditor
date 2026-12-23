@@ -1,4 +1,6 @@
 #include "brushstore.h"
+
+#include "profilefile.h"
 #include "terrainborderalignment.h"
 
 #include "dmedatadir.h"
@@ -146,7 +148,7 @@ QVariantMap BrushStore::saveAdvancedBrush(
     m_rawRoot.insert(kind, collection);
     if (!applyRawAndSave()) {
         m_rawRoot = backup;
-        return fail("Could not write brushes.json. Your draft has been kept.");
+        return fail(m_errorString + QStringLiteral(" Your draft has been kept."));
     }
     if (!originalName.isEmpty() && target != originalName)
         emit advancedBrushRenamed(kind, originalName, target);
@@ -326,6 +328,8 @@ bool BrushStore::loadForDir(const QString &dirName)
 {
     clear();
     m_rawRoot = QJsonObject();
+    m_errorString.clear();
+    m_unreadableFileError.clear();
 
     m_path = QDir::isAbsolutePath(dirName)
         ? QDir(dirName).filePath(QStringLiteral("brushes.json"))
@@ -337,11 +341,14 @@ bool BrushStore::loadForDir(const QString &dirName)
 
     QFile f(m_path);
     if (!f.open(QIODevice::ReadOnly)) {
+        m_unreadableFileError = ProfileFile::unreadableError(m_path, f.errorString());
         emit brushesChanged();
         return false;
     }
-    const QJsonDocument doc = QJsonDocument::fromJson(f.readAll());
+    QJsonParseError error;
+    const QJsonDocument doc = QJsonDocument::fromJson(f.readAll(), &error);
     if (!doc.isObject()) {
+        m_unreadableFileError = ProfileFile::unreadableError(m_path, error.errorString());
         emit brushesChanged();
         return false;
     }
@@ -727,14 +734,18 @@ int BrushStore::computeTableItem(const QString &name, bool n, bool w, bool e, bo
     return pickConnectedItem(*it, alignment, QStringLiteral("alone"));
 }
 
-bool BrushStore::saveJson() const
+bool BrushStore::saveJson()
 {
-    if (m_path.isEmpty()) return false;
+    m_errorString = m_path.isEmpty() ? QStringLiteral("No client profile is loaded.") : m_unreadableFileError;
+    if (!m_errorString.isEmpty()) return false;
     QDir().mkpath(QFileInfo(m_path).absolutePath());
     QSaveFile f(m_path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    f.write(QJsonDocument(m_rawRoot).toJson(QJsonDocument::Indented));
-    return f.commit();
+    if (f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        f.write(QJsonDocument(m_rawRoot).toJson(QJsonDocument::Indented));
+        if (f.commit()) return true;
+    }
+    m_errorString = QStringLiteral("Could not write brushes.json: %1").arg(f.errorString());
+    return false;
 }
 
 bool BrushStore::applyRawAndSave()
@@ -865,6 +876,7 @@ QVariantMap BrushStore::saveRandomDoodad(
 
 bool BrushStore::savePrefab(const QString &nameValue, const QString &paletteValue, const QVariantList &tiles)
 {
+    m_errorString.clear();
     const QString name = nameValue.trimmed();
     const QString palette
         = paletteValue.trimmed().isEmpty() ? QStringLiteral("My Prefabs") : paletteValue.trimmed();
@@ -1115,6 +1127,7 @@ QVariantMap BrushStore::groundBrushEdit(const QString &name) const
 bool BrushStore::saveGroundBrush(const QString &name, int zorder, const QVariantList &items,
     const QVariantList &borderBlocks, const QVariantList &optionalTiles, const QString &originalName)
 {
+    m_errorString.clear();
     if (name.trimmed().isEmpty() || items.isEmpty()) return false;
 
     QJsonObject grounds = m_rawRoot.value(QStringLiteral("grounds")).toObject();

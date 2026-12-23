@@ -161,6 +161,9 @@ private:
     void resetMetricBaseline();
     void clearError();
     bool fail(const QString &message);
+    /** Watches the active map, so saving it under a new path keeps the session attached to it. */
+    void trackCurrentMap();
+    void followMapPath();
     QString currentMapKey() const;
     QString currentMapNameValue() const;
     QJsonObject sessionView(const QJsonObject &session) const;
@@ -181,6 +184,8 @@ private:
     QTimer m_timer;
     QList<QJsonObject> m_sessions;
     QJsonObject m_active;
+    QMetaObject::Connection m_mapPathConnection;
+    QString m_trackedMapKey;
     QJsonObject m_taskIcons;
     QString m_state = QStringLiteral("stopped");
     QString m_errorString;

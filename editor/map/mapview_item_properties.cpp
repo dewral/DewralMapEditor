@@ -48,7 +48,8 @@ bool MapView::setContextSpawnRadius(int radius)
         changed = m_otbm->setSpawnAt(
             m_itemController.contextX(), m_itemController.contextY(), m_navigationController.floor(), radius);
         if (changed) {
-            m_spawnIndex.upsert(m_itemController.contextX(), m_itemController.contextY(), radius);
+            m_spawnIndex.upsert(m_navigationController.floor(), m_chunkStore.tiles(),
+                {m_itemController.contextX(), m_itemController.contextY(), radius});
             ++m_metadataOverlayVersion;
             onTileEdited(
                 m_itemController.contextX(), m_itemController.contextY(), m_navigationController.floor());

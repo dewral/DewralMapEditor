@@ -48,6 +48,7 @@ public:
 
     Q_INVOKABLE OtbmReader *newDocument();
 
+    /** Closes the tab and discards its unsaved map and weather changes; the caller confirms that first. */
     Q_INVOKABLE bool closeDocument(int i);
 
     Q_INVOKABLE int indexOfPath(const QString &path) const;

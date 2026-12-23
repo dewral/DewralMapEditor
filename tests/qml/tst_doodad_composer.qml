@@ -21,6 +21,7 @@ Item {
         property var captured: ({})
         property bool failSave: false
         signal brushesChanged()
+        function errorString() { return "" }
         function groundBrushNames() { return [] }
         function wallBrushNames() { return [] }
         function searchAliasesForServerId(id) { return [] }

@@ -15,6 +15,7 @@
 #include <QXmlStreamReader>
 #include <QXmlStreamWriter>
 #include <algorithm>
+#include <array>
 #include <cstdlib>
 #include <cstring>
 #include <functional>
@@ -2427,15 +2428,13 @@ void OtbmReader::removeHouse(int id)
     auto it = std::find_if(m_houses.begin(), m_houses.end(),
                            [id](const OtbmHouse &h) { return static_cast<int>(h.id) == id; });
     if (it == m_houses.end()) return;
-    m_houses.erase(it);
-    m_housesModified = true;
 
     beginUndoGroup();
+    removeHouseDefinition(static_cast<size_t>(it - m_houses.begin()));
     for (OtbmTile &t : m_tiles)
         if (t.is_house && static_cast<int>(t.house_id) == id)
             clearHouseTileAt(t.x, t.y, t.z);
     endUndoGroup();
-    emit mapChanged();
 }
 
 void OtbmReader::setHouseName(int id, const QString &name)
@@ -3298,7 +3297,7 @@ void OtbmReader::pushUndo(UndoAction &&action)
 {
     m_redoStack.clear();
     m_redoBytes = 0;
-    if (action.tiles.empty() && action.houses.empty()) return;
+    if (action.isEmpty()) return;
     ++m_editOperationCount;
     m_changedTileCount += static_cast<qint64>(action.tiles.size());
     emit activityOperation(QStringLiteral("edit"), static_cast<qint64>(action.tiles.size()));
@@ -3342,6 +3341,11 @@ qsizetype OtbmReader::estimateActionBytes(const UndoAction &action)
     qsizetype bytes = static_cast<qsizetype>(sizeof(UndoAction));
     bytes += static_cast<qsizetype>(action.houses.capacity())
              * static_cast<qsizetype>(sizeof(UndoAction::HouseSnapshot));
+    const auto definitionBytes = [](const auto &definitions) {
+        return static_cast<qsizetype>(definitions.capacity() * sizeof(definitions.front()));
+    };
+    bytes += definitionBytes(action.townDefinitions) + definitionBytes(action.houseDefinitions)
+        + definitionBytes(action.waypointDefinitions);
     bytes += static_cast<qsizetype>(action.tiles.capacity())
              * static_cast<qsizetype>(sizeof(TileSnapshot));
     for (const TileSnapshot &snapshot : action.tiles) {
@@ -3424,7 +3428,7 @@ void OtbmReader::endUndoGroup()
 {
     m_undoGrouping = false;
     m_groupRecorded.clear();
-    const bool pushed = !m_currentGroup.tiles.empty() || !m_currentGroup.houses.empty();
+    const bool pushed = !m_currentGroup.isEmpty();
     if (pushed) {
         pushUndo(std::move(m_currentGroup));
     }
@@ -3436,7 +3440,10 @@ void OtbmReader::cancelUndoGroup()
 {
     if(!m_undoGrouping)return;
     m_undoGrouping=false;
-    restoreSnapshots(m_currentGroup.tiles);restoreHouseSnapshots(m_currentGroup.houses);
+    restoreSnapshots(m_currentGroup.tiles);
+    UndoAction discarded;
+    restoreDefinitions(m_currentGroup, discarded);
+    restoreHouseSnapshots(m_currentGroup.houses);
     m_currentGroup=UndoAction{};m_groupRecorded.clear();invalidateZoneIndex();
     emit mapChanged();setDirty(m_groupWasDirty);
 }
@@ -3581,6 +3588,7 @@ bool OtbmReader::undo()
     for (const auto &snap : action.houses)
         if (const OtbmHouse *house = houseById(static_cast<int>(snap.id)))
             redoAction.houses.push_back({snap.id, house->entryX, house->entryY, house->entryZ});
+    restoreDefinitions(action, redoAction);
     redoAction.bytes = estimateActionBytes(redoAction);
     m_redoBytes += redoAction.bytes;
     m_redoStack.push_back(std::move(redoAction));
@@ -3613,6 +3621,7 @@ bool OtbmReader::redo()
     for (const auto &snap : action.houses)
         if (const OtbmHouse *house = houseById(static_cast<int>(snap.id)))
             undoAction.houses.push_back({snap.id, house->entryX, house->entryY, house->entryZ});
+    restoreDefinitions(action, undoAction);
     undoAction.bytes = estimateActionBytes(undoAction);
     m_undoBytes += undoAction.bytes;
     m_undoStack.push_back(std::move(undoAction));
@@ -3678,6 +3687,34 @@ QVariantMap OtbmReader::importFile(const QString &path, int offsetX, int offsetY
         return result;
     }
 
+    QVariantMap zoneMapping;
+    QSet<int> used = m_reservedZoneIds;
+    for (auto it = m_zoneNames.cbegin(); it != m_zoneNames.cend(); ++it) used.insert(it.key());
+    for (const auto &id : zoneIds()) used.insert(id.toInt());
+    for (const auto &id : source.zoneIds()) {
+        const int from = id.toInt();
+        int to = from;
+        if (used.contains(to)) {
+            to = 1;
+            while (to <= 65535 && used.contains(to)) ++to;
+        }
+        if (to > 65535) {
+            result["error"] = "No free ZoneID for map import";
+            return result;
+        }
+        used.insert(to);
+        zoneMapping[QString::number(from)] = to;
+    }
+    invalidateZoneIndex();
+    beginUndoGroup();
+
+    const auto importedEntry = [offsetX, offsetY, offsetZ](const OtbmHouse &house) {
+        const std::array<int, 3> none{0, 0, 0};
+        if (std::array<int, 3>{house.entryX, house.entryY, house.entryZ} == none) return none;
+        const std::array<int, 3> moved{
+            house.entryX + offsetX, house.entryY + offsetY, house.entryZ + offsetZ};
+        return validPosition(moved[0], moved[1], moved[2]) ? moved : none;
+    };
     QHash<uint32_t, uint32_t> townIds;
     QHash<uint32_t, uint32_t> houseIds;
     auto nextTownId = [this]() {
@@ -3717,6 +3754,7 @@ QVariantMap OtbmReader::importFile(const QString &path, int offsetX, int offsetY
                 town.temple_y = static_cast<uint16_t>(y);
                 town.temple_z = static_cast<uint8_t>(z);
             }
+            m_currentGroup.townDefinitions.push_back({town, std::nullopt, m_towns.size()});
             m_towns.push_back(std::move(town));
             townIds.insert(sourceTown.id, targetId);
         }
@@ -3729,11 +3767,15 @@ QVariantMap OtbmReader::importFile(const QString &path, int offsetX, int offsetY
                                             return house.id == sourceHouse.id;
                                         });
             uint32_t targetId = sourceHouse.id;
+            const auto [entryX, entryY, entryZ] = importedEntry(sourceHouse);
             if (current != m_houses.end()) {
                 if (current->name == sourceHouse.name && current->townId == mappedTown) {
-                    current->entryX = sourceHouse.entryX + offsetX;
-                    current->entryY = sourceHouse.entryY + offsetY;
-                    current->entryZ = sourceHouse.entryZ + offsetZ;
+                    if (entryX != 0 || entryY != 0 || entryZ != 0) {
+                        recordHouse(current->id);
+                        current->entryX = entryX;
+                        current->entryY = entryY;
+                        current->entryZ = entryZ;
+                    }
                     houseIds.insert(sourceHouse.id, current->id);
                     continue;
                 }
@@ -3743,9 +3785,10 @@ QVariantMap OtbmReader::importFile(const QString &path, int offsetX, int offsetY
             OtbmHouse house = sourceHouse;
             house.id = targetId;
             house.townId = mappedTown;
-            house.entryX += offsetX;
-            house.entryY += offsetY;
-            house.entryZ += offsetZ;
+            house.entryX = entryX;
+            house.entryY = entryY;
+            house.entryZ = entryZ;
+            m_currentGroup.houseDefinitions.push_back({house, std::nullopt, m_houses.size()});
             m_houses.push_back(std::move(house));
             houseIds.insert(sourceHouse.id, targetId);
         }
@@ -3769,6 +3812,7 @@ QVariantMap OtbmReader::importFile(const QString &path, int offsetX, int offsetY
         while (waypointNames.contains(waypoint.name))
             waypoint.name = QStringLiteral("%1 (%2)").arg(baseName).arg(suffix++);
         waypointNames.insert(waypoint.name);
+        m_currentGroup.waypointDefinitions.push_back({waypoint, std::nullopt, m_waypoints.size()});
         m_waypoints.push_back(std::move(waypoint));
     }
 
@@ -3790,17 +3834,6 @@ QVariantMap OtbmReader::importFile(const QString &path, int offsetX, int offsetY
             for (OtbmMapItem &child : *item.children()) adjustItem(child);
     };
 
-    QVariantMap zoneMapping;QSet<int> used=m_reservedZoneIds;
-    for (auto it = m_zoneNames.cbegin(); it != m_zoneNames.cend(); ++it) used.insert(it.key());
-    for(const auto &id:zoneIds())used.insert(id.toInt());
-    for(const auto &id:source.zoneIds()){
-        const int from=id.toInt();int to=from;
-        if(used.contains(to)){to=1;while(to<=65535 && used.contains(to))++to;}
-        if(to>65535){result["error"]="No free ZoneID for map import";return result;}
-        used.insert(to);zoneMapping[QString::number(from)]=to;
-    }
-    invalidateZoneIndex();
-    beginUndoGroup();
     int importedTiles = 0;
     int discardedTiles = 0;
     int mergedTiles = 0;
@@ -4016,40 +4049,29 @@ QVariantMap OtbmReader::cleanupMap(const QSet<uint16_t> &validServerIds,
     }
 
     if (removeEmptyTiles) {
-        for (auto tile = m_tiles.begin(); tile != m_tiles.end();) {
-            const bool empty = tile->items.empty() && tile->creature_name.isEmpty()
-                               && tile->spawn_radius == 0 && !tile->is_house
-                               && tile->flags == 0 && tile->zone_ids.empty();
-            if (!empty) {
-                ++tile;
-                continue;
-            }
-            recordTile(tile->x, tile->y, tile->z);
-            tile = m_tiles.erase(tile);
-            ++removedTiles;
-        }
+        const auto isEmptyTile = [](const OtbmTile &tile) {
+            return tile.items.empty() && tile.creature_name.isEmpty() && tile.spawn_radius == 0
+                && !tile.is_house && tile.flags == 0 && tile.zone_ids.empty();
+        };
+        // recordTile() looks tiles up by index, so every snapshot must precede the first removal.
+        for (const OtbmTile &tile : m_tiles)
+            if (isEmptyTile(tile)) recordTile(tile.x, tile.y, tile.z);
+        removedTiles = static_cast<int>(std::erase_if(m_tiles, isEmptyTile));
         if (removedTiles > 0) rebuildPosIndex();
     }
-    endUndoGroup();
 
     if (removeUnusedHouses) {
         QSet<uint32_t> usedHouseIds;
         for (const OtbmTile &tile : m_tiles)
             if (tile.is_house && tile.house_id != 0)
                 usedHouseIds.insert(tile.house_id);
-        const auto oldSize = m_houses.size();
-        m_houses.erase(
-            std::remove_if(m_houses.begin(), m_houses.end(),
-                           [&usedHouseIds](const OtbmHouse &house) {
-                               return !usedHouseIds.contains(house.id);
-                           }),
-            m_houses.end());
-        removedHouses = static_cast<int>(oldSize - m_houses.size());
-        if (removedHouses > 0) {
-            m_housesModified = true;
-            emit mapChanged();
+        for (size_t index = m_houses.size(); index-- > 0;) {
+            if (usedHouseIds.contains(m_houses[index].id)) continue;
+            removeHouseDefinition(index);
+            ++removedHouses;
         }
     }
+    endUndoGroup();
 
     result.insert(QStringLiteral("success"), true);
     result.insert(QStringLiteral("removedItems"), removedItems);
@@ -4087,6 +4109,43 @@ void OtbmReader::restoreHouseSnapshots(
             house->entryZ = snapshot.entryZ;
             m_housesModified = true;
         }
+}
+
+void OtbmReader::removeHouseDefinition(size_t index)
+{
+    OtbmHouse house = std::move(m_houses[index]);
+    m_houses.erase(m_houses.begin() + static_cast<std::ptrdiff_t>(index));
+    m_currentGroup.houseDefinitions.push_back({house, house, index});
+    m_housesModified = true;
+}
+
+/** Reverts the recorded additions and removals, newest first, and records their opposites in `inverse`. */
+void OtbmReader::restoreDefinitions(const UndoAction &action, UndoAction &inverse)
+{
+    const auto restore = [](auto &list, const auto &snapshots, auto &opposites, auto matches) {
+        for (auto snapshot = snapshots.crbegin(); snapshot != snapshots.crend(); ++snapshot) {
+            const auto current = std::find_if(list.begin(), list.end(),
+                [&](const auto &definition) { return matches(definition, snapshot->key); });
+            if (current != list.end()) {
+                const size_t index = static_cast<size_t>(current - list.begin());
+                opposites.push_back({snapshot->key, *current, index});
+                if (snapshot->before)
+                    *current = *snapshot->before;
+                else
+                    list.erase(current);
+            } else if (snapshot->before) {
+                const size_t index = std::min(snapshot->index, list.size());
+                opposites.push_back({snapshot->key, std::nullopt, index});
+                list.insert(list.begin() + static_cast<std::ptrdiff_t>(index), *snapshot->before);
+            }
+        }
+    };
+    const auto sameId = [](const auto &left, const auto &right) { return left.id == right.id; };
+    const auto sameName = [](const auto &left, const auto &right) { return left.name == right.name; };
+    restore(m_towns, action.townDefinitions, inverse.townDefinitions, sameId);
+    restore(m_houses, action.houseDefinitions, inverse.houseDefinitions, sameId);
+    restore(m_waypoints, action.waypointDefinitions, inverse.waypointDefinitions, sameName);
+    if (!action.houseDefinitions.empty()) m_housesModified = true;
 }
 
 bool OtbmReader::saveFile(const QString &path)

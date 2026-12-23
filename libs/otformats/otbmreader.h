@@ -17,6 +17,7 @@
 #include <deque>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <vector>
 
 #include "compactvector.h"
@@ -655,11 +656,30 @@ private:
             int entryX, entryY, entryZ;
         };
         std::vector<HouseSnapshot> houses;
+
+        /** A town, house or waypoint before it was added (no value) or removed (its value and list position). */
+        template <typename Definition> struct DefinitionSnapshot {
+            Definition key;
+            std::optional<Definition> before;
+            size_t index = 0;
+        };
+
+        std::vector<DefinitionSnapshot<OtbmTown>> townDefinitions;
+        std::vector<DefinitionSnapshot<OtbmHouse>> houseDefinitions;
+        std::vector<DefinitionSnapshot<OtbmWaypoint>> waypointDefinitions;
         qsizetype bytes = 0;
+
+        bool isEmpty() const
+        {
+            return tiles.empty() && houses.empty() && townDefinitions.empty() && houseDefinitions.empty()
+                && waypointDefinitions.empty();
+        }
     };
     void recordTile(int x, int y, int z);
     void recordHouse(uint32_t id);
     void restoreHouseSnapshots(const std::vector<UndoAction::HouseSnapshot> &snapshots);
+    void removeHouseDefinition(size_t index);
+    void restoreDefinitions(const UndoAction &action, UndoAction &inverse);
     void pushUndo(UndoAction &&action);
     void restoreSnapshots(const std::vector<TileSnapshot> &snapshots);
     static qsizetype estimateItemDynamicBytes(const OtbmMapItem &item);

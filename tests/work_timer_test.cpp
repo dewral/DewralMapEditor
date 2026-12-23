@@ -97,6 +97,24 @@ int main(int argc, char **argv)
     qputenv("DME_RECOVERY_DIR", directory.filePath("recovery").toUtf8());
     DocumentManager documents;
     if (!require(documents.current()->newMap(1024, 1024, 860, 2, 22), "Could not create timer map")) return 1;
+    {
+        DocumentManager savedDocuments;
+        OtbmReader *map = savedDocuments.current();
+        if (!require(map->newMap(256, 256, 860, 2, 22), "Could not create the unsaved map")) return 1;
+        WorkTimerService timer(&savedDocuments, nullptr, directory.filePath("first-save"));
+        if (!loadTimer(timer) || !timer.startSession("Unsaved map")) return 1;
+        timer.pauseSession();
+        for (const QString &name : {QStringLiteral("first.otbm"), QStringLiteral("renamed.otbm")}) {
+            if (!require(map->saveFile(directory.filePath(name)) && timer.resumeSession(),
+                    "Saving the map under a new path detached its session"))
+                return 1;
+            timer.pauseSession();
+        }
+        timer.finishSession();
+        if (!require(timer.history().first().toMap().value("mapName").toString() == "renamed.otbm",
+                "The session kept the old map name"))
+            return 1;
+    }
     QString imported;
     {
         WorkTimerService timer(&documents, nullptr, directory.path());

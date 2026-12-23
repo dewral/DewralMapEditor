@@ -32,6 +32,7 @@ Item {
     property bool recoveringSession: false
     property var recoveryQueue: []
     property var activeRecovery: null
+    property var recoveryFailures: []
 
     property bool appCloseAllowed: false
     property var appCloseSaveQueue: []
@@ -48,6 +49,7 @@ Item {
             controller.activePreferredProfileKey = "";
             if (!success) {
                 const message = error || "Could not load map.";
+                if (controller.skipFailedRecovery(message)) return;
                 if (!controller.started && startupWindow && typeof startupWindow.showError === "function")
                     startupWindow.showError(message);
                 else
@@ -65,7 +67,8 @@ Item {
             if (!success) {
                 if (Backend.otbmReader.loading)
                     Backend.otbmReader.finishLoading(false);
-                controller.showToast(error || "Could not build the sprite atlas");
+                const message = error || "Could not build the sprite atlas";
+                if (!controller.skipFailedRecovery(message)) controller.showToast(message);
                 return;
             }
             controller.finalizeLoadedMap(path);
@@ -88,6 +91,7 @@ Item {
         recoveryQueue = Backend.docMgr.recoveries.slice();
         if (recoveryQueue.length === 0)
             return;
+        recoveryFailures = [];
         recoveringSession = true;
         recoverNextDocument();
     }
@@ -97,6 +101,7 @@ Item {
             activeRecovery = null;
             recoveringSession = false;
             started = true;
+            if (recoveryFailures.length > 0) showToast(recoveryFailures.join("\n"), 10000);
             return;
         }
         var queue = recoveryQueue.slice();
@@ -104,11 +109,22 @@ Item {
         recoveryQueue = queue;
         startupWindow.beginRecoveryLoad(activeRecovery.recoveryPath);
         if (!loadEverything(activeRecovery.recoveryPath,
-                            activeRecovery.profileKey || "")) {
-            showToast("Could not recover " + activeRecovery.title);
-            activeRecovery = null;
-            Qt.callLater(recoverNextDocument);
-        }
+                            activeRecovery.profileKey || ""))
+            skipFailedRecovery(savedToast);
+    }
+
+    /**
+     * Moves on to the next recovered map when the current one cannot be opened; returns false outside recovery.
+     * The recovery copy stays on disk, so it is offered again at the next start. The editor window
+     * is still hidden here, so the reason is shown once the whole recovery has finished.
+     */
+    function skipFailedRecovery(reason) {
+        if (!activeRecovery) return false;
+        recoveryFailures = recoveryFailures.concat(
+            "Could not recover " + activeRecovery.title + (reason ? ": " + reason : ""));
+        activeRecovery = null;
+        Qt.callLater(recoverNextDocument);
+        return true;
     }
 
     function discardPreviousSession() {
@@ -139,8 +155,9 @@ Item {
         settings.recentMapsJson = JSON.stringify(list);
     }
 
-    function showToast(message) {
+    function showToast(message, duration = 1800) {
         savedToast = message;
+        toastTimer.interval = duration;
         toastTimer.restart();
     }
 
@@ -202,7 +219,7 @@ Item {
                     if (key) {
                         profiles.rememberMapProfile(mapPath, key);
                         controller.loadEverything(mapPath, key);
-                    }
+                    } else controller.skipFailedRecovery("No client profile was chosen.");
                 }
             );
             return true;
@@ -229,7 +246,7 @@ Item {
                             if (key) {
                                 profiles.rememberMapProfile(mapPath, key);
                                 controller.loadEverything(mapPath, key);
-                            }
+                            } else controller.skipFailedRecovery(error);
                         }
                     );
                     return;
@@ -241,9 +258,9 @@ Item {
                     activeLoadPath = "";
                     activePreferredProfileKey = "";
                     startupWindow.loadingMap = false;
-                    showToast(
-                        "The map format and the profile Canary option do not match. Choose a compatible profile."
-                    );
+                    const message =
+                        "The map format and the profile Canary option do not match. Choose a compatible profile.";
+                    if (!skipFailedRecovery(message)) showToast(message);
                     return;
                 }
                 if (Backend.otbmReader.loaded && Backend.otbmReader.filePath !== mapPath)
@@ -252,7 +269,7 @@ Item {
                     activeLoadPath = "";
                     activePreferredProfileKey = "";
                     startupWindow.loadingMap = false;
-                    showToast("Could not begin loading map.");
+                    if (!skipFailedRecovery("Could not begin loading map.")) showToast("Could not begin loading map.");
                 }
             }
         );
@@ -278,6 +295,7 @@ Item {
         profiles.prepareClientLoaded(reader, preferredProfileKey, function(success, error) {
             if (Backend.otbmReader !== reader || reader.filePath !== mapPath) return;
             if (!success) {
+                if (skipFailedRecovery(error || "Client loading failed.")) return;
                 showToast(error || "Client loading failed.");
                 requestClientFolder(mapPath, preferredProfileKey, reader.suggestedClientVersion());
                 return;

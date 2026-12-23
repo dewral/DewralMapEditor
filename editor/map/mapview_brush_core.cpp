@@ -524,7 +524,7 @@ void MapView::placeSpawnAt(int x, int y)
     std::lock_guard<std::recursive_mutex> dlk(m_dataMutex);
 
     if (m_otbm->setSpawnAt(x, y, m_navigationController.floor(), radius)) {
-        m_spawnIndex.upsert(x, y, radius);
+        m_spawnIndex.upsert(m_navigationController.floor(), m_chunkStore.tiles(), {x, y, radius});
         ++m_metadataOverlayVersion;
         onTileEdited(x, y, m_navigationController.floor());
         if (!m_editController.batching()) flushEditedChunksLocked();
@@ -546,7 +546,7 @@ void MapView::placeCreatureBrushAt(int x, int y)
     std::lock_guard<std::recursive_mutex> dlk(m_dataMutex);
     if (!tileInAnySpawn(x, y)) {
         if (m_otbm->setSpawnAt(x, y, m_navigationController.floor(), 1)) {
-            m_spawnIndex.append(x, y, 1);
+            m_spawnIndex.upsert(m_navigationController.floor(), m_chunkStore.tiles(), {x, y, 1});
             ++m_metadataOverlayVersion;
         }
     }

@@ -3,10 +3,57 @@
 #include <QKeyEvent>
 #include <QMouseEvent>
 
-static bool testSelectionDelete(OtbReader &otb, DatReader &dat, SprReader &spr)
+/** A spawn placed while markers are hidden must belong to its own floor in the marker index. */
+static bool testSpawnMarksPerFloor(OtbReader &otb, DatReader &dat, SprReader &spr)
 {
     OtbmReader map;
     if (!map.newMap(1024, 1024, 860, 2, 22)) return false;
+    for (int floor : {7, 8})
+        if (!map.placeItem(100, 100, floor, 1000, 0, false, true)) return false;
+
+    class SpawnView : public MapView {
+    public:
+        using MapView::mousePressEvent;
+        using MapView::mouseReleaseEvent;
+    } view;
+
+    view.setOtb(&otb);
+    view.setDat(&dat);
+    view.setSpr(&spr);
+    view.setOtbm(&map);
+    view.setSize({320, 320});
+    view.setTileSize(32);
+    view.centerOnPosition(100, 100, 7);
+    const auto marksVisible = [&](int floor) {
+        view.setFloor(floor);
+        std::vector<float> marks;
+        std::vector<float> selected;
+        view.renderCollectSpawnMarkInstances(marks, selected);
+        return !marks.empty() || !selected.empty();
+    };
+    view.setShowSpawns(true);
+    if (!require(!marksVisible(8) && !marksVisible(7), "The empty map has spawn markers")) return false;
+
+    view.setShowSpawns(false);
+    view.setFloor(8);
+    view.setSpawnBrush(true);
+    const QPointF point(
+        (100.5 - view.renderOriginX()) * view.tileSize(), (100.5 - view.renderOriginY()) * view.tileSize());
+    QMouseEvent press(QEvent::MouseButtonPress, point, point, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+    view.mousePressEvent(&press);
+    QMouseEvent release(
+        QEvent::MouseButtonRelease, point, point, Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+    view.mouseReleaseEvent(&release);
+    const auto *spawnTile = map.tileAt(100, 100, 8);
+    if (!require(spawnTile && spawnTile->spawn_radius > 0, "The spawn brush did not paint")) return false;
+    view.setShowSpawns(true);
+    return require(marksVisible(8) && !marksVisible(7), "The spawn marker appeared on the wrong floor");
+}
+
+static bool testSelectionDelete(OtbReader &otb, DatReader &dat, SprReader &spr)
+{
+    OtbmReader map;
+    if (!map.newMap(1024, 1024, 860, 2, 22, 1)) return false;
     for (int x = 100; x <= 102; ++x) {
         if (!map.placeItem(x, 100, 7, 1000, 0, false, true)
             || !map.placeItem(x, 100, 7, 1001, 1, false, false)
@@ -75,9 +122,24 @@ static bool testSelectionDelete(OtbReader &otb, DatReader &dat, SprReader &spr)
     pointer(QEvent::MouseButtonRelease, 101, Qt::NoModifier);
     if (!require(view.selectionCount() == 2, "Shift-drag did not select both tiles")) return false;
     // Cut uses the same selection mode, proving this is a whole-stack selection.
+    map.setNumberedZonesEnabled(true);
+    TileZoneIds zones;
+    zones.add(5);
+    if (!require(map.setTileZoneIds(100, 100, 7, zones) && map.setNpcSpawnAt(100, 100, 7, 3),
+            "Could not prepare a zone and an NPC spawn"))
+        return false;
     view.cutSelection();
     if (!require(areaEmpty(), "Shift-drag did not select complete tile stacks")) return false;
+    const auto *cutTile = map.tileAt(100, 100, 7);
+    if (!require((!cutTile || cutTile->zone_ids.empty()) && map.npcSpawnRadiusAt(100, 100, 7) == 0,
+            "Cut left the zone or the NPC spawn behind"))
+        return false;
     view.undo();
+    if (!require(!map.tileAt(100, 100, 7)->zone_ids.empty() && map.npcSpawnRadiusAt(100, 100, 7) == 3,
+            "Undo did not restore the zone and the NPC spawn"))
+        return false;
+    map.setTileZoneIds(100, 100, 7, TileZoneIds());
+    map.setNpcSpawnAt(100, 100, 7, 0);
     if (!require(areaRestored(), "Undo did not restore the whole-stack selection fixture")) return false;
 
     pressDelete();

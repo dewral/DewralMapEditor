@@ -137,6 +137,12 @@ public:
     bool isCarpetBrush(const QString &name) const { return m_carpets.contains(name); }
     QString carpetBrushForServerId(int serverId) const { return m_carpetByServerId.value(serverId); }
     Q_INVOKABLE bool isCarpetBrushItem(int serverId) const { return m_carpetByServerId.contains(serverId); }
+
+    /**
+     * Picks the carpet piece for a tile from the neighbours that hold the same carpet. As in RME, an alignment
+     * names the side where the carpet continues, not the finished edge: "s" is the north edge and "cse" the
+     * north-west corner.
+     */
     int computeCarpetItem(const QString &name, bool nw, bool n, bool ne,
                           bool w, bool e, bool sw, bool s, bool se) const;
 

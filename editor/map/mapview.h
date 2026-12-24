@@ -835,8 +835,10 @@ public:
         QVector<Region> cutOff;
         /** Single tiles that stick out of the edge of an upper floor. */
         QVector<Region> spikes;
+        /** Strips of walkable ground one tile wide, which the borders of the grounds beside them cover. */
+        QVector<Region> narrow;
     };
-    /** Collects straight borders, cut off land and spikes of one floor; edges along walls are left out. */
+    /** Collects what looks unfinished along the edges of the grounds of one floor, except beside walls. */
     void checkAiEdges(const AiTiles &tileAt, const QRect &area, int z, AiAccess &access) const;
     /** Bounds, floor and tile count of the area selected for the AI, empty when nothing is selected. */
     QVariantMap aiEditArea() const;

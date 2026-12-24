@@ -1214,6 +1214,13 @@ void AiConnectionTest::findsUnfinishedEdges()
     QVERIFY2(!smooth.contains("stick out"), qPrintable(smooth));
     const QString spiky = report({paint("grass", 39, 39, 22, 22), ledge, spike});
     QVERIFY2(spiky.endsWith("stick out of an edge and look like a mistake: 51,46,6"), qPrintable(spiky));
+
+    const QJsonObject land = paint("grass", 39, 39, 22, 22);
+    const QString thin = report({land, paint("dirt", 45, 44, 1, 4), paint("dirt", 46, 48, 1, 3)});
+    QVERIFY2(thin.contains("one tile wide") && thin.contains("- z=7 x=45..46 y=44..50: 7 tiles"),
+        qPrintable(thin));
+    const QString wide = report({land, paint("dirt", 45, 44, 2, 8), paint("dirt", 50, 50, 3, 1)});
+    QVERIFY2(!wide.contains("one tile wide"), qPrintable(wide));
 }
 
 void AiConnectionTest::drawsLightAndFloorsBelow()

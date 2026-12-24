@@ -16,6 +16,7 @@ constexpr int kMinimumLight = 60;
 constexpr int kMinimumBareSide = 5;
 constexpr int kMaxBareSquares = 3;
 constexpr int kMinimumStraightBorder = 9;
+constexpr int kMinimumNarrowStrip = 4;
 
 int lowestVisibleFloor(int z)
 {
@@ -25,6 +26,37 @@ int lowestVisibleFloor(int z)
 uint32_t gray(int level)
 {
     return 0xff000000u | uint32_t(level) | uint32_t(level) << 8 | uint32_t(level) << 16;
+}
+
+/** Splits the tiles of a floor that meet a condition into groups that touch each other. */
+QVector<MapView::AiAccess::Region> touchingGroups(
+    const QRect &area, int z, const std::function<bool(const QPoint &)> &belongs)
+{
+    QVector<MapView::AiAccess::Region> regions;
+    QSet<QPoint> grouped;
+    for (int y = area.top(); y <= area.bottom(); ++y)
+        for (int x = area.left(); x <= area.right(); ++x) {
+            const QPoint first(x, y);
+            if (grouped.contains(first) || !belongs(first)) continue;
+            MapView::AiAccess::Region region{z, QRect(first, QSize(1, 1)), first, 0};
+            QQueue<QPoint> group;
+            group.enqueue(first);
+            grouped.insert(first);
+            while (!group.isEmpty()) {
+                const QPoint tile = group.dequeue();
+                ++region.tiles;
+                region.bounds |= QRect(tile, QSize(1, 1));
+                for (int dy = -1; dy <= 1; ++dy)
+                    for (int dx = -1; dx <= 1; ++dx) {
+                        const QPoint next = tile + QPoint(dx, dy);
+                        if (!area.contains(next) || grouped.contains(next) || !belongs(next)) continue;
+                        grouped.insert(next);
+                        group.enqueue(next);
+                    }
+            }
+            regions.append(region);
+        }
+    return regions;
 }
 }
 
@@ -202,6 +234,19 @@ void MapView::checkAiEdges(const AiTiles &tileAt, const QRect &area, int z, AiAc
         },
         [](const Ground &a, const Ground &b) { return a.exists == b.exists; });
 
+    const auto isNarrow = [&](const QPoint &tile) {
+        const Ground &ground = groundAt(tile);
+        if (!ground.walkable || !ground.border || ground.wall) return false;
+        const auto liesBetween = [&](const QPoint &step) {
+            const Ground &first = groundAt(tile - step), &second = groundAt(tile + step);
+            return first.exists && second.exists && first.brush != ground.brush
+                && second.brush != ground.brush && (first.walkable || second.walkable);
+        };
+        return liesBetween(QPoint(1, 0)) || liesBetween(QPoint(0, 1));
+    };
+    for (const AiAccess::Region &strip : touchingGroups(area, z, isNarrow))
+        if (strip.tiles >= kMinimumNarrowStrip) access.narrow.append(strip);
+
     if (z >= kGroundFloor) return;
     const FloorItems floorItems(*m_otb);
     for (int y = area.top(); y <= area.bottom(); ++y)
@@ -268,35 +313,6 @@ MapView::AiAccess MapView::checkAiAccess(
     for (auto tile = reached.cbegin(); tile != reached.cend(); ++tile) ++access.reached[selZ(tile.key())];
     if (goalZ >= 0) access.stepsToGoal = reached.value(selKey(goal.x(), goal.y(), goalZ), -1);
 
-    /** Splits the tiles of a floor that meet a condition into groups that touch each other. */
-    const auto groups = [&area](int floorNumber, const auto &belongs) {
-        QVector<AiAccess::Region> regions;
-        QSet<quint64> grouped;
-        for (int y = area.top(); y <= area.bottom(); ++y)
-            for (int x = area.left(); x <= area.right(); ++x) {
-                if (grouped.contains(selKey(x, y, floorNumber)) || !belongs(x, y)) continue;
-                AiAccess::Region region{floorNumber, QRect(x, y, 1, 1), QPoint(x, y), 0};
-                QQueue<QPoint> group;
-                group.enqueue(QPoint(x, y));
-                grouped.insert(selKey(x, y, floorNumber));
-                while (!group.isEmpty()) {
-                    const QPoint tile = group.dequeue();
-                    ++region.tiles;
-                    region.bounds |= QRect(tile, QSize(1, 1));
-                    for (int dy = -1; dy <= 1; ++dy)
-                        for (int dx = -1; dx <= 1; ++dx) {
-                            const QPoint next = tile + QPoint(dx, dy);
-                            const quint64 key = selKey(next.x(), next.y(), floorNumber);
-                            if (!area.contains(next) || grouped.contains(key) || !belongs(next.x(), next.y()))
-                                continue;
-                            grouped.insert(key);
-                            group.enqueue(next);
-                        }
-                }
-                regions.append(region);
-            }
-        return regions;
-    };
     const auto largestFirst
         = [](const AiAccess::Region &a, const AiAccess::Region &b) { return a.tiles > b.tiles; };
 
@@ -314,8 +330,8 @@ MapView::AiAccess MapView::checkAiAccess(
                 steppable.enqueue(from + QPoint(dx, dy));
             }
     }
-    access.detours = groups(z, [&](int x, int y) {
-        const quint64 key = selKey(x, y, z);
+    access.detours = touchingGroups(area, z, [&](const QPoint &tile) {
+        const quint64 key = selKey(tile.x(), tile.y(), z);
         return reached.contains(key) && !onFoot.contains(key);
     });
     std::sort(access.detours.begin(), access.detours.end(), largestFirst);
@@ -329,8 +345,9 @@ MapView::AiAccess MapView::checkAiAccess(
         });
     };
     for (int tileZ = 0; tileZ < 16; ++tileZ) {
-        access.unreached += groups(tileZ, [&](int x, int y) {
-            return !reached.contains(selKey(x, y, tileZ)) && isAiWalkable(tileAt(x, y, tileZ));
+        access.unreached += touchingGroups(area, tileZ, [&](const QPoint &tile) {
+            return !reached.contains(selKey(tile.x(), tile.y(), tileZ))
+                && isAiWalkable(tileAt(tile.x(), tile.y(), tileZ));
         });
         checkAiEdges(tileAt, area, tileZ, access);
         if (!access.reached.contains(tileZ)) continue;
@@ -376,5 +393,6 @@ MapView::AiAccess MapView::checkAiAccess(
     std::sort(access.unreached.begin(), access.unreached.end(), largestFirst);
     std::sort(access.straight.begin(), access.straight.end(), largestFirst);
     std::sort(access.cutOff.begin(), access.cutOff.end(), largestFirst);
+    std::sort(access.narrow.begin(), access.narrow.end(), largestFirst);
     return access;
 }

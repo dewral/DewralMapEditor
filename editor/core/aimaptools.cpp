@@ -577,21 +577,25 @@ QJsonObject AiMapTools::accessResult(const MapView::AiAccess &access, const QRec
                          .arg(square.z)
                          .arg(areaText(square.bounds))
                          .arg(square.bounds.width()));
-    if (!access.straight.isEmpty())
-        lines.append(
-            QStringLiteral("Longest straight borders between grounds. Bend them where they are nature, "
-                           "with small blobs of either ground; roads and floors may be straight:"));
-    for (const auto &border : access.straight.mid(0, kMaxListedRegions))
-        lines.append(QStringLiteral("- z=%1 %2: %3 tiles")
-                         .arg(border.z)
-                         .arg(areaText(border.bounds))
-                         .arg(border.tiles));
-    if (!access.cutOff.isEmpty())
-        lines.append(QStringLiteral("Land that ends at nothing in a straight line. Unless the map goes on "
-                                    "there later, let it end in rock or in a coast:"));
-    for (const auto &edge : access.cutOff.mid(0, kMaxListedRegions))
-        lines.append(
-            QStringLiteral("- z=%1 %2: %3 tiles").arg(edge.z).arg(areaText(edge.bounds)).arg(edge.tiles));
+    const auto listTiles = [&](const QVector<MapView::AiAccess::Region> &regions, const QString &heading) {
+        if (!regions.isEmpty()) lines.append(heading);
+        for (const auto &region : regions.mid(0, kMaxListedRegions))
+            lines.append(QStringLiteral("- z=%1 %2: %3 tiles")
+                             .arg(region.z)
+                             .arg(areaText(region.bounds))
+                             .arg(region.tiles));
+    };
+    listTiles(access.straight,
+        QStringLiteral(
+            "Longest straight borders between grounds. Bend them where they are nature, with small "
+            "blobs of either ground; roads and floors may be straight:"));
+    listTiles(access.cutOff,
+        QStringLiteral(
+            "Land that ends at nothing in a straight line. Unless the map goes on there later, let "
+            "it end in rock or in a coast:"));
+    listTiles(access.narrow,
+        QStringLiteral("Strips of ground one tile wide, which the borders beside them cover. Widen paths and "
+                       "beaches to two tiles or more; rows in a field may stay:"));
     if (!access.spikes.isEmpty()) {
         QStringList spikes;
         for (const auto &spike : access.spikes.mid(0, kMaxListedRegions))

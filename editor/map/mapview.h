@@ -1150,7 +1150,10 @@ private:
     bool m_pathPreserveGround = true;
 
     void recomputeBordersAt(int x, int y, bool force = false);
-    /** Border items from bottom to top for a ground brush and its eight neighbours, row by row. */
+    /**
+     * Border items from bottom to top for a ground brush and its eight neighbours, row by row. Pieces that are
+     * grounds themselves, such as shores, come first, because they would hide the other borders.
+     */
     QVector<int> borderItemsFor(
         const QString &center, const QStringList &neighbours, bool tileHasOptional) const;
 

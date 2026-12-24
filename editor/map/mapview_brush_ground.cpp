@@ -101,6 +101,8 @@ QVector<int> MapView::borderItemsFor(
     if (uniform) return {};
     QVector<int> borders = m_brushController.store()->computeBorderItems(center, neighbours, tileHasOptional);
     std::reverse(borders.begin(), borders.end());
+    std::stable_partition(borders.begin(), borders.end(),
+        [this](int id) { return itemCategory(static_cast<uint16_t>(id)) == 0; });
     return borders;
 }
 

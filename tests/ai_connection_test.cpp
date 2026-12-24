@@ -41,6 +41,8 @@ constexpr int CounterEast = 128;
 constexpr int Rock = 129;
 constexpr int RockEdge = 130;
 constexpr int Tiles = 131;
+constexpr int Shore = 132;
+constexpr int Sea = 133;
 
 void appendU16(QByteArray &data, quint16 value)
 {
@@ -62,7 +64,7 @@ bool writeFile(const QString &path, const QByteArray &contents)
 
 /**
  * Writes a synthetic 8.60 client: three grounds, a wall, a stackable item, twelve border pieces, a way down
- * and up, a brick wall with a door, and a torch.
+ * and up, a brick wall with a door, a torch, and a sea with a shore that is a ground itself.
  */
 bool writeClient(const QTemporaryDir &directory)
 {
@@ -75,7 +77,7 @@ bool writeClient(const QTemporaryDir &directory)
     // Rock is drawn one tile to the north-west of its own.
     const QByteArray rock = ground + solid + QByteArray("\x18\x20\0\x20\0", 5);
     flags += QList<QByteArray>{ground, ground, "", solid, solid, solid, solid, solid, "", light, solid, solid,
-        solid, rock, "\x01", ground};
+        solid, rock, "\x01", ground, ground, ground + solid};
     colors += QList<QColor>(flags.size() - colors.size(), QColor(0, 200, 0));
     QByteArray dat, otb("OTBI"), spr;
     appendU32(dat, 0x12345678);
@@ -125,7 +127,8 @@ bool writeBrushes(const QTemporaryDir &directory)
 {
     return writeFile(directory.filePath("brushes.json"), R"({
         "borders": {"1": [0, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115],
-                    "2": [0, 130, 130, 130, 130, 130, 130, 130, 130, 130, 130, 130, 130]},
+                    "2": [0, 130, 130, 130, 130, 130, 130, 130, 130, 130, 130, 130, 130],
+                    "3": [0, 132, 132, 132, 132, 132, 132, 132, 132, 132, 132, 132, 132]},
         "grounds": {
             "grass": {"zorder": 2, "lookid": 100, "items": [[100, 3], [116, 1], [60000, 5]],
                       "borders": [{"align": "outer", "to": "*", "border": "1"}]},
@@ -133,6 +136,8 @@ bool writeBrushes(const QTemporaryDir &directory)
                      "borders": [{"align": "inner", "to": "*", "border": "2"},
                                  {"align": "inner", "to": "", "border": "2"}]},
             "tiles": {"zorder": 3, "lookid": 131, "items": [[131, 1]], "borders": [], "friends": ["*"]},
+            "sea": {"zorder": 5, "lookid": 133, "items": [[133, 1]],
+                    "borders": [{"align": "outer", "to": "*", "border": "3"}]},
             "dirt": {"zorder": 1, "lookid": 101, "items": [[101, 1]], "borders": []}},
         "carpets": {"rug": {"lookid": 103, "items": {"center": [[103, 1]], "n": [[60000, 1]]}}},
         "walls": {"brick": {"lookid": 119, "items": {"6": [[119, 1]], "9": [[120, 1]], "0": [[121, 1]],
@@ -252,6 +257,7 @@ private slots:
     void listsBrushes();
     void paintsGroundWithBrushChances();
     void addsBorders();
+    void putsShoresBelowOtherBorders();
     void keepsHandmadeBorders();
     void keepsBordersInsideLimits();
     void joinsWallsAndDoors();
@@ -638,7 +644,7 @@ void AiConnectionTest::listsBrushes()
     };
     QCOMPARE(list({}),
         "ground \"dirt\": 101=100%\nground \"grass\": 100=75% 116=25%\nground \"rock\": 129=100%\n"
-        "ground \"tiles\": 131=100%\n"
+        "ground \"sea\": 133=100%\nground \"tiles\": 131=100%\n"
         "wall \"brick\": alone=121 NW=122 WE=119(normal,window) NS=120\ndoodad \"camp\": 103,125\n"
         "doodad \"ramp\": 103,117,118\ncarpet \"rug\": center=103\n"
         "table \"counter\": east=128 west=127\ntable \"desk\": alone=102");
@@ -686,6 +692,14 @@ void AiConnectionTest::addsBorders()
     m_map->undo();
     m_map->undo();
     QCOMPARE(itemIds(*m_map, 11, 11), QVector<int>{Grass});
+}
+
+void AiConnectionTest::putsShoresBelowOtherBorders()
+{
+    useBrushes();
+    propose({paint("grass", 40, 40, 5, 5), paint("dirt", 45, 40, 1, 5), paint("sea", 46, 40, 5, 5)});
+    m_connection->applyProposal();
+    QCOMPARE(itemIds(*m_map, 45, 42), (QVector<int>{Dirt, Shore, FirstBorder + 3}));
 }
 
 void AiConnectionTest::keepsHandmadeBorders()

@@ -831,9 +831,13 @@ public:
         QMap<int, int> dark;
         /** Long straight runs of a border between two grounds, which look drawn with a ruler. */
         QVector<Region> straight;
+        /** Long straight runs where walkable land on the ground floor ends at nothing. */
+        QVector<Region> cutOff;
+        /** Single tiles that stick out of the edge of an upper floor. */
+        QVector<Region> spikes;
     };
-    /** Straight runs of natural borders on one floor; edges along walls are left out. */
-    QVector<AiAccess::Region> straightBorders(const AiTiles &tileAt, const QRect &area, int z) const;
+    /** Collects straight borders, cut off land and spikes of one floor; edges along walls are left out. */
+    void checkAiEdges(const AiTiles &tileAt, const QRect &area, int z, AiAccess &access) const;
     /** Bounds, floor and tile count of the area selected for the AI, empty when nothing is selected. */
     QVariantMap aiEditArea() const;
     static bool hasProtectedContent(const OtbmTile &tile);

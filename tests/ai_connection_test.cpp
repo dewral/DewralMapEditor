@@ -277,6 +277,7 @@ private slots:
     void changesEveryFloorOfTheSelection();
     void checksAccess();
     void findsStraightBorders();
+    void findsUnfinishedEdges();
     void drawsLightAndFloorsBelow();
     void showsItems();
     void bridgeProgram();
@@ -1184,6 +1185,35 @@ void AiConnectionTest::findsStraightBorders()
     propose({paint("grass", 40, 40, 40, 40), paint("dirt", 50, 50, 12, 6), wall});
     QVERIFY(!report().contains("y=49..49"));
     QVERIFY(report().contains("y=55..55"));
+}
+
+void AiConnectionTest::findsUnfinishedEdges()
+{
+    useBrushes();
+    const auto report = [&](const QJsonArray &operations) {
+        propose(operations);
+        return text(m_connection->callTool("check_access",
+            {{"x", 40}, {"y", 40}, {"width", 20}, {"height", 20}, {"start_x", 50}, {"start_y", 50},
+                {"start_z", 7}}));
+    };
+
+    const QString cut = report({paint("grass", 40, 43, 20, 17)});
+    for (const char *edge : {"x=40..59 y=43..43: 20 tiles", "x=40..59 y=59..59: 20 tiles",
+             "x=40..40 y=43..59: 17 tiles", "x=59..59 y=43..59: 17 tiles"})
+        QVERIFY2(cut.contains(QStringLiteral("ends at nothing")) && cut.contains(QLatin1String(edge))
+                && !cut.contains("straight borders"),
+            qPrintable(cut));
+    const QString onward = report({paint("grass", 39, 39, 22, 22)});
+    QVERIFY2(!onward.contains("ends at nothing"), qPrintable(onward));
+    const QString rocky = report({paint("rock", 40, 40, 20, 20), paint("grass", 42, 42, 16, 16)});
+    QVERIFY2(!rocky.contains("ends at nothing"), qPrintable(rocky));
+
+    QJsonObject ledge = paint("rock", 45, 45, 6, 4), spike = paint("rock", 51, 46, 1, 1);
+    for (QJsonObject *part : {&ledge, &spike}) part->insert("z", 6);
+    const QString smooth = report({paint("grass", 39, 39, 22, 22), ledge});
+    QVERIFY2(!smooth.contains("stick out"), qPrintable(smooth));
+    const QString spiky = report({paint("grass", 39, 39, 22, 22), ledge, spike});
+    QVERIFY2(spiky.endsWith("stick out of an edge and look like a mistake: 51,46,6"), qPrintable(spiky));
 }
 
 void AiConnectionTest::drawsLightAndFloorsBelow()

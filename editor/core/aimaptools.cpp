@@ -586,6 +586,19 @@ QJsonObject AiMapTools::accessResult(const MapView::AiAccess &access, const QRec
                          .arg(border.z)
                          .arg(areaText(border.bounds))
                          .arg(border.tiles));
+    if (!access.cutOff.isEmpty())
+        lines.append(QStringLiteral("Land that ends at nothing in a straight line. Unless the map goes on "
+                                    "there later, let it end in rock or in a coast:"));
+    for (const auto &edge : access.cutOff.mid(0, kMaxListedRegions))
+        lines.append(
+            QStringLiteral("- z=%1 %2: %3 tiles").arg(edge.z).arg(areaText(edge.bounds)).arg(edge.tiles));
+    if (!access.spikes.isEmpty()) {
+        QStringList spikes;
+        for (const auto &spike : access.spikes.mid(0, kMaxListedRegions))
+            spikes.append(QStringLiteral("%1,%2,%3").arg(spike.tile.x()).arg(spike.tile.y()).arg(spike.z));
+        lines.append(QStringLiteral("Single tiles that stick out of an edge and look like a mistake: %1")
+                         .arg(spikes.join(QStringLiteral("; "))));
+    }
     for (auto it = access.dark.cbegin(); it != access.dark.cend(); ++it)
         lines.append(QStringLiteral("Underground z=%1: %2 of %3 reached tiles have no light nearby.")
                          .arg(it.key())

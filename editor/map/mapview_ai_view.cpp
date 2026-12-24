@@ -126,27 +126,32 @@ QImage MapView::renderAiView(const QRect &area, int z, const AiViewOptions &opti
     return picture;
 }
 
-QVector<MapView::AiAccess::Region> MapView::straightBorders(
-    const AiTiles &tileAt, const QRect &area, int z) const
+void MapView::checkAiEdges(const AiTiles &tileAt, const QRect &area, int z, AiAccess &access) const
 {
     struct Ground {
         QString brush;
+        bool exists = false;
+        bool walkable = false;
         bool border = false;
         bool wall = false;
-        bool operator==(const Ground &) const = default;
     };
 
-    QVector<AiAccess::Region> runs;
     const BrushStore *store = m_brushController.store();
-    if (!store) return runs;
+    if (!store) return;
 
+    // One more tile on every side shows how the area ends.
+    const QRect seen = area.adjusted(-1, -1, 1, 1);
     std::vector<Ground> grounds;
-    grounds.reserve(static_cast<size_t>(area.width()) * area.height());
-    for (int y = area.top(); y <= area.bottom(); ++y)
-        for (int x = area.left(); x <= area.right(); ++x) {
+    grounds.reserve(static_cast<size_t>(seen.width()) * seen.height());
+    for (int y = seen.top(); y <= seen.bottom(); ++y)
+        for (int x = seen.left(); x <= seen.right(); ++x) {
             Ground ground;
             if (const OtbmTile *tile = tileAt(x, y, z)) {
-                ground.brush = store->groundBrushForServerId(groundServerIdAt(tile));
+                const int id = groundServerIdAt(tile);
+                ground.brush = store->groundBrushForServerId(id);
+                ground.exists = id > 0;
+                ground.walkable = ground.exists && !m_otb->isClientUnpassableForServerId(id)
+                    && !m_otb->isUnpassableForServerId(id);
                 for (const OtbmMapItem &item : tile->items) {
                     ground.border |= store->isManagedBorderItem(item.server_id);
                     ground.wall |= store->isWallBrushItem(item.server_id);
@@ -155,31 +160,65 @@ QVector<MapView::AiAccess::Region> MapView::straightBorders(
             grounds.push_back(std::move(ground));
         }
     const auto groundAt = [&](const QPoint &tile) -> const Ground & {
-        return grounds[static_cast<size_t>(tile.y() - area.top()) * area.width() + (tile.x() - area.left())];
-    };
-    const auto isNaturalEdge = [&](const QPoint &tile, const QPoint &across) {
-        const Ground &first = groundAt(tile), &second = groundAt(across);
-        return first.brush != second.brush && (first.border || second.border) && !first.wall && !second.wall;
+        return grounds[static_cast<size_t>(tile.y() - seen.top()) * seen.width() + (tile.x() - seen.left())];
     };
 
-    const auto collect = [&](const QPoint &along, const QPoint &across, int lines, int length) {
-        for (int line = 0; line < lines; ++line) {
-            int run = 0;
-            for (int place = 0; place <= length; ++place) {
-                const QPoint tile = area.topLeft() + across * line + along * place;
-                const bool edge = place < length && isNaturalEdge(tile, tile + across);
-                const QPoint previous = tile - along;
-                const bool continues = edge && run > 0 && groundAt(tile).brush == groundAt(previous).brush
-                    && groundAt(tile + across).brush == groundAt(previous + across).brush;
-                if (run >= kMinimumStraightBorder && !continues)
-                    runs.append({z, QRect(tile - along * run, previous), previous, run});
-                run = continues ? run + 1 : edge;
+    const auto collect = [&](QVector<AiAccess::Region> &runs, const auto &isEdge, const auto &isSameKind) {
+        const auto scan = [&](const QPoint &start, const QPoint &along, const QPoint &across, int lines,
+                              int length) {
+            for (int line = 0; line < lines; ++line) {
+                int run = 0;
+                for (int place = 0; place <= length; ++place) {
+                    const QPoint tile = start + across * line + along * place, previous = tile - along;
+                    const bool edge = place < length && isEdge(groundAt(tile), groundAt(tile + across));
+                    const bool continues = edge && run > 0 && isSameKind(groundAt(tile), groundAt(previous))
+                        && isSameKind(groundAt(tile + across), groundAt(previous + across));
+                    if (run >= kMinimumStraightBorder && !continues) {
+                        const QPoint last = groundAt(previous).exists ? previous : previous + across;
+                        runs.append({z, QRect(last - along * (run - 1), last), last, run});
+                    }
+                    run = continues ? run + 1 : edge;
+                }
             }
-        }
+        };
+        scan(area.topLeft() - QPoint(0, 1), QPoint(1, 0), QPoint(0, 1), area.height() + 1, area.width());
+        scan(area.topLeft() - QPoint(1, 0), QPoint(0, 1), QPoint(1, 0), area.width() + 1, area.height());
     };
-    collect(QPoint(1, 0), QPoint(0, 1), area.height() - 1, area.width());
-    collect(QPoint(0, 1), QPoint(1, 0), area.width() - 1, area.height());
-    return runs;
+    const auto endsAtNothing = [z](const Ground &first, const Ground &second) {
+        return z == kGroundFloor && first.exists != second.exists;
+    };
+    collect(
+        access.straight,
+        [&](const Ground &first, const Ground &second) {
+            return first.brush != second.brush && (first.border || second.border) && !first.wall
+                && !second.wall && !endsAtNothing(first, second);
+        },
+        [](const Ground &a, const Ground &b) { return a.brush == b.brush; });
+    collect(
+        access.cutOff,
+        [&](const Ground &first, const Ground &second) {
+            return endsAtNothing(first, second) && (first.walkable || second.walkable) && !first.wall
+                && !second.wall;
+        },
+        [](const Ground &a, const Ground &b) { return a.exists == b.exists; });
+
+    if (z >= kGroundFloor) return;
+    const FloorItems floorItems(*m_otb);
+    for (int y = area.top(); y <= area.bottom(); ++y)
+        for (int x = area.left(); x <= area.right(); ++x) {
+            const QPoint tile(x, y);
+            const Ground &ground = groundAt(tile);
+            if (!ground.exists || ground.wall) continue;
+            int neighbours = 0;
+            bool border = ground.border;
+            for (const QPoint &step : {QPoint(0, -1), QPoint(-1, 0), QPoint(1, 0), QPoint(0, 1)}) {
+                const Ground &next = groundAt(tile + step);
+                neighbours += next.exists;
+                border |= !next.exists && next.border;
+            }
+            if (neighbours <= 1 && border && !floorItems.tileFlags(tileAt(x, y, z)))
+                access.spikes.append({z, QRect(tile, QSize(1, 1)), tile, 1});
+        }
 }
 
 MapView::AiAccess MapView::checkAiAccess(
@@ -293,7 +332,7 @@ MapView::AiAccess MapView::checkAiAccess(
         access.unreached += groups(tileZ, [&](int x, int y) {
             return !reached.contains(selKey(x, y, tileZ)) && isAiWalkable(tileAt(x, y, tileZ));
         });
-        access.straight += straightBorders(tileAt, area, tileZ);
+        checkAiEdges(tileAt, area, tileZ, access);
         if (!access.reached.contains(tileZ)) continue;
 
         // The side of the largest bare square that ends at each tile, from its western and northern neighbours.
@@ -336,5 +375,6 @@ MapView::AiAccess MapView::checkAiAccess(
     }
     std::sort(access.unreached.begin(), access.unreached.end(), largestFirst);
     std::sort(access.straight.begin(), access.straight.end(), largestFirst);
+    std::sort(access.cutOff.begin(), access.cutOff.end(), largestFirst);
     return access;
 }

@@ -88,7 +88,8 @@ a floor with a wall. One proposal can hold plans for several floors.
 When stairs, holes or ladders change, DME checks where they lead and tells the AI
 about blocked arrivals and missing ways back. `check_access` then walks from a start
 tile through all floors, with doors open, and lists areas that cannot be reached,
-large bare squares, long straight borders between grounds and dark places
+large bare squares, long straight borders between grounds, land that ends at nothing
+in a straight line, single tiles that stick out of a floor and dark places
 underground. It also lists parts of the start
 floor that are open only from another floor, which often means a blocked entrance,
 and answers whether one tile can be reached from another. If the client profile does not say

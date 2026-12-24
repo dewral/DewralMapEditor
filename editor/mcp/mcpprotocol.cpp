@@ -61,7 +61,7 @@ QString instructions()
         "rock, or in a coast with bays and eight or more tiles of water; a forest cut off in a straight line "
         "looks unfinished. A road leads to a landing, a gate or a cave, not out of the map. Beaches and bare "
         "rock need as much care as a town: mixed grounds and finds in groups. check_access lists borders that "
-        "run straight for too long.\n"
+        "run straight for too long and land that is cut off.\n"
         "Look at every floor before showing it, and at the main places in cuts of 15 x 11 tiles, which is what "
         "a player sees. Name what looks wrong, such as single tiles that stick out of a rock or a roof, and "
         "correct it at least twice.");
@@ -334,7 +334,8 @@ QJsonArray Mcp::toolDefinitions()
             QStringLiteral(
                 "Walks from a start tile through the area on all floors, using stairs, holes, ladders and "
                 "doors, with your draft or proposal in place. Reports tiles that cannot be reached, blocked "
-                "stairs, large bare squares, long straight borders and dark places underground."),
+                "stairs, large bare squares, long straight borders, land that is cut off, single tiles that "
+                "stick out and dark places underground."),
             [] {
                 QJsonObject properties = areaProperties(256);
                 properties.remove(QStringLiteral("z"));

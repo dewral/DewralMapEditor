@@ -65,6 +65,9 @@ DmeWindow {
         return {
             activityLoader: activityLoader,
             aiMapAssistantLoader: aiMapAssistantLoader,
+            aiConnectDialog: aiConnectDialog,
+            aiConnectLoader: aiConnectLoader,
+            aiPanelHost: aiPanelHost,
             app: app,
             browseFieldLoader: browseFieldLoader,
             brushEditorLoader: brushEditorLoader,
@@ -303,7 +306,7 @@ DmeWindow {
         if (properties !== first + selectors.length + 1) return false;
         searchResultsDialog.openSearch("unique", false);
         let valid =
-            searchResultsVisible &&
+            sidePanelVisible &&
             searchResultsLoader.item !== null &&
             searchResultsLoader.item.parent === searchResultsHost &&
             searchResultsLoader.item.width === searchResultsHost.width;
@@ -627,6 +630,7 @@ DmeWindow {
         statsDialog: statsDialog
         brushEditorDialog: brushEditorDialog
         aiMapAssistantDialog: aiMapAssistantDialog
+        aiConnectionPanel: aiConnectionPanel
         luaGeneratorDialog: luaGeneratorDialog
         generationLibraryDialog: generationLibraryDialog
         tileMapGenDialog: tileMapGenDialog
@@ -777,19 +781,21 @@ DmeWindow {
     }
     readonly property bool previewDocked: prefs.showIngamePreviewWindow && (prefs.ingamePreviewDockSide==="left" || prefs.ingamePreviewDockSide==="right")
         && (!splitView.splitShown || root.width - baseMapLeft - baseMapRight >= 320 + 6 + splitView.minimumMapWidth)
-    property bool searchResultsVisible: false
+    /** Tool in the right side column: "search", "ai" or empty. */
+    property string sidePanel: ""
+    readonly property bool sidePanelVisible: sidePanel !== ""
     // On narrow windows, share the preview's side column vertically so neither
     // dock can push the map to a negative width.
-    readonly property bool compactSearchDock: searchResultsVisible && previewDocked
+    readonly property bool compactSearchDock: sidePanelVisible && previewDocked
         && root.width - baseMapLeft - baseMapRight < 220 + 320 + 240 + 12
-    readonly property real searchResultsExtent: searchResultsVisible && !compactSearchDock ? searchResultsHost.width + 6 : 0
-    readonly property real previewDockWidth: Math.min(Math.max(320,prefs.ingamePreviewDockWidth),Math.max(320,root.width-baseMapLeft-baseMapRight-240-(searchResultsVisible && !compactSearchDock ? 286 : 0)))
+    readonly property real searchResultsExtent: sidePanelVisible && !compactSearchDock ? searchResultsHost.width + 6 : 0
+    readonly property real previewDockWidth: Math.min(Math.max(320,prefs.ingamePreviewDockWidth),Math.max(320,root.width-baseMapLeft-baseMapRight-240-(sidePanelVisible && !compactSearchDock ? 286 : 0)))
     readonly property real mapLeft: baseMapLeft+(previewDocked && prefs.ingamePreviewDockSide==="left" ? previewDockWidth+6 : 0)
     readonly property real mapRight: baseMapRight+searchResultsExtent+(previewDocked && prefs.ingamePreviewDockSide==="right" ? previewDockWidth+6 : 0)
     Item {
         id: searchResultsHost
         objectName: "searchResultsHost"
-        visible: root.searchResultsVisible && !root.objectMode
+        visible: root.sidePanel === "search" && !root.objectMode
         x: root.compactSearchDock && prefs.ingamePreviewDockSide === "left"
             ? root.baseMapLeft : root.width - root.baseMapRight - width
         y: root.paletteTop
@@ -798,14 +804,22 @@ DmeWindow {
         height: Math.max(0, root.height - y - ((fluentStatusBar.height + 2))) * (root.compactSearchDock ? 0.5 : 1)
         z: 3
         function close() {
-            root.searchResultsVisible = false;
+            root.sidePanel = "";
             workspace.mapView.forceActiveFocus();
         }
+    }
+    Item {
+        id: aiPanelHost
+        objectName: "aiPanelHost"
+        anchors.fill: searchResultsHost
+        visible: root.sidePanel === "ai" && !root.objectMode
+        z: 3
+        function close() { searchResultsHost.close(); }
     }
     Rectangle {
         x: searchResultsHost.x - width; y: searchResultsHost.y
         width: 6; height: searchResultsHost.height; z: 4
-        visible: root.searchResultsVisible && !root.compactSearchDock
+        visible: root.sidePanelVisible && !root.compactSearchDock
         color: resizeSearchResults.containsMouse ? FluentColors.c("accent") : "transparent"
         MouseArea {
             id: resizeSearchResults
@@ -1297,6 +1311,34 @@ DmeWindow {
         }
     }
     QtObject {
+        id: aiConnectionPanel
+        function open() {
+            if (!aiPanelLoader.ensureLoaded()) return false;
+            root.sidePanel = "ai";
+            aiPanelLoader.item["forceActiveFocus"]();
+            if (!Backend.aiConnection.enabled) aiConnectDialog.open();
+        }
+    }
+    LazyToolHost {
+        id: aiPanelLoader
+        toolSource: Qt.resolvedUrl("tools/AiConnectionPanelTool.qml")
+        initialProperties: ({environment: toolEnvironment()})
+        onLoadFailed: message => app.showToast(message)
+    }
+    QtObject {
+        id: aiConnectDialog
+        function open() {
+            if (!aiConnectLoader.ensureLoaded()) return false;
+            aiConnectLoader.item["open"]();
+        }
+    }
+    LazyToolHost {
+        id: aiConnectLoader
+        toolSource: Qt.resolvedUrl("tools/AiConnectDialogTool.qml")
+        initialProperties: ({environment: toolEnvironment()})
+        onLoadFailed: message => app.showToast(message)
+    }
+    QtObject {
         id: luaGeneratorDialog
         function open() {
             if (!luaGeneratorLoader.ensureLoaded()) return false;
@@ -1522,7 +1564,7 @@ DmeWindow {
 
         function openSearch(type, selectedOnly) {
             if (!searchResultsLoader.ensureLoaded()) return false;
-            root.searchResultsVisible = true;
+            root.sidePanel = "search";
             searchResultsLoader.item["openSearch"](type, selectedOnly);
         }
     }

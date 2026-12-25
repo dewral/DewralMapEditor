@@ -174,10 +174,6 @@ void MapView::undo()
     {
         std::lock_guard<std::recursive_mutex> dlk(m_dataMutex);
         ok = m_otbm && m_otbm->undo();
-        if (ok) {
-            ++m_metadataOverlayVersion;
-            refreshUndoRedoTilesLocked();
-        }
     }
     if (ok) {
         if (!m_selectionController.entities.isEmpty()) clearSelection();
@@ -192,10 +188,6 @@ void MapView::redo()
     {
         std::lock_guard<std::recursive_mutex> dlk(m_dataMutex);
         ok = m_otbm && m_otbm->redo();
-        if (ok) {
-            ++m_metadataOverlayVersion;
-            refreshUndoRedoTilesLocked();
-        }
     }
     if (ok) {
         if (!m_selectionController.entities.isEmpty()) clearSelection();
@@ -394,6 +386,28 @@ void MapView::placeItemAt(int x, int y, int serverId)
     placeItemOnFloor(x, y, m_navigationController.floor(), serverId);
 }
 
+MapView::StackPosition MapView::stackPositionFor(const OtbmTile *tile, uint16_t serverId) const
+{
+    if (!tile) return {};
+    const int category = itemCategory(serverId);
+    const int size = static_cast<int>(tile->items.size());
+    if (category == 0) {
+        for (int i = 0; i < size; ++i)
+            if (itemCategory(tile->items[static_cast<size_t>(i)].server_id) == 0) return {i, true};
+        return {};
+    }
+    if (category == 1) {
+        const int topOrder = m_otb ? m_otb->topOrderForServerId(serverId) : 0;
+        for (int i = 0; i < size; ++i) {
+            const uint16_t otherId = tile->items[static_cast<size_t>(i)].server_id;
+            const int otherCategory = itemCategory(otherId);
+            if (otherCategory == 0) continue;
+            if (otherCategory >= 2 || topOrder < (m_otb ? m_otb->topOrderForServerId(otherId) : 0)) return {i, false};
+        }
+    }
+    return {size, false};
+}
+
 void MapView::placeItemOnFloor(int x, int y, int z, int serverId)
 {
     if (serverId <= 0) return;
@@ -410,37 +424,7 @@ void MapView::placeItemOnFloor(int x, int y, int z, const OtbmMapItem &src)
 
     const uint16_t sid = src.server_id;
     const int cat = itemCategory(sid);
-    const OtbmTile *tile = m_otbm->tileAt(x, y, z);
-
-    int index = 0;
-    bool replace = false;
-
-    if (!tile) {
-
-        index = 0;
-    } else if (cat == 0) {
-
-        int groundIdx = -1;
-        for (size_t i = 0; i < tile->items.size(); ++i) {
-            if (itemCategory(tile->items[i].server_id) == 0) { groundIdx = static_cast<int>(i); break; }
-        }
-        if (groundIdx >= 0) { index = groundIdx; replace = true; }
-        else { index = 0; }
-    } else if (cat == 1) {
-
-        const int newTopOrder = m_otb ? m_otb->topOrderForServerId(sid) : 0;
-        index = static_cast<int>(tile->items.size());
-        for (size_t i = 0; i < tile->items.size(); ++i) {
-            const int otherCat = itemCategory(tile->items[i].server_id);
-            if (otherCat == 0) continue;
-            if (otherCat >= 2) { index = static_cast<int>(i); break; }
-            const int otherTopOrder = m_otb ? m_otb->topOrderForServerId(tile->items[i].server_id) : 0;
-            if (newTopOrder < otherTopOrder) { index = static_cast<int>(i); break; }
-        }
-    } else {
-
-        index = static_cast<int>(tile->items.size());
-    }
+    const auto [index, replace] = stackPositionFor(m_otbm->tileAt(x, y, z), sid);
 
     // Queue a missing atlas sprite before taking the map data lock. Normal
     // palette items are already present, while custom items can be decoded by

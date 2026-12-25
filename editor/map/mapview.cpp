@@ -76,6 +76,7 @@ MapView::MapView(QQuickItem *parent) : QQuickItem(parent)
     connect(this, &MapView::luaPreviewChanged, this, [this] {
         m_generationPatch.clear();
         emit generationPreviewChanged();
+        if (!m_aiProposalUpdating) dropAiProposal();
     });
     connect(this, &MapView::readersChanged, this, [this] {
         invalidateMapQuery();
@@ -478,6 +479,7 @@ void MapView::setOtbm(OtbmReader *reader)
     m_viewPositionReady = false;
     m_itemController.menuPending() = false;
     m_itemController.contextTargetsItem() = true;
+    m_selectionController.selectedBox = {};
     m_initialViewToken.store(0);
     if (m_otbm) disconnect(m_otbm, nullptr, this, nullptr);
     if (m_mapLoadCancel) m_mapLoadCancel->store(true, std::memory_order_release);
@@ -490,6 +492,15 @@ void MapView::setOtbm(OtbmReader *reader)
     if (m_otbm) connect(m_otbm, &OtbmReader::loadedChanged, this, &MapView::onMapLoaded);
     if (m_otbm) connect(m_otbm, &OtbmReader::zoneNamesChanged, this, &MapView::contentUpdated);
     if (m_otbm) connect(m_otbm, &OtbmReader::mapChanged, this, &MapView::invalidateGeneration);
+    if (m_otbm)
+        connect(m_otbm, &OtbmReader::tilesMoved, this, [this](bool all) {
+            std::lock_guard<std::recursive_mutex> lock(m_dataMutex);
+            ++m_metadataOverlayVersion;
+            if (all)
+                buildStaticIndex();
+            else
+                refreshUndoRedoTilesLocked();
+        });
     if (m_otbm)
         connect(m_otbm, &OtbmReader::mapChanged, this,
             [this, enabled = m_otbm->numberedZonesEnabled()]() mutable {
@@ -930,6 +941,7 @@ void MapView::onMapLoaded()
     invalidateMapQuery();
     if (activeZone() == 64 && (!m_otbm || !m_otbm->numberedZonesEnabled())) setActiveZone(0);
     clearLuaPreview();
+    dropAiProposal();
     clearTerrainPreview();
     const bool reportProgress = m_otbm && m_otbm->isLoading() && m_otbm->isLoaded();
     const bool preparedAsyncIndex = m_asyncFloorIndexReady;

@@ -143,13 +143,41 @@ bool waitForApplicationInstances(const fs::path &executable)
     return true;
 }
 
+constexpr wchar_t InUseSuffix[] = L".dme-in-use";
+
+/** Deletes files that an earlier update set aside, except those still in use. */
+void removeSetAsideFiles(const fs::path &directory)
+{
+    std::error_code ignored;
+    std::vector<fs::path> leftovers;
+    for (fs::recursive_directory_iterator it(directory, ignored), end; it != end; it.increment(ignored)) {
+        if (it->path().filename().wstring().find(InUseSuffix) != std::wstring::npos)
+            leftovers.push_back(it->path());
+    }
+    for (const fs::path &path : leftovers) fs::remove(path, ignored);
+}
+
+/**
+ * Replaces a file, also while a program is running from it.
+ *
+ * An AI app keeps dme-mcp.exe and the Qt libraries next to it loaded for as long as it is open.
+ * Windows refuses to overwrite such files but allows renaming them, so they are set aside and
+ * deleted by the next update.
+ */
 void copyFileOverwrite(const fs::path &source, const fs::path &destination, std::error_code &error)
 {
 #ifdef Q_OS_WIN
+    error.clear();
+    if (CopyFileW(source.c_str(), destination.c_str(), FALSE)) return;
+    error = std::error_code(static_cast<int>(GetLastError()), std::system_category());
+
+    fs::path setAside = destination;
+    setAside += InUseSuffix + std::to_wstring(GetTickCount64());
+    if (!MoveFileExW(destination.c_str(), setAside.c_str(), 0)) return;
     if (CopyFileW(source.c_str(), destination.c_str(), FALSE))
         error.clear();
     else
-        error = std::error_code(static_cast<int>(GetLastError()), std::system_category());
+        MoveFileExW(setAside.c_str(), destination.c_str(), MOVEFILE_REPLACE_EXISTING);
 #else
     fs::copy_file(source, destination, fs::copy_options::overwrite_existing, error);
 #endif
@@ -175,6 +203,7 @@ bool installFiles(const fs::path &source, const fs::path &target, const fs::path
     size_t copied = 0;
     int lastProgress = -1;
     try {
+        removeSetAsideFiles(target);
         fs::create_directories(backup);
         for (const fs::directory_entry &entry : fs::recursive_directory_iterator(source)) {
             const fs::path relative = fs::relative(entry.path(), source);

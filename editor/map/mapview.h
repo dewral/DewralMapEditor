@@ -6,6 +6,10 @@
 #include <QHash>
 #include <QSet>
 #include <QImage>
+#include <QJsonArray>
+#include <QJsonObject>
+#include <QMap>
+#include <QRandomGenerator>
 #include <QPointF>
 #include <QRect>
 #include <QElapsedTimer>
@@ -22,6 +26,8 @@
 #include <memory>
 #include <mutex>
 #include <atomic>
+#include <functional>
+#include <optional>
 #include <set>
 #include <map>
 #include <tuple>
@@ -41,6 +47,7 @@
 #include "mapgroundclustergenerator.h"
 
 class QTimer;
+struct AiOperation;
 
 class MapView : public QQuickItem
 {
@@ -330,6 +337,8 @@ public:
         emit viewFlagsChanged(); emit contentUpdated(); update();
     }
     double selectionOpacity() const { return m_selectionOpacity; }
+    /** The tint would hide the colours of a waiting AI proposal, which has its own outline. */
+    double renderSelectionOpacity() const { return m_aiProposal ? 0.0 : m_selectionOpacity; }
     void setSelectionOpacity(double value) {
         if (!std::isfinite(value)) return;
         value = qBound(0.0, value, 1.0);
@@ -765,6 +774,100 @@ public:
     Q_INVOKABLE QVariantMap applyLuaPreview();
     Q_INVOKABLE void clearLuaPreview();
 
+    struct AiLimits {
+        bool selectionOnly = true;
+        bool protectContent = true;
+        /** Whether the selected area counts on every floor or only on the one where it was made. */
+        bool allFloors = true;
+    };
+    struct AiProposalOptions {
+        /** Recalculate borders where the ground changed. */
+        bool borders = true;
+        /** Start from the previous proposal instead of the map. */
+        bool extend = false;
+        /** Keep the result as a draft that only the AI sees. */
+        bool draft = false;
+        /** The same seed gives the same random ground, doodads and scattering. */
+        std::optional<quint32> seed;
+        /** Added to the coordinates of all operations. */
+        QPoint origin;
+    };
+    struct AiViewOptions {
+        bool withProposal = true;
+        /** Draw darkness and the light of items, as in a cave or at night. */
+        bool light = false;
+        /** Draw the visible floors underneath too, shifted as in the game. */
+        bool floorsBelow = false;
+    };
+    /** Result of walking through an area and its stairs, holes and ladders. */
+    using AiTiles = std::function<const OtbmTile *(int x, int y, int z)>;
+    /** Looks up tiles of the map, or as they would be with the draft or waiting proposal of the AI. */
+    AiTiles aiTiles(bool withProposal) const;
+    struct AiAccess {
+        struct Region {
+            int z = 0;
+            QRect bounds;
+            QPoint tile;
+            int tiles = 0;
+        };
+        struct Link {
+            QPoint from, to;
+            int fromZ = 0, toZ = 0;
+            bool blocked = false;
+        };
+        bool startBlocked = false;
+        /** Tiles reached on each floor. */
+        QMap<int, int> reached;
+        /** Walkable tiles that cannot be reached, largest group first. */
+        QVector<Region> unreached;
+        QVector<Link> links;
+        /** Parts of the start floor that can be reached only over another floor, such as a closed cave. */
+        QVector<Region> detours;
+        /** Steps from the start to the requested goal, or -1 when there is no way. */
+        int stepsToGoal = -1;
+        /** Largest squares of reached floor without any object. */
+        QVector<Region> bare;
+        /** Reached underground tiles without light. */
+        QMap<int, int> dark;
+        /** Long straight runs of a border between two grounds, which look drawn with a ruler. */
+        QVector<Region> straight;
+        /** Long straight runs where walkable land on the ground floor ends at nothing. */
+        QVector<Region> cutOff;
+        /** Single tiles that stick out of the edge of an upper floor. */
+        QVector<Region> spikes;
+        /** Strips of walkable ground one tile wide, which the borders of the grounds beside them cover. */
+        QVector<Region> narrow;
+    };
+    /** Collects what looks unfinished along the edges of the grounds of one floor, except beside walls. */
+    void checkAiEdges(const AiTiles &tileAt, const QRect &area, int z, AiAccess &access) const;
+    /** Bounds, floor and tile count of the area selected for the AI, empty when nothing is selected. */
+    QVariantMap aiEditArea() const;
+    static bool hasProtectedContent(const OtbmTile &tile);
+    /**
+     * Stages AI operations on copies of the current tiles. A proposal is shown as a preview and replaces the
+     * previous one; a draft stays hidden. The map is not modified. Walls, carpets and tables placed by brush
+     * join their neighbours. Returns {tiles, skippedOutside, skippedProtected, skippedBorders, notes} or {error}.
+     */
+    QJsonObject proposeAiChanges(
+        const QJsonArray &operations, const AiLimits &limits, const AiProposalOptions &options);
+    bool aiProposalActive() const { return bool(m_aiProposal); }
+    bool aiDraftActive() const { return bool(m_aiDraft); }
+    bool aiProposalShown() const { return m_aiProposal && m_aiProposal->shown; }
+    QVariantMap aiProposalArea() const;
+    /** Switches the map between the proposal and the current state without dropping the proposal. */
+    void showAiProposal(bool shown);
+    /** Writes the proposal as one undo step. Returns an error when the map changed underneath it. */
+    QString applyAiProposal();
+    void dropAiProposal();
+    /** An area seen from floor z at 32 px per tile, or a null image while sprites are loading. */
+    QImage renderAiView(const QRect &area, int z, const AiViewOptions &options);
+    /**
+     * Walks from a tile through the area on all floors, with the proposal in place. With a goal floor from 0 to
+     * 15 it also measures the way to the goal.
+     */
+    AiAccess checkAiAccess(
+        const QPoint &start, int z, const QRect &area, const QPoint &goal = {}, int goalZ = -1) const;
+
     Q_INVOKABLE int removeItemOnSelection(int serverId);
 
     Q_INVOKABLE int replaceItemsOnSelection(int fromId, int toId);
@@ -838,6 +941,7 @@ signals:
     void pathBuilderChanged();
     void terrainGeneratorChanged();
     void luaPreviewChanged();
+    void aiProposalChanged();
     void groundClusterStampChanged();
     void terrainLearningChanged();
     void terrainProfileLearned(const QVariantMap &result);
@@ -914,6 +1018,45 @@ private:
     QString prepareLuaPatch(const QVariantMap &patch,int x,int y,int z,
                             std::vector<OtbmTile> &tiles) const;
     std::shared_ptr<const std::vector<QuadRef>> luaPreviewChunkQuads(int z,quint64 key);
+    void showPreviewTiles(const std::vector<OtbmTile> &tiles);
+    struct AiDraft;
+    struct AiProposal;
+    /** The draft the AI is working on, otherwise the proposal the user sees, otherwise null. */
+    const AiProposal *latestAiProposal() const;
+    bool inAiEditArea(int x, int y, int z, bool allFloors) const;
+    bool aiMayEdit(int x, int y, int z, const AiLimits &limits) const;
+    /**
+     * Recalculates borders where the ground of the draft changed, on the tiles around it and where items were
+     * cleared, except on tiles with borders by the AI. Returns how many tiles need other borders but may not
+     * be edited.
+     */
+    int stageAiBorders(AiDraft &draft, const AiLimits &limits) const;
+    /** Whether a ground, such as rock, is drawn on the tile to the north-west and leaves its own tile bare. */
+    bool leavesTileBare(int groundServerId) const;
+    /** Applies one operation to the draft. Returns an error the AI can act on, or an empty string. */
+    QString stageAiOperation(const AiOperation &operation, AiDraft &draft, const AiLimits &limits) const;
+    /**
+     * Puts a ramp where walkable ground meets rock with walkable ground on top, as near to the middle of the
+     * given tiles as possible, and keeps the way to it and from it clear.
+     */
+    void stageAiRamp(const AiOperation &operation, AiDraft &draft, const AiLimits &limits) const;
+    /** Resolves item IDs and checks that the client has what the operation needs. */
+    QString prepareAiOperation(AiOperation &operation) const;
+    /** The draft copy of a tile, or null when the limits do not allow a change there. */
+    OtbmTile *aiDraftTile(int x, int y, int z, AiDraft &draft, const AiLimits &limits) const;
+    const OtbmTile *aiDraftTileAt(const AiDraft &draft, int x, int y, int z) const;
+    bool stageAiItem(OtbmTile &tile, int serverId, int count) const;
+    /** Fits walls, carpets and tables to their neighbours where the AI placed or removed them. */
+    void joinAiPieces(AiDraft &draft, const AiLimits &limits) const;
+    void stageAiDoors(AiDraft &draft) const;
+    /** Stairs, holes and ladders of the draft that lead to a missing or blocked tile. */
+    /** Takes away border pieces, such as boulders at a cliff, that block stairs, arrivals or paths kept clear. */
+    void clearAiLandings(AiDraft &draft, const AiLimits &limits) const;
+    void noteAiFloorLinks(AiDraft &draft) const;
+    /** Whether a creature can stand on the tile, counting doors that open. */
+    bool isAiWalkable(const OtbmTile *tile) const;
+    std::vector<uint32_t> aiLight(const QRect &area, int z, int lowestFloor, uint32_t ambient,
+        const std::function<const OtbmTile *(int, int, int)> &tileAt) const;
 
     void collectFloorChunkQuads(int z, quint64 chunkKey, std::vector<QuadRef> &out,
                                 bool *animated = nullptr);
@@ -930,7 +1073,9 @@ private:
     struct SelectionHit { QPoint tile; int entity = -1; bool hit = false; };
     SelectionHit pickSelection(const QPointF &position) const;
     void refreshSelectionTint();
-    void notifySelectionChanged() {
+    void notifySelectionChanged(const QRect &box = {}) {
+        m_selectionController.selectedBox = box;
+        m_selectionController.selectedBoxFloor = m_navigationController.floor();
         if (m_selectionController.wholeStack()) m_selectionController.entities.clear();
         else {
             auto &entities = m_selectionController.entities;
@@ -1005,6 +1150,12 @@ private:
     bool m_pathPreserveGround = true;
 
     void recomputeBordersAt(int x, int y, bool force = false);
+    /**
+     * Border items from bottom to top for a ground brush and its eight neighbours, row by row. Pieces that are
+     * grounds themselves, such as shores, come first, because they would hide the other borders.
+     */
+    QVector<int> borderItemsFor(
+        const QString &center, const QStringList &neighbours, bool tileHasOptional) const;
 
     void paintWallBrushAt(int cx, int cy);
 
@@ -1038,6 +1189,12 @@ private:
     void refreshAfterEdit(uint16_t serverId);
 
     int itemCategory(uint16_t serverId) const;
+    struct StackPosition {
+        int index = 0;
+        bool replace = false;
+    };
+    /** Where a new item goes in a tile's stack: ground is replaced, borders are ordered, the rest is on top. */
+    StackPosition stackPositionFor(const OtbmTile *tile, uint16_t serverId) const;
     int rotatedPathItemId(int serverId, int quarterTurns) const;
     QVector<BrushStore::DoodadTile> rotatedDoodadTiles(
         QVector<BrushStore::DoodadTile> tiles, int quarterTurns) const;
@@ -1091,6 +1248,42 @@ private:
     int m_luaPreviewAnimationFrame=-1;
     QVariantMap m_luaPreviewPatch;
     int m_luaPreviewX=0,m_luaPreviewY=0,m_luaPreviewZ=7;
+    /** What the AI did by hand, so that later steps leave it alone. */
+    struct AiMarks {
+        QSet<quint64> cleared;
+        QSet<quint64> borders;
+        /** Ground that neither gets borders nor causes them next to it. */
+        QSet<quint64> plain;
+        QSet<quint64> pieces;
+        QSet<quint64> keepClear;
+        /** Type of the door on a tile and whether it is open. */
+        QHash<quint64, QPair<QString, bool>> doors;
+    };
+    struct AiDraft {
+        QHash<quint64, OtbmTile> tiles;
+        AiMarks marks;
+        QSet<quint64> outside;
+        QSet<quint64> protectedTiles;
+        QStringList notes;
+        QStringList onImpassableGround;
+        QRandomGenerator random;
+        /** Shared by all operations of a call, so that undergrowth gathers where the trees are. */
+        quint32 groveSeed = 0;
+        bool full = false;
+    };
+    struct AiProposal {
+        // Parallel lists: each proposed tile and the tile it was made from.
+        std::vector<OtbmTile> tiles;
+        std::vector<OtbmTile> original;
+        QRect area;
+        QSet<int> floors;
+        bool shown = false;
+        AiMarks marks;
+    };
+    std::unique_ptr<AiProposal> m_aiProposal;
+    /** Only the AI sees it, until it becomes the proposal. */
+    std::unique_ptr<AiProposal> m_aiDraft;
+    bool m_aiProposalUpdating = false;
     QVector<TerrainPreviewSprite> m_terrainPreviewSprites;
     struct TerrainDecorationPreview {
         int x = 0;

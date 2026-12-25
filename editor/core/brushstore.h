@@ -4,6 +4,7 @@
 #include <QObject>
 #include <QHash>
 #include <QJsonObject>
+#include <QMap>
 #include <QVariantList>
 #include <QVariantMap>
 #include <QSet>
@@ -12,6 +13,8 @@
 #include <QVector>
 #include <QtQml/qqmlregistration.h>
 #include <array>
+
+class QRandomGenerator;
 
 class BrushStore : public QObject
 {
@@ -25,6 +28,8 @@ public:
     int groundBrushLookId(const QString &name) const;
     Q_INVOKABLE QStringList wallBrushNames() const;
     Q_INVOKABLE QStringList doodadBrushNames() const;
+    QStringList carpetBrushNames() const;
+    QStringList tableBrushNames() const;
     QJsonObject generationCatalog() const;
     int revision() const { return m_revision; }
 
@@ -84,8 +89,12 @@ public:
     Q_INVOKABLE bool isGroundBrushItem(int serverId) const { return m_groundByServerId.contains(serverId); }
     Q_INVOKABLE bool isGroundBrush(const QString &name) const { return m_grounds.contains(name); }
     bool groundBrushHasOptional(const QString &name) const;
+    /** Whether two different ground brushes meet without a border, as floors inside buildings do. */
+    bool areFriends(const QString &first, const QString &second) const;
 
     int pickGroundItem(const QString &name) const;
+    /** Item IDs of a ground brush, each with its own chance. */
+    QVector<QPair<int, int>> groundBrushItems(const QString &name) const;
 
     bool isManagedBorderItem(int serverId) const { return m_borderItemIds.contains(serverId); }
     int rotatedSelectionBorderItem(int serverId, int quarterTurns) const;
@@ -105,10 +114,19 @@ public:
     Q_INVOKABLE bool isDoorOpen(int serverId) const;
     Q_INVOKABLE int switchedDoorItem(int serverId) const;
     int doorBrushItem(int wallServerId, int exampleDoorId) const;
+    /**
+     * The door of a type such as "normal" or "window" that fits a wall piece, or 0 when the wall has none.
+     * Many walls have windows in one state only, so a window may come in the other state.
+     */
+    int doorItemForWall(int wallServerId, const QString &type, bool open) const;
+    QStringList doorTypesForWall(int wallServerId) const;
+    /** Whether a creature can get past this door or archway, if need be after opening it. */
+    bool isPassableDoor(int serverId) const;
 
     int wallPoleItem(const QString &name) const;
 
-    int computeWallItem(const QString &name, bool n, bool w, bool e, bool s) const;
+    /** Picks a wall piece for the walls next to it. Returns current when that piece already fits. */
+    int computeWallItem(const QString &name, bool n, bool w, bool e, bool s, int current = 0) const;
 
     Q_INVOKABLE bool hasDoodadData() const { return !m_doodads.isEmpty(); }
     QString doodadBrushForServerId(int serverId) const { return m_doodadByServerId.value(serverId); }
@@ -120,6 +138,7 @@ public:
     struct DoodadTile { int dx = 0, dy = 0, dz = 0; QVector<int> items; };
 
     QVector<DoodadTile> pickDoodad(const QString &name) const;
+    QVector<DoodadTile> pickDoodad(const QString &name, QRandomGenerator &random) const;
 
     int doodadVariantCount(const QString &name) const;
 
@@ -132,13 +151,24 @@ public:
     bool isCarpetBrush(const QString &name) const { return m_carpets.contains(name); }
     QString carpetBrushForServerId(int serverId) const { return m_carpetByServerId.value(serverId); }
     Q_INVOKABLE bool isCarpetBrushItem(int serverId) const { return m_carpetByServerId.contains(serverId); }
-    int computeCarpetItem(const QString &name, bool nw, bool n, bool ne,
-                          bool w, bool e, bool sw, bool s, bool se) const;
+
+    /**
+     * Picks the carpet piece for a tile from the neighbours that hold the same carpet. As in RME, an alignment
+     * names the side where the carpet continues, not the finished edge: "s" is the north edge and "cse" the
+     * north-west corner. Returns current when that piece already fits.
+     */
+    int computeCarpetItem(const QString &name, bool nw, bool n, bool ne, bool w, bool e, bool sw, bool s,
+        bool se, int current = 0) const;
+
+    /** Item IDs of a carpet or table brush by alignment, such as "n", "cnw", "center" or "horizontal". */
+    QMap<QString, QVector<int>> carpetBrushPieces(const QString &name) const;
+    QMap<QString, QVector<int>> tableBrushPieces(const QString &name) const;
 
     bool isTableBrush(const QString &name) const { return m_tables.contains(name); }
     QString tableBrushForServerId(int serverId) const { return m_tableByServerId.value(serverId); }
     Q_INVOKABLE bool isTableBrushItem(int serverId) const { return m_tableByServerId.contains(serverId); }
-    int computeTableItem(const QString &name, bool n, bool w, bool e, bool s) const;
+    /** Picks a table piece for the pieces next to it. Returns current when that piece already fits. */
+    int computeTableItem(const QString &name, bool n, bool w, bool e, bool s, int current = 0) const;
 
 private:
     friend class ClientLoadService;
@@ -245,8 +275,9 @@ private:
     QHash<int, QString> m_carpetByServerId;
     QHash<QString, ConnectedDef> m_tables;
     QHash<int, QString> m_tableByServerId;
-    int pickConnectedItem(const ConnectedDef &def, const QString &alignment,
-                          const QString &fallback) const;
+    static QMap<QString, QVector<int>> connectedPieces(const ConnectedDef &def);
+    int pickConnectedItem(const ConnectedDef &def, const QString &alignment, const QString &fallback,
+        int current = 0) const;
 
     void parseRoot(const QJsonObject &root);
     bool saveJson();

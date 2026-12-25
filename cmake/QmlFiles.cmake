@@ -5,6 +5,8 @@ set(DME_QML_FILES
     editor/qml/Main.qml
     editor/qml/PalettePanel.qml
     editor/qml/StartupWindow.qml
+    editor/qml/components/AiConnectionPanel.qml
+    editor/qml/components/AiProposalOverlay.qml
     editor/qml/components/ClientProfilesWindow.qml
     editor/qml/components/StartupDashboard.qml
     editor/qml/components/ColorHighlight.qml
@@ -71,6 +73,7 @@ set(DME_QML_FILES
     editor/qml/dialogs/AboutDialog.qml
     editor/qml/dialogs/ActivityDialog.qml
     editor/qml/dialogs/AdvancedBrushEditor.qml
+    editor/qml/dialogs/AiConnectDialog.qml
     editor/qml/dialogs/AiMapAssistantDialog.qml
     editor/qml/dialogs/BrowseFieldDialog.qml
     editor/qml/dialogs/BrushEditorDialog.qml
@@ -160,6 +163,8 @@ set(DME_QML_FILES
     editor/qml/objects/SpritesBrowserPanel.qml
     editor/qml/objects/Tool.qml
     editor/qml/tools/ActivityDialogTool.qml
+    editor/qml/tools/AiConnectDialogTool.qml
+    editor/qml/tools/AiConnectionPanelTool.qml
     editor/qml/tools/AiMapAssistantDialogTool.qml
     editor/qml/tools/BrowseFieldDialogTool.qml
     editor/qml/tools/BrushEditorDialogTool.qml

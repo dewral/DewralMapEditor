@@ -581,6 +581,8 @@ signals:
     void errorChanged();
     void activityOperation(const QString &kind, qint64 tiles);
     void activitySave(bool automatic, bool success);
+    /** Tiles moved in memory: all of them, or else those in lastAffected(). Comes before mapChanged. */
+    void tilesMoved(bool all);
     void mapChanged();
     void dirtyChanged();
     void filePathChanged();

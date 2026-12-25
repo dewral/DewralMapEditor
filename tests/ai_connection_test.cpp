@@ -204,16 +204,13 @@ QVector<int> itemIds(const OtbmReader &map, int x, int y, int z = 7)
     return ids;
 }
 
-/** Selects tiles the way the user does, by dragging with Shift. */
+/** Selects and paints tiles the way the user does, with the mouse. */
 class SelectableMapView : public MapView {
 public:
+    /** Drags with Shift. */
     void selectBox(const QRect &tiles)
     {
         setSelectionMode(true);
-        const auto pixel = [this](const QPoint &tile) {
-            return QPointF((tile.x() + 0.5 - renderOriginX()) * tileSize(),
-                (tile.y() + 0.5 - renderOriginY()) * tileSize());
-        };
         const QPointF first = pixel(tiles.topLeft()), last = pixel(tiles.bottomRight());
         QMouseEvent press(
             QEvent::MouseButtonPress, first, first, Qt::LeftButton, Qt::LeftButton, Qt::ShiftModifier);
@@ -224,6 +221,27 @@ public:
         mouseMoveEvent(&move);
         advancePointerFrame();
         mouseReleaseEvent(&release);
+    }
+
+    bool paintTile(const QString &groundBrush, const QPoint &tile)
+    {
+        setSelectionMode(false);
+        if (!useGroundBrushName(groundBrush)) return false;
+        const QPointF place = pixel(tile);
+        QMouseEvent press(
+            QEvent::MouseButtonPress, place, place, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+        QMouseEvent release(
+            QEvent::MouseButtonRelease, place, place, Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+        mousePressEvent(&press);
+        mouseReleaseEvent(&release);
+        return true;
+    }
+
+private:
+    QPointF pixel(const QPoint &tile) const
+    {
+        return QPointF(
+            (tile.x() + 0.5 - renderOriginX()) * tileSize(), (tile.y() + 0.5 - renderOriginY()) * tileSize());
     }
 };
 }
@@ -700,6 +718,11 @@ void AiConnectionTest::putsShoresBelowOtherBorders()
     propose({paint("grass", 40, 40, 5, 5), paint("dirt", 45, 40, 1, 5), paint("sea", 46, 40, 5, 5)});
     m_connection->applyProposal();
     QCOMPARE(itemIds(*m_map, 45, 42), (QVector<int>{Dirt, Shore, FirstBorder + 3}));
+
+    QVERIFY(m_view->paintTile("dirt", QPoint(12, 12)) && m_view->paintTile("sea", QPoint(13, 12)));
+    const QVector<int> painted = itemIds(*m_map, 12, 12);
+    QCOMPARE(painted.mid(0, 2), (QVector<int>{Dirt, Shore}));
+    QVERIFY(painted.size() > 2);
 }
 
 void AiConnectionTest::keepsHandmadeBorders()

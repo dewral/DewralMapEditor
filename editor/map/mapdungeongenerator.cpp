@@ -88,11 +88,12 @@ QVector<QPoint> findPath(const QPoint &start, const QPoint &goal, const QSet<qui
     int visited = 0;
     const int visitLimit = std::max(1000, static_cast<int>(allowed.size()));
 
-    while (!open.empty() && visited++ < visitLimit) {
+    while (!open.empty() && visited < visitLimit) {
         const Node current = open.top();
         open.pop();
         const quint64 currentKey = pointKey(current.x, current.y);
         if (current.g != costs.value(currentKey, std::numeric_limits<int>::max())) continue;
+        ++visited;
         if (currentKey == goalKey) {
             QVector<QPoint> path;
             quint64 cursor = goalKey;
@@ -130,6 +131,31 @@ QVector<QPoint> findPath(const QPoint &start, const QPoint &goal, const QSet<qui
         }
     }
     return {};
+}
+
+/** Tiles of `floor` that can be walked to from any of the `starts`. */
+QSet<quint64> reachableTiles(
+    const QHash<quint64, MapDungeonGenerator::TileKind> &floor, const QSet<quint64> &starts)
+{
+    static constexpr int dx[4] = {1, -1, 0, 0};
+    static constexpr int dy[4] = {0, 0, 1, -1};
+    QSet<quint64> reached;
+    QQueue<quint64> queue;
+    for (quint64 start : starts) {
+        if (!floor.contains(start)) continue;
+        reached.insert(start);
+        queue.enqueue(start);
+    }
+    while (!queue.isEmpty()) {
+        const QPoint point = keyPoint(queue.dequeue());
+        for (int direction = 0; direction < 4; ++direction) {
+            const quint64 key = pointKey(point.x() + dx[direction], point.y() + dy[direction]);
+            if (!floor.contains(key) || reached.contains(key)) continue;
+            reached.insert(key);
+            queue.enqueue(key);
+        }
+    }
+    return reached;
 }
 
 } // namespace
@@ -571,6 +597,13 @@ MapDungeonGenerator::Result MapDungeonGenerator::generate(
                 if (roomContains(room, x, y)) generated[pointKey(x, y)] = room.kind;
     }
 
+    // The jagged edge of an irregular room can leave single tiles cut off from the room itself.
+    QSet<quint64> roomCenters;
+    for (const Room &room : result.rooms)
+        roomCenters.insert(pointKey(room.bounds.center().x(), room.bounds.center().y()));
+    const QSet<quint64> attached = reachableTiles(generated, roomCenters);
+    generated.removeIf([&](const auto &tile) { return !attached.contains(tile.key()); });
+
     result.tiles.reserve(generated.size());
     for (auto it = generated.cbegin(); it != generated.cend(); ++it) {
         const QPoint point = keyPoint(it.key());
@@ -588,23 +621,7 @@ MapDungeonGenerator::Result MapDungeonGenerator::generate(
     result.deadEnds = static_cast<int>(std::count(degree.cbegin(), degree.cend(), 1));
 
     if (!generated.isEmpty()) {
-        QSet<quint64> reached;
-        QQueue<quint64> queue;
-        const quint64 first = generated.cbegin().key();
-        reached.insert(first);
-        queue.enqueue(first);
-        static constexpr int dx[4] = {1, -1, 0, 0};
-        static constexpr int dy[4] = {0, 0, 1, -1};
-        while (!queue.isEmpty()) {
-            const QPoint point = keyPoint(queue.dequeue());
-            for (int i = 0; i < 4; ++i) {
-                const quint64 key = pointKey(point.x() + dx[i], point.y() + dy[i]);
-                if (generated.contains(key) && !reached.contains(key)) {
-                    reached.insert(key);
-                    queue.enqueue(key);
-                }
-            }
-        }
+        const QSet<quint64> reached = reachableTiles(generated, {generated.cbegin().key()});
         result.fullyConnected = reached.size() == generated.size()
             && std::none_of(
                 graphDistance.cbegin(), graphDistance.cend(), [](int distance) { return distance < 0; });

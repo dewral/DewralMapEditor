@@ -97,6 +97,28 @@ static bool testRawMapGeneration()
         QVariantList{QVariantMap{{"name", "Two floors"}, {"x", 54}, {"y", 60}, {"z", 7}}};
     if (!check(!generate(request, cancel).success, "RAW synthesis cut a prefab at the footprint edge"))
         return false;
+    QVariantMap tree{
+        {"name", "Tree"},
+        {"tiles", QVariantList{QVariantMap{{"dx", 0}, {"dy", 0}, {"dz", 0}, {"items", QVariantList{300}}},
+                               QVariantMap{{"dx", 0}, {"dy", 0}, {"dz", -1}, {"items", QVariantList{300}}}}}};
+    request.model["prefabs"] = QVariantList{tree};
+    request.blueprint["pins"] = QVariantList{QVariantMap{{"name", "Tree"}, {"x", 50}, {"y", 60}, {"z", 7}}};
+    request.context["tiles"] = QVariantList{QVariantMap{
+        {"x", 50}, {"y", 60}, {"z", 6}, {"items", QVariantList{QVariantMap{{"id", 1007}, {"ground", true}}}}}};
+    const auto planted = generate(request, cancel);
+    QMap<int, QList<int>> stacks;
+    for (const auto &v : planted.patch.value("tiles").toList())
+    {
+        const auto tile = v.toMap();
+        if (tile.value("x").toInt() != 50 || tile.value("y").toInt() != 60)
+            continue;
+        for (const auto &item : tile.value("items").toList())
+            stacks[tile.value("z").toInt()].append(item.toMap().value("id").toInt());
+    }
+    if (!check(stacks.value(7) == QList<int>({1000, 300}), "A prefab without ground removed the generated ground"))
+        return false;
+    if (!check(stacks.value(6) == QList<int>({1007, 300}), "A prefab without ground removed the ground of the map"))
+        return false;
     qInfo() << "RAW layouts / exact stacks / brush independence / prefab checks passed";
     return true;
 }

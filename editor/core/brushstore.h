@@ -31,12 +31,13 @@ public:
     Q_INVOKABLE QStringList prefabPaletteNames() const;
     Q_INVOKABLE QVariantList prefabsForPalette(const QString &palette) const;
     Q_INVOKABLE QVariantMap prefabEdit(const QString &name) const;
-    Q_INVOKABLE bool savePrefab(const QString &name, const QString &palette,
-                                 const QVariantList &tiles);
+    /** Adds a prefab, or replaces the one called originalName; the name of any other doodad is refused. */
+    Q_INVOKABLE bool savePrefab(const QString &name, const QString &palette, const QVariantList &tiles,
+        const QString &originalName = QString());
     Q_INVOKABLE QVariantMap saveRandomDoodad(const QString &name, const QString &palette,
                                             const QVariantList &items,
                                             const QString &originalName);
-    Q_INVOKABLE void deletePrefab(const QString &name);
+    Q_INVOKABLE bool deletePrefab(const QString &name);
     Q_INVOKABLE bool renamePrefabPalette(const QString &oldName,
                                          const QString &newName);
     Q_INVOKABLE bool deletePrefabsForPalette(const QString &palette);
@@ -50,10 +51,10 @@ public:
                                      const QVariantList &borderBlocks,
                                      const QVariantList &optionalTiles,
                                      const QString &originalName = QString());
-    Q_INVOKABLE void deleteGroundBrush(const QString &name);
+    Q_INVOKABLE bool deleteGroundBrush(const QString &name);
 
     Q_INVOKABLE QVariantList wallBrushEdit(const QString &name) const;
-    Q_INVOKABLE void deleteWallBrush(const QString &name);
+    Q_INVOKABLE bool deleteWallBrush(const QString &name);
     Q_INVOKABLE QStringList advancedBrushNames(const QString &kind) const;
     Q_INVOKABLE QVariantMap advancedBrushEdit(const QString &kind, const QString &name) const;
     Q_INVOKABLE QVariantMap saveAdvancedBrush(const QString &kind, const QString &name,
@@ -63,6 +64,7 @@ public:
 signals:
 
     void brushesChanged();
+    void saveFailed(const QString &error);
     void advancedBrushRenamed(const QString &kind, const QString &oldName,
                               const QString &newName);
 
@@ -250,7 +252,9 @@ private:
 
     void parseRoot(const QJsonObject &root);
     bool saveJson();
-    bool applyRawAndSave();
+    /** Saves the new contents of brushes.json and publishes them; on failure the old contents stay in use. */
+    bool commitRoot(const QJsonObject &root);
+    bool commitCollection(const QString &kind, const QJsonObject &collection);
     QJsonObject m_rawRoot;
     QString m_path;
     /** Set when the profile file exists but could not be read; saving then would replace it with partial data. */

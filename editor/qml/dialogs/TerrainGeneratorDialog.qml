@@ -565,7 +565,7 @@ DmeDialog {
                 visible: !dialog.caveMode
             }
             Text {
-                text: "Water coverage (0 = auto)"
+                text: "Water coverage (%)"
                 color: "#c9d1d9"
                 width: 135
                 height: 24
@@ -577,7 +577,7 @@ DmeDialog {
                 width: 495
                 from: 0
                 to: 100
-                value: 0
+                value: 28
                 visible: !dialog.caveMode
             }
             Text {

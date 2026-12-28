@@ -190,6 +190,19 @@ DmeDialog {
         resultText = "Preview seed " + generated.seed + ": " + generated.count + " ground tiles and " + generated.decorationCount + " decorations. " + parts.join(" · ");
         return generated;
     }
+    /** Names for a new pack; numbers that earlier packs already use are skipped. */
+    function freePrefabNames(base, count) {
+        const taken = Backend.brushStore.doodadBrushNames();
+        if (count === 1 && taken.indexOf(base) < 0)
+            return [base];
+        const names = [];
+        for (let number = 1; names.length < count; ++number) {
+            const name = base + " " + (number < 10 ? "0" : "") + number;
+            if (taken.indexOf(name) < 0)
+                names.push(name);
+        }
+        return names;
+    }
     function generatePrefabPack() {
         const category = prefabCategory.text.trim();
         const base = prefabBaseName.text.trim();
@@ -207,13 +220,13 @@ DmeDialog {
         let saved = 0;
         const total = prefabCount.value;
         const initialSeed = seed.value;
+        const names = freePrefabNames(base, total);
         for (let i = 0; i < total; ++i) {
             const generatedSeed = 1 + ((initialSeed + i * 104729) % 2147483646);
             const generated = createStampForSeed(generatedSeed);
             if (!generated.success)
                 break;
-            const suffix = total === 1 ? "" : " " + (i + 1 < 10 ? "0" : "") + (i + 1);
-            const savedResult = mapCtrl.saveGroundClusterStampAsPrefab(base + suffix, category);
+            const savedResult = mapCtrl.saveGroundClusterStampAsPrefab(names[i], category);
             if (!savedResult.success) {
                 resultError = true;
                 resultText = savedResult.error || "Could not save prefab " + (i + 1) + ".";

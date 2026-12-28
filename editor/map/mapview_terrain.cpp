@@ -203,7 +203,8 @@ QVariantMap MapView::generateTerrainPreview(const QVariantMap &options)
         MapTerrainGenerator::Settings settings;
         settings.seed = options.value(QStringLiteral("seed"), 1).toUInt();
         settings.landmassSize = options.value(QStringLiteral("landmassSize"), 5).toInt();
-        settings.waterLevel = options.value(QStringLiteral("waterLevel"), 0).toInt();
+        settings.waterLevel = options.value(QStringLiteral("waterLevel"),
+                                            MapTerrainGenerator::DefaultWaterLevel).toInt();
         settings.beachWidth = options.value(QStringLiteral("beachWidth"), 5).toInt();
         settings.mountainLevel = options.value(QStringLiteral("mountainLevel"), 62).toInt();
         const QString shape = options.value(QStringLiteral("shape"),

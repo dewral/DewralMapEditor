@@ -87,6 +87,9 @@ DmeDialog {
     property int doodadWidth: 2
     property int doodadHeight: 2
     property var doodadCellItems: [[], [], [], []]
+    property var doodadFloors: [0]
+    property int doodadFloor: 0
+    property var doodadHiddenFloorCells: ({})
     property string pendingDeleteCategory: ""
     property string pendingDeleteTileset: ""
 
@@ -446,7 +449,8 @@ DmeDialog {
         }
     }
 
-    function refreshDoodads(preferredPalette, preferredName) {
+    /** Refreshes the palette and doodad lists and leaves the unsaved form alone. */
+    function refreshDoodadLists(preferredPalette) {
         var palettes = Backend.tilesetStore.namesFor("doodad");
         doodadPaletteNames = palettes;
         var paletteIndex = palettes.indexOf(preferredPalette || doodadPaletteCombo.currentText);
@@ -459,12 +463,25 @@ DmeDialog {
         for (var i = 0; i < entries.length; ++i)
             names.push(entries[i].name);
         doodadNames = names;
-        var nameIndex = names.indexOf(preferredName || curDoodad);
+        doodadCombo.currentIndex = names.indexOf(curDoodad);
+    }
+
+    /** Refreshes the lists and replaces the form with the named doodad, or with an empty one. */
+    function refreshDoodads(preferredPalette, preferredName) {
+        refreshDoodadLists(preferredPalette);
+        var nameIndex = doodadNames.indexOf(preferredName || curDoodad);
         doodadCombo.currentIndex = nameIndex;
         if (nameIndex >= 0)
-            loadDoodad(names[nameIndex]);
+            loadDoodad(doodadNames[nameIndex]);
         else
             newDoodad();
+    }
+
+    /** Follows changes made elsewhere; a doodad removed meanwhile stays in the form as a new one. */
+    function followDoodadChanges() {
+        if (curDoodad !== "" && !Backend.brushStore.isPrefab(curDoodad))
+            curDoodad = "";
+        refreshDoodadLists(curDoodad === "" ? "" : Backend.brushStore.prefabEdit(curDoodad).palette);
     }
 
     function resizeDoodadGrid(widthValue, heightValue) {
@@ -472,19 +489,42 @@ DmeDialog {
         var height = Math.max(1, Math.min(12, heightValue));
         var oldWidth = doodadWidth;
         var oldHeight = doodadHeight;
-        var oldCells = doodadCellItems;
-        var next = [];
-        for (var y = 0; y < height; ++y) {
-            for (var x = 0; x < width; ++x) {
-                var oldIndex = y * oldWidth + x;
-                next.push(x < oldWidth && y < oldHeight && oldCells[oldIndex] ? oldCells[oldIndex].slice() : []);
+        function resized(oldCells) {
+            var next = [];
+            for (var y = 0; y < height; ++y) {
+                for (var x = 0; x < width; ++x) {
+                    var oldIndex = y * oldWidth + x;
+                    next.push(x < oldWidth && y < oldHeight && oldCells[oldIndex] ? oldCells[oldIndex].slice() : []);
+                }
             }
+            return next;
         }
+        var hidden = {};
+        for (var floor in doodadHiddenFloorCells)
+            hidden[floor] = resized(doodadHiddenFloorCells[floor]);
+        doodadHiddenFloorCells = hidden;
+        doodadCellItems = resized(doodadCellItems);
         doodadWidth = width;
         doodadHeight = height;
-        doodadCellItems = next;
         doodadWidthField.value = width;
         doodadHeightField.value = height;
+    }
+
+    function doodadFloorLabel(floor) {
+        var depth = floor - doodadFloors[0];
+        return depth === 0 ? "Top floor" : depth + (depth === 1 ? " floor below" : " floors below");
+    }
+
+    function selectDoodadFloor(floor) {
+        if (floor === doodadFloor)
+            return;
+        var hidden = Object.assign({}, doodadHiddenFloorCells);
+        hidden[doodadFloor] = doodadCellItems;
+        var cells = hidden[floor];
+        delete hidden[floor];
+        doodadHiddenFloorCells = hidden;
+        doodadFloor = floor;
+        doodadCellItems = cells;
     }
 
     function setDoodadCell(index, serverId, append) {
@@ -532,6 +572,9 @@ DmeDialog {
         doodadHeight = 2;
         doodadWidthField.value = 2;
         doodadHeightField.value = 2;
+        doodadHiddenFloorCells = {};
+        doodadFloors = [0];
+        doodadFloor = 0;
         doodadCellItems = [[], [], [], []];
     }
 
@@ -554,16 +597,23 @@ DmeDialog {
         doodadHeight = height;
         doodadWidthField.value = width;
         doodadHeightField.value = height;
-        var cells = [];
-        for (var i = 0; i < width * height; ++i)
-            cells.push([]);
         var tiles = data.tiles || [];
+        var floors = Array.from(new Set(tiles.map(tile => Number(tile.dz || 0)))).sort((a, b) => a - b);
+        if (floors.length === 0)
+            floors.push(0);
+        var cellsByFloor = {};
+        for (var floor of floors)
+            cellsByFloor[floor] = Array.from({length: width * height}, () => []);
         for (var t = 0; t < tiles.length; ++t) {
             var index = Number(tiles[t].dy) * width + Number(tiles[t].dx);
-            if (index >= 0 && index < cells.length)
-                cells[index] = (tiles[t].items || []).slice();
+            if (index >= 0 && index < width * height)
+                cellsByFloor[Number(tiles[t].dz || 0)][index] = (tiles[t].items || []).slice();
         }
-        doodadCellItems = cells;
+        doodadFloors = floors;
+        doodadFloor = floors[0];
+        doodadCellItems = cellsByFloor[doodadFloor];
+        delete cellsByFloor[doodadFloor];
+        doodadHiddenFloorCells = cellsByFloor;
     }
 
     function saveDoodad() {
@@ -592,26 +642,26 @@ DmeDialog {
         var tiles = [];
         var originX = Math.floor(doodadWidth / 2);
         var originY = Math.floor(doodadHeight / 2);
-        for (var y = 0; y < doodadHeight; ++y) {
-            for (var x = 0; x < doodadWidth; ++x) {
-                var items = doodadCellItems[y * doodadWidth + x] || [];
-                if (items.length > 0)
-                    tiles.push({
-                        dx: x - originX,
-                        dy: y - originY,
-                        dz: 0,
-                        items: items.slice()
-                    });
+        for (var floor of doodadFloors) {
+            var cells = floor === doodadFloor ? doodadCellItems : doodadHiddenFloorCells[floor];
+            for (var y = 0; y < doodadHeight; ++y) {
+                for (var x = 0; x < doodadWidth; ++x) {
+                    var items = cells[y * doodadWidth + x] || [];
+                    if (items.length > 0)
+                        tiles.push({
+                            dx: x - originX,
+                            dy: y - originY,
+                            dz: floor,
+                            items: items.slice()
+                        });
+                }
             }
         }
         if (tiles.length === 0) {
             doodadSaveError = "Add at least one item to the grid.";
             return false;
         }
-        var oldName = curDoodad;
-        if (Backend.brushStore.savePrefab(name, palette, tiles)) {
-            if (oldName !== "" && oldName !== name)
-                Backend.brushStore.deletePrefab(oldName);
+        if (Backend.brushStore.savePrefab(name, palette, tiles, curDoodad)) {
             refreshDoodads(palette, name);
             return true;
         }
@@ -712,14 +762,14 @@ DmeDialog {
         target: Backend.brushStore
         function onBrushesChanged() {
             groundCombo.model = Backend.brushStore.groundBrushNames();
-            root.refreshDoodads(doodadPaletteCombo.currentText, root.curDoodad);
+            root.followDoodadChanges();
         }
     }
     Connections {
         target: Backend.tilesetStore
         function onTilesetsChanged() {
             root.refreshTilesets(root.curTileset);
-            root.refreshDoodads(doodadPaletteCombo.currentText, root.curDoodad);
+            root.followDoodadChanges();
         }
     }
     onOpened: {
@@ -776,7 +826,8 @@ DmeDialog {
                         }
                         newDoodadPaletteError.text = "";
                         newDoodadPaletteDialog.close();
-                        root.refreshDoodads(name, "");
+                        if (root.curDoodad === "")
+                            root.refreshDoodadLists(name);
                     }
                 }
                 DmeButton {
@@ -799,9 +850,8 @@ DmeDialog {
         onAccepted: {
             var category = root.pendingDeleteCategory;
             var name = root.pendingDeleteTileset;
-            if (category === "doodad")
-                Backend.brushStore.deletePrefabsForPalette(name);
-            if (Backend.tilesetStore.deleteTileset(category, name)) {
+            var emptied = category !== "doodad" || Backend.brushStore.deletePrefabsForPalette(name);
+            if (emptied && Backend.tilesetStore.deleteTileset(category, name)) {
                 root.curTileset = "";
                 root.refreshTilesets("");
             }
@@ -1403,7 +1453,12 @@ DmeDialog {
                         id: doodadPaletteCombo
                         width: 210
                         model: root.doodadPaletteNames
-                        onActivated: root.refreshDoodads(currentText, "")
+                        onActivated: {
+                            if (root.curDoodad === "")
+                                root.refreshDoodadLists(currentText);
+                            else
+                                root.refreshDoodads(currentText, "");
+                        }
                     }
                     DmeButton {
                         text: "New palette"
@@ -1458,6 +1513,17 @@ DmeDialog {
                         onClicked: {
                             for (var i = 0; i < root.selectedServerIds.length; ++i)
                                 root.addDoodadItem(root.selectedServerIds[i]);
+                        }
+                    }
+                    DmeComboBox {
+                        objectName: "brushManagerDoodadFloor"
+                        visible: !root.doodadRandomMode && root.doodadFloors.length > 1
+                        width: 130
+                        model: root.doodadFloors.map(floor => root.doodadFloorLabel(floor))
+                        currentIndex: root.doodadFloors.indexOf(root.doodadFloor)
+                        onActivated: index => {
+                            root.selectDoodadFloor(root.doodadFloors[index]);
+                            currentIndex = Qt.binding(() => root.doodadFloors.indexOf(root.doodadFloor));
                         }
                     }
                 }
@@ -1770,14 +1836,17 @@ DmeDialog {
                         onClicked: root.saveDoodad()
                     }
                     DmeButton {
+                        objectName: "brushManagerDoodadDelete"
                         text: "Delete"
                         width: 80
                         variant: "danger"
                         enabled: root.curDoodad !== ""
                         onClicked: {
                             var palette = doodadPaletteCombo.currentText;
-                            Backend.brushStore.deletePrefab(root.curDoodad);
-                            root.refreshDoodads(palette, "");
+                            if (Backend.brushStore.deletePrefab(root.curDoodad))
+                                root.refreshDoodads(palette, "");
+                            else
+                                root.doodadSaveError = Backend.brushStore.errorString();
                         }
                     }
                 }
@@ -1816,8 +1885,10 @@ DmeDialog {
                         width: 60
                         enabled: root.curGround !== ""
                         onClicked: {
-                            Backend.brushStore.deleteGroundBrush(root.curGround);
-                            root.newGround();
+                            if (Backend.brushStore.deleteGroundBrush(root.curGround))
+                                root.newGround();
+                            else
+                                root.groundSaveError = Backend.brushStore.errorString();
                         }
                     }
                 }

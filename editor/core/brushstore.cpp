@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <random>
 #include <cmath>
+#include <utility>
 
 namespace {
 bool editableBrushKind(const QString &kind)
@@ -129,7 +130,7 @@ QVariantMap BrushStore::saveAdvancedBrush(
         }
     }
     if (!active) return fail("Add at least one variant with a positive weight.");
-    const auto backup = m_rawRoot;
+    auto root = m_rawRoot;
     if (!originalName.isEmpty() && target != originalName) {
         collection.remove(originalName);
         if (kind == "walls") {
@@ -141,15 +142,12 @@ QVariantMap BrushStore::saveAdvancedBrush(
                     it.value() = door;
                 }
             }
-            m_rawRoot.insert("doors", doors);
+            root.insert("doors", doors);
         }
     }
     collection.insert(target, object);
-    m_rawRoot.insert(kind, collection);
-    if (!applyRawAndSave()) {
-        m_rawRoot = backup;
-        return fail(m_errorString + QStringLiteral(" Your draft has been kept."));
-    }
+    root.insert(kind, collection);
+    if (!commitRoot(root)) return fail(m_errorString + QStringLiteral(" Your draft has been kept."));
     if (!originalName.isEmpty() && target != originalName)
         emit advancedBrushRenamed(kind, originalName, target);
     return {{"success", true}};
@@ -748,14 +746,26 @@ bool BrushStore::saveJson()
     return false;
 }
 
-bool BrushStore::applyRawAndSave()
+bool BrushStore::commitRoot(const QJsonObject &root)
 {
-    if (!saveJson()) return false;
+    const QJsonObject previous = std::exchange(m_rawRoot, root);
+    if (!saveJson()) {
+        m_rawRoot = previous;
+        emit saveFailed(m_errorString);
+        return false;
+    }
     clear();
     parseRoot(m_rawRoot);
     ++m_revision;
     emit brushesChanged();
     return true;
+}
+
+bool BrushStore::commitCollection(const QString &kind, const QJsonObject &collection)
+{
+    QJsonObject root = m_rawRoot;
+    root.insert(kind, collection);
+    return commitRoot(root);
 }
 
 QStringList BrushStore::prefabPaletteNames() const
@@ -874,14 +884,19 @@ QVariantMap BrushStore::saveRandomDoodad(
             {"composer_mode", "random"}, {"alternates", QVariantList{alternate}}});
 }
 
-bool BrushStore::savePrefab(const QString &nameValue, const QString &paletteValue, const QVariantList &tiles)
+bool BrushStore::savePrefab(const QString &nameValue, const QString &paletteValue, const QVariantList &tiles,
+    const QString &originalName)
 {
     m_errorString.clear();
     const QString name = nameValue.trimmed();
     const QString palette
         = paletteValue.trimmed().isEmpty() ? QStringLiteral("My Prefabs") : paletteValue.trimmed();
     if (name.isEmpty() || tiles.isEmpty() || m_path.isEmpty()) return false;
-    if (m_doodads.contains(name) && !m_prefabs.contains(name)) return false;
+    if (name != originalName && m_doodads.contains(name)) {
+        m_errorString = QStringLiteral("A doodad or prefab named \"%1\" already exists. Choose another name.")
+                            .arg(name);
+        return false;
+    }
 
     QJsonArray jsonTiles;
     int lookid = 0;
@@ -917,18 +932,17 @@ bool BrushStore::savePrefab(const QString &nameValue, const QString &paletteValu
     prefab.insert(QStringLiteral("alternates"), QJsonArray{alternate});
 
     QJsonObject doodads = m_rawRoot.value(QStringLiteral("doodads")).toObject();
+    if (m_prefabs.contains(originalName)) doodads.remove(originalName);
     doodads.insert(name, prefab);
-    m_rawRoot.insert(QStringLiteral("doodads"), doodads);
-    return applyRawAndSave();
+    return commitCollection(QStringLiteral("doodads"), doodads);
 }
 
-void BrushStore::deletePrefab(const QString &name)
+bool BrushStore::deletePrefab(const QString &name)
 {
-    if (!m_prefabs.contains(name)) return;
+    if (!m_prefabs.contains(name)) return true;
     QJsonObject doodads = m_rawRoot.value(QStringLiteral("doodads")).toObject();
     doodads.remove(name);
-    m_rawRoot.insert(QStringLiteral("doodads"), doodads);
-    applyRawAndSave();
+    return commitCollection(QStringLiteral("doodads"), doodads);
 }
 
 bool BrushStore::renamePrefabPalette(const QString &oldNameValue, const QString &newNameValue)
@@ -950,8 +964,7 @@ bool BrushStore::renamePrefabPalette(const QString &oldNameValue, const QString 
         changed = true;
     }
     if (!changed) return true;
-    m_rawRoot.insert(QStringLiteral("doodads"), doodads);
-    return applyRawAndSave();
+    return commitCollection(QStringLiteral("doodads"), doodads);
 }
 
 bool BrushStore::deletePrefabsForPalette(const QString &paletteValue)
@@ -971,8 +984,7 @@ bool BrushStore::deletePrefabsForPalette(const QString &paletteValue)
         }
     }
     if (!changed) return true;
-    m_rawRoot.insert(QStringLiteral("doodads"), doodads);
-    return applyRawAndSave();
+    return commitCollection(QStringLiteral("doodads"), doodads);
 }
 
 QStringList BrushStore::groundBrushNames() const
@@ -1246,20 +1258,16 @@ bool BrushStore::saveGroundBrush(const QString &name, int zorder, const QVariant
             grounds.insert(key, ground);
         }
     }
-    const QJsonObject backup = m_rawRoot;
-    m_rawRoot.insert(QStringLiteral("grounds"), grounds);
-    m_rawRoot.insert(QStringLiteral("borders"), borders);
-    if (!applyRawAndSave()) {
-        m_rawRoot = backup;
-        return false;
-    }
-    return true;
+    QJsonObject root = m_rawRoot;
+    root.insert(QStringLiteral("grounds"), grounds);
+    root.insert(QStringLiteral("borders"), borders);
+    return commitRoot(root);
 }
 
-void BrushStore::deleteGroundBrush(const QString &name)
+bool BrushStore::deleteGroundBrush(const QString &name)
 {
     QJsonObject grounds = m_rawRoot.value(QStringLiteral("grounds")).toObject();
-    if (!grounds.contains(name)) return;
+    if (!grounds.contains(name)) return true;
     QJsonObject borders = m_rawRoot.value(QStringLiteral("borders")).toObject();
 
     const QString own = QStringLiteral("gb_") + name;
@@ -1269,9 +1277,10 @@ void BrushStore::deleteGroundBrush(const QString &name)
         if (key.startsWith(generatedPrefix)) borders.remove(key);
     }
     grounds.remove(name);
-    m_rawRoot.insert(QStringLiteral("grounds"), grounds);
-    m_rawRoot.insert(QStringLiteral("borders"), borders);
-    applyRawAndSave();
+    QJsonObject root = m_rawRoot;
+    root.insert(QStringLiteral("grounds"), grounds);
+    root.insert(QStringLiteral("borders"), borders);
+    return commitRoot(root);
 }
 
 QVariantList BrushStore::wallBrushEdit(const QString &name) const
@@ -1291,13 +1300,12 @@ QVariantList BrushStore::wallBrushEdit(const QString &name) const
     return out;
 }
 
-void BrushStore::deleteWallBrush(const QString &name)
+bool BrushStore::deleteWallBrush(const QString &name)
 {
     QJsonObject walls = m_rawRoot.value(QStringLiteral("walls")).toObject();
-    if (!walls.contains(name)) return;
+    if (!walls.contains(name)) return true;
     walls.remove(name);
-    m_rawRoot.insert(QStringLiteral("walls"), walls);
-    applyRawAndSave();
+    return commitCollection(QStringLiteral("walls"), walls);
 }
 
 const BrushStore::DoodadDef *BrushStore::doodadDef(const QString &name) const

@@ -57,6 +57,10 @@ int main()
     const int percent = water * 100 / coverage.tiles.size();
     if (percent < 37 || percent > 43) return 11;
 
+    settings.waterLevel = 0;
+    for (const auto &tile : MapTerrainGenerator::generate(selection, settings).tiles)
+        if (tile.terrain == MapTerrainGenerator::Terrain::Water) return 17;
+
     MapTerrainGenerator::CaveSettings caveSettings;
     caveSettings.seed = 998177u;
     caveSettings.passageWidth = 5;

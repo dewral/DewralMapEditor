@@ -179,6 +179,14 @@ int main(int argc, char **argv)
     CHECK(!store.saveRandomDoodad("unsaved flowers", "Nature", choices, "wild flowers").value("success").toBool());
     CHECK(store.prefabEdit("wild flowers").value("items").toList() == onlySecond);
     CHECK(!store.isPrefab("unsaved flowers"));
+    QStringList failures;
+    QObject::connect(&store, &BrushStore::saveFailed, [&](const QString &error) { failures.append(error); });
+    CHECK(!store.savePrefab("unsaved room", "Structures", tiles) && !store.isPrefab("unsaved room"));
+    CHECK(!store.deletePrefab("wild flowers") && store.isPrefab("wild flowers"));
+    CHECK(!store.deleteWallBrush("lava wall") && !store.advancedBrushEdit("walls", "lava wall").isEmpty());
+    CHECK(!store.saveGroundBrush("grass", 1, {QVariantMap{{"id", 100}, {"chance", 1}}}, {}, {}));
+    CHECK(!store.isGroundBrush("grass"));
+    CHECK(failures.size() == 4 && !failures.contains(QString()));
     CHECK(QDir().rmdir(dir.filePath("brushes.json")));
     CHECK(source.rename(dir.filePath("brushes.json")));
 
@@ -188,6 +196,17 @@ int main(int argc, char **argv)
     CHECK(store.doodadPreviewTiles("room").size() == 2);
     CHECK(store.doodadPreviewTiles("room")[0].items == QVector<int>({100,101,999}));
     CHECK(store.doodadPreviewTiles("room")[1].dz == 1);
+
+    // A taken name is refused; only editing the prefab itself may replace or rename it.
+    const QVariantList chair{QVariantMap{{"dx", 0}, {"dy", 0}, {"dz", 0}, {"items", QVariantList{102}}}};
+    CHECK(!store.savePrefab("room", "Furniture", chair) && !store.errorString().isEmpty());
+    CHECK(!store.savePrefab("rock pile", "Furniture", chair));
+    CHECK(store.savePrefab("chair", "Furniture", chair));
+    CHECK(!store.savePrefab("room", "Furniture", chair, "chair") && store.isPrefab("chair"));
+    CHECK(store.doodadPreviewTiles("room").size() == 2);
+    CHECK(store.savePrefab("stool", "Furniture", chair, "chair"));
+    CHECK(!store.isPrefab("chair") && store.isPrefab("stool"));
+    CHECK(reload.loadForDir(dir.path()) && reload.isPrefab("stool") && !reload.isPrefab("chair"));
 
     QTemporaryDir damaged;
     QFile damagedFile(damaged.filePath("brushes.json"));

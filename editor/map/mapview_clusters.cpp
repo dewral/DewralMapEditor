@@ -246,7 +246,9 @@ QVariantMap MapView::saveGroundClusterStampAsPrefab(const QString &name,
         });
     }
     if (!store->savePrefab(name, palette, tiles)) {
-        result.insert(QStringLiteral("error"), QStringLiteral("Could not save the generated prefab."));
+        const QString reason = store->errorString();
+        result.insert(QStringLiteral("error"),
+            reason.isEmpty() ? QStringLiteral("Could not save the generated prefab.") : reason);
         return result;
     }
     result.insert(QStringLiteral("success"), true);

@@ -80,6 +80,17 @@ bool parseTile(const QVariantList &items, const QVariantMap &metadata, RawTile &
     tile.walkable = tile.ground && !blocked;
     return true;
 }
+/** The ground stack entry of a tile, or an empty map when the tile has no ground. */
+QVariantMap groundItem(const QVariantMap &tile)
+{
+    for (const auto &value : tile.value("items").toList())
+    {
+        const auto item = value.toMap();
+        if (item.value("ground").toBool())
+            return {{"id", item.value("id")}, {"count", item.value("count", 1)}, {"ground", true}};
+    }
+    return {};
+}
 } // namespace
 QVariantMap learnRaw(const QVariantList &examples, const QVariantList &prefabs, const Cancel &cancel,
                      const Progress &progress)
@@ -454,6 +465,15 @@ GenerationResult finishLayout(const GenerationRequest &req, const QVariantList &
                     return fail("A prefab item is unavailable.");
                 items.append(QVariantMap{{"id", id}, {"count", 1}, {"ground", meta.value("ground")}});
             }
+            const auto prefabCell = key(x, y, z);
+            const auto covered =
+                output.contains(prefabCell) ? output.value(prefabCell) : existing.value(prefabCell);
+            const bool hasGround = std::any_of(items.cbegin(), items.cend(), [](const QVariant &item) {
+                return item.toMap().value("ground").toBool();
+            });
+            const auto coveredGround = groundItem(covered);
+            if (!hasGround && !coveredGround.isEmpty())
+                items.prepend(coveredGround);
             RawTile raw;
             if (!parseTile(items, metadata, raw) || (guides.contains(key(x, y, z)) && !raw.walkable))
                 return fail("The prefab blocks a path guide.");

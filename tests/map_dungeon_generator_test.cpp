@@ -1,6 +1,9 @@
 #include "mapdungeongenerator.h"
 
 #include <QSet>
+
+// Release builds define NDEBUG, which would turn every check below into nothing.
+#undef NDEBUG
 #include <cassert>
 
 int main()
@@ -54,6 +57,20 @@ int main()
             || room.shape == MapDungeonGenerator::RoomShape::Ellipse
             || room.shape == MapDungeonGenerator::RoomShape::Irregular;
     assert(hasOrganicRoom);
+
+    // Large irregular rooms have a jagged rim; none of its tiles may end up cut off.
+    MapDungeonGenerator::Settings largeRooms;
+    largeRooms.style = MapDungeonGenerator::Style::Cave;
+    largeRooms.roomCount = 8;
+    largeRooms.minWidth = 12;
+    largeRooms.minHeight = 12;
+    largeRooms.maxWidth = 24;
+    largeRooms.maxHeight = 20;
+    for (quint32 seed = 1; seed <= 60; ++seed) {
+        largeRooms.seed = seed;
+        const auto dungeon = MapDungeonGenerator::generate(area, largeRooms);
+        assert(dungeon.rooms.isEmpty() || dungeon.fullyConnected);
+    }
 
     QVector<QPoint> irregular;
     for (int y = 0; y < 90; ++y)

@@ -12,6 +12,52 @@
 
 #include <algorithm>
 
+namespace {
+
+/** Takes the element at the reader, with everything inside it, out of the stream. */
+QByteArray readElement(QXmlStreamReader &xml)
+{
+    QByteArray element;
+    QXmlStreamWriter writer(&element);
+    int depth = 0;
+    while (!xml.atEnd()) {
+        writer.writeCurrentToken(xml);
+        if (xml.isStartElement()) ++depth;
+        if (xml.isEndElement()) --depth;
+        if (depth == 0) break;
+        xml.readNext();
+    }
+    return element;
+}
+
+/** Writes a copy of an item that covers only the given IDs. */
+void writeItemForIds(QXmlStreamWriter &writer, const QByteArray &item, int from, int to)
+{
+    QXmlStreamReader xml(item);
+    bool root = true;
+    while (!xml.atEnd()) {
+        xml.readNext();
+        if (xml.isStartDocument() || xml.isEndDocument()) continue;
+        if (!root || !xml.isStartElement()) {
+            writer.writeCurrentToken(xml);
+            continue;
+        }
+        root = false;
+        writer.writeStartElement(xml.qualifiedName().toString());
+        if (from == to) {
+            writer.writeAttribute(QStringLiteral("id"), QString::number(from));
+        } else {
+            writer.writeAttribute(QStringLiteral("fromid"), QString::number(from));
+            writer.writeAttribute(QStringLiteral("toid"), QString::number(to));
+        }
+        for (const QXmlStreamAttribute &attribute : xml.attributes())
+            if (attribute.name() != QLatin1String("fromid") && attribute.name() != QLatin1String("toid"))
+                writer.writeAttribute(attribute);
+    }
+}
+
+}
+
 namespace ObjectEditor {
 
 ItemsXmlReader::ItemsXmlReader(QObject *parent) : QObject(parent) { }
@@ -118,6 +164,58 @@ bool ItemsXmlReader::loadFile(const QString &path)
     return ok;
 }
 
+QSet<int> ItemsXmlReader::editedIds() const
+{
+    QSet<int> ids;
+    for (auto it = m_dirtyNames.keyBegin(); it != m_dirtyNames.keyEnd(); ++it) ids.insert(*it);
+    for (auto it = m_dirtyAttributes.keyBegin(); it != m_dirtyAttributes.keyEnd(); ++it) ids.insert(*it);
+    return ids;
+}
+
+QByteArray ItemsXmlReader::sourceWithEditedIdsOutsideRanges(QIODevice &input) const
+{
+    const QSet<int> detached = editedIds().subtract(m_exactIds);
+    if (detached.isEmpty()) return input.readAll();
+
+    QByteArray source;
+    QXmlStreamReader xml(&input);
+    QXmlStreamWriter writer(&source);
+    QString indentation;
+    while (!xml.atEnd()) {
+        xml.readNext();
+        const int from = xml.attributes().value(QLatin1String("fromid")).toInt();
+        const int to = xml.attributes().value(QLatin1String("toid")).toInt();
+        const bool isRange = xml.isStartElement() && xml.name() == QLatin1String("item") && from > 0
+            && to >= from && !xml.attributes().hasAttribute(QLatin1String("id"));
+        QList<int> cuts;
+        if (isRange)
+            std::copy_if(detached.cbegin(), detached.cend(), std::back_inserter(cuts),
+                [from, to](int id) { return id >= from && id <= to; });
+        if (cuts.isEmpty()) {
+            if (xml.isCharacters()) indentation = xml.isWhitespace() ? xml.text().toString() : QString();
+            writer.writeCurrentToken(xml);
+            continue;
+        }
+
+        std::sort(cuts.begin(), cuts.end());
+        QList<std::pair<int, int>> parts;
+        int next = from;
+        for (const int id : cuts) {
+            if (next < id) parts.append({next, id - 1});
+            parts.append({id, id});
+            next = id + 1;
+        }
+        if (next <= to) parts.append({next, to});
+
+        const QByteArray item = readElement(xml);
+        for (qsizetype index = 0; index < parts.size(); ++index) {
+            if (index > 0) writer.writeCharacters(indentation);
+            writeItemForIds(writer, item, parts[index].first, parts[index].second);
+        }
+    }
+    return xml.hasError() ? QByteArray() : source;
+}
+
 bool ItemsXmlReader::saveFile(const QString &path)
 {
     if (m_filePath.isEmpty()) return false;
@@ -125,6 +223,7 @@ bool ItemsXmlReader::saveFile(const QString &path)
     if (target == m_filePath && !dirty()) return true;
 
     if (!writeFile(target)) return false;
+    m_exactIds.unite(editedIds());
     m_dirtyNames.clear();
     m_dirtyAttributes.clear();
     m_removedAttributes.clear();
@@ -146,7 +245,7 @@ bool ItemsXmlReader::writeFile(const QString &target)
     QSaveFile output(target);
     if (!output.open(QIODevice::WriteOnly)) return false;
 
-    QXmlStreamReader xml(&input);
+    QXmlStreamReader xml(sourceWithEditedIdsOutsideRanges(input));
     QXmlStreamWriter writer(&output);
     QSet<int> handledIds;
     QSet<QString> writtenKeys;
@@ -235,10 +334,7 @@ bool ItemsXmlReader::writeFile(const QString &target)
         }
 
         if (xml.isEndElement() && xml.name() == QLatin1String("items")) {
-            QSet<int> pendingSet;
-            for (int id : m_dirtyNames.keys()) pendingSet.insert(id);
-            for (int id : m_dirtyAttributes.keys()) pendingSet.insert(id);
-            QList<int> pendingIds = pendingSet.values();
+            QList<int> pendingIds = editedIds().values();
             std::sort(pendingIds.begin(), pendingIds.end());
             for (const int id : pendingIds) {
                 if (handledIds.contains(id)) continue;

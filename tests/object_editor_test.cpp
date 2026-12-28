@@ -11,6 +11,7 @@
 #include <QClipboard>
 #include <QPainter>
 #include <QAbstractItemModelTester>
+#include <QXmlStreamReader>
 #include <QtEndian>
 #include <algorithm>
 #include "objecteditor/editorbackend.h"
@@ -111,6 +112,93 @@ private slots:
     QVERIFY(backend.pasteServerAttributes());
     QCOMPARE(backend.serverId(),serverId);
     QCOMPARE(backend.serverAttributes().value("speed").toInt(),150);
+ }
+ void serverAttributesOfUnselectedItem() {
+    QTemporaryDir dir;serverFixture(dir.path());
+    EditorBackend backend;QVERIFY(backend.openFolder(dir.path(),860,false,dir.path()));
+    QVERIFY(backend.setServerAttributesForClient(101,{{"speed",150}}));
+    QCOMPARE(backend.serverAttributes().value("speed").toInt(),0);
+    backend.select(1);
+    QCOMPARE(backend.serverAttributes().value("speed").toInt(),150);
+    QVERIFY(!backend.setServerAttributesForClient(5000,{{"speed",150}}));
+    QVERIFY(!backend.setServerAttributesForClient(101,{{"speed",65536}}));
+ }
+ void largerImageUpdatesCrop() {
+    QTemporaryDir dir;fixture(dir.path());
+    EditorBackend backend;QVERIFY(backend.openFolder(dir.path(),860));
+    QImage image(64,64,QImage::Format_ARGB32);image.fill(Qt::red);const QString file=dir.path()+"/large.png";QVERIFY(image.save(file));
+    QCOMPARE(backend.details().value("cropSize").toInt(),32);
+    QVERIFY(backend.importObjectImage(file,0,0,0,0,0,0));
+    QCOMPARE(backend.details().value("itemWidth").toInt(),2);
+    QCOMPARE(backend.details().value("cropSize").toInt(),64);
+ }
+ void sheetImportDropsMagenta() {
+    QTemporaryDir dir;fixture(dir.path());
+    EditorBackend backend;QVERIFY(backend.openFolder(dir.path(),860));
+    QImage sheet(64,32,QImage::Format_ARGB32);sheet.fill(QColor(255,0,255));
+    for(int y=0;y<16;++y)for(int x=32;x<64;++x)sheet.setPixelColor(x,y,Qt::red);
+    const QString file=dir.path()+"/sheet.png";QVERIFY(sheet.save(file));
+    QCOMPARE(backend.importSheetSprites(file,true),1);
+    QCOMPARE(backend.spriteCount(),2);
+    const QImage sprite=backend.image("sprite/2");
+    QCOMPARE(sprite.pixelColor(4,4),QColor(Qt::red));
+    QCOMPARE(sprite.pixelColor(4,20).alpha(),0);
+ }
+ void obdKeepsBones() {
+    QTemporaryDir dir;fixture(dir.path());
+    ProjectModel project;QVERIFY(project.open(dir.path(),860,false,nullptr,dir.path()));
+    ClientItem outfit;outfit.sprite_ids={1};outfit.has_bones=true;
+    for(int direction=0;direction<4;++direction){
+        outfit.bone_offset_x[size_t(direction)]=int16_t(direction-2);
+        outfit.bone_offset_y[size_t(direction)]=int16_t(10+direction);
+    }
+    QString error;
+    const QByteArray data=ObdCodec::encode(860,1,outfit,*project.sprites(),&error);
+    QVERIFY2(!data.isEmpty(),qPrintable(error));
+    ObdObject decoded;QVERIFY2(ObdCodec::decode(data,decoded,&error),qPrintable(error));
+    QVERIFY(decoded.item.has_bones);
+    QCOMPARE(decoded.item.bone_offset_x,outfit.bone_offset_x);
+    QCOMPARE(decoded.item.bone_offset_y,outfit.bone_offset_y);
+ }
+ void sheetExportCanBeImportedBack_data() {
+    QTest::addColumn<int>("category");QTest::addColumn<QVariantMap>("shape");QTest::addColumn<QSize>("size");
+    QTest::newRow("item variants")<<0<<QVariantMap{{"patternX",4},{"patternY",2}}<<QSize(128,64);
+    QTest::newRow("item animation")<<0<<QVariantMap{{"frames",3}}<<QSize(96,32);
+    QTest::newRow("animated missile")<<3<<QVariantMap{{"patternX",3},{"patternY",3},{"frames",2}}<<QSize(96,192);
+    QTest::newRow("outfit with colour layer")<<1<<QVariantMap{{"patternX",4},{"frames",3},{"layers",2}}<<QSize(256,96);
+ }
+ void sheetExportCanBeImportedBack() {
+    QFETCH(int,category);QFETCH(QVariantMap,shape);QFETCH(QSize,size);
+    QTemporaryDir dir;fixture(dir.path());
+    QFile dat(dir.path()+"/Tibia.dat");QVERIFY(dat.open(QIODevice::WriteOnly));
+    QDataStream out(&dat);out.setByteOrder(QDataStream::LittleEndian);
+    out<<quint32(0x12345678)<<quint16(100)<<quint16(1)<<quint16(1)<<quint16(1);
+    for(int i=0;i<4;++i){
+        out<<quint8(255)<<quint8(1)<<quint8(1);
+        int sprites=1;
+        for(const char *part:{"layers","patternX","patternY","patternZ","frames"}){
+            const int count=i==category?shape.value(part,1).toInt():1;
+            out<<quint8(count);
+            sprites*=count;
+        }
+        for(int sprite=0;sprite<sprites;++sprite)out<<quint16(1);
+    }
+    dat.close();
+    EditorBackend backend;QVERIFY2(backend.openFolder(dir.path(),860),qPrintable(backend.status()));
+    backend.setCategory(category);
+    const int cells=backend.details().value("spriteIds").toList().size();
+    QImage sheet(size,QImage::Format_ARGB32);
+    for(int y=0;y<size.height();++y)for(int x=0;x<size.width();++x){
+        const int cell=y/32*(size.width()/32)+x/32;
+        sheet.setPixelColor(x,y,QColor(20+cell*7,200-cell*5,40+cell*3));
+    }
+    QCOMPARE(cells,size.width()/32*(size.height()/32));
+    const QString source=dir.path()+"/source.png",exported=dir.path()+"/exported.png";
+    QVERIFY(sheet.save(source));
+    QVERIFY2(backend.importObjectImage(source,0,0,0,0,0,0),qPrintable(backend.status()));
+    QVERIFY(backend.exportPng(exported,true));
+    QCOMPARE(QImage(exported).convertToFormat(QImage::Format_ARGB32),sheet);
+    QVERIFY2(backend.importObjectImage(exported,0,0,0,0,0,0),qPrintable(backend.status()));
  }
  void undoNeverRestoresDiscardedSprites() {
     QTemporaryDir dir;fixture(dir.path());
@@ -1475,6 +1563,39 @@ private slots:
     QCOMPARE(reopened.attributesForServerId(201).value("speed").toString(),"2");
     QCOMPARE(reopened.attributesForServerId(202).value("type").toString(),"ground");
     QVERIFY(!xml.removeAttributeForServerId(201,"type"));
+ }
+ void editedIdLeavesItsXmlRange() {
+    QTemporaryDir dir;QVERIFY(dir.isValid());
+    const QString source=dir.path()+"/items.xml";
+    QFile file(source);QVERIFY(file.open(QIODevice::WriteOnly));
+    QVERIFY(file.write("<items>\n\t<item fromid=\"200\" toid=\"204\" article=\"a\" name=\"Stone\">\n\t\t<attribute key=\"type\" value=\"ground\"/>\n\t</item>\n</items>")>0);
+    file.close();
+    ItemsXmlReader xml;QVERIFY(xml.loadFile(source));
+    xml.setNameForServerId(202,"Pebble");
+    QVERIFY(xml.setAttributeForServerId(204,"speed","2"));
+    QVERIFY(xml.saveFile(source));
+    QVERIFY(file.open(QIODevice::ReadOnly));const QByteArray saved=file.readAll();file.close();
+    QHash<int,int> definitions;QXmlStreamReader reader(saved);
+    while(!reader.atEnd()){reader.readNext();
+        if(!reader.isStartElement()||reader.name()!=QLatin1String("item"))continue;
+        const auto attributes=reader.attributes();
+        const bool single=attributes.hasAttribute("id");
+        const int from=attributes.value(single?"id":"fromid").toInt();
+        const int to=attributes.value(single?"id":"toid").toInt();
+        for(int id=from;id<=to;++id)++definitions[id];
+    }
+    QVERIFY(!reader.hasError());
+    QCOMPARE(definitions.size(),5);
+    for(int id=200;id<=204;++id)QCOMPARE(definitions.value(id),1);
+    ItemsXmlReader reopened;QVERIFY(reopened.loadFile(source));
+    QCOMPARE(reopened.nameForServerId(201),"Stone");
+    QCOMPARE(reopened.nameForServerId(202),"Pebble");
+    QCOMPARE(reopened.nameForServerId(203),"Stone");
+    for(int id=200;id<=204;++id)QCOMPARE(reopened.attributesForServerId(id).value("type").toString(),"ground");
+    QCOMPARE(reopened.attributesForServerId(204).value("speed").toString(),"2");
+    xml.setNameForServerId(202,"Gravel");
+    QVERIFY(xml.saveFile(source));
+    QVERIFY(file.open(QIODevice::ReadOnly));QCOMPARE(file.readAll().count("202"),1);file.close();
  }
  void createOtbWhenMissing() {
     QTemporaryDir client; QTemporaryDir server;

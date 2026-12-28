@@ -1,6 +1,7 @@
 #include "editorbackend.h"
 
 #include <QImageReader>
+#include <QPainter>
 #include <QtGlobal>
 #include <climits>
 
@@ -72,6 +73,7 @@ void syncDefaultGroup(ClientItem &item)
     const auto &group = item.frame_groups.front();
     item.width = group.width;
     item.height = group.height;
+    item.exact_size = group.exact_size;
     item.layers = group.layers;
     item.pattern_x = group.pattern_x;
     item.pattern_y = group.pattern_y;
@@ -81,7 +83,15 @@ void syncDefaultGroup(ClientItem &item)
     item.animation_data = group.animation_data;
 }
 
-void removeMagenta(QImage &image)
+/** Crop of an object that fills all of its tiles. */
+uint8_t fullCropSize(int width, int height, int tileSize)
+{
+    return uint8_t(qMin(qMax(width, height) * tileSize, 255));
+}
+
+} // namespace
+
+void EditorBackend::removeMagenta(QImage &image)
 {
     image = image.convertToFormat(QImage::Format_ARGB32);
     for (int y = 0; y < image.height(); ++y) {
@@ -92,7 +102,50 @@ void removeMagenta(QImage &image)
     }
 }
 
-} // namespace
+QImage EditorBackend::renderSheetAt(int row, int category)
+{
+    const auto *object = m_project.dat()->objectAt(category, row);
+    if (!object) return {};
+    ClientItem item = *object;
+    std::vector<SheetGeometry> groups;
+    for (SheetGeometry geometry; geometryFor(item, category, int(groups.size()), geometry);)
+        groups.push_back(geometry);
+    const int tileSize = m_project.spriteSize();
+    const QSize strip = category == 1 ? QSize() : horizontalFrameStripSize(groups.front(), tileSize);
+    int columns = 0, cellWidth = 0, cellHeight = 0;
+    qint64 rows = 0;
+    for (const SheetGeometry &group : groups) {
+        columns = qMax(columns, strip.isValid() ? group.frames : group.patternZ * group.patternX * group.layers);
+        cellWidth = qMax(cellWidth, group.width * tileSize);
+        cellHeight = qMax(cellHeight, group.height * tileSize);
+        rows += strip.isValid() ? 1 : qint64(group.frames) * group.patternY;
+    }
+    const qint64 width = qint64(columns) * cellWidth;
+    const qint64 height = rows * cellHeight;
+    if (width < 1 || height < 1 || width > INT_MAX || height > INT_MAX || width * height > 128ll * 1024 * 1024)
+        return {};
+    QImage output(int(width), int(height), QImage::Format_RGBA8888);
+    if (output.isNull()) return {};
+    output.fill(Qt::transparent);
+    QPainter painter(&output);
+    int groupY = 0;
+    for (int groupIndex = 0; groupIndex < int(groups.size()); ++groupIndex) {
+        const SheetGeometry &group = groups[size_t(groupIndex)];
+        const int patterns = group.patternX * group.patternY * group.patternZ;
+        int texture = 0;
+        for (int frame = 0; frame < group.frames; ++frame)
+            for (int pattern = 0; pattern < patterns; ++pattern)
+                for (int layer = 0; layer < group.layers; ++layer) {
+                    const QString source = previewForCategory(category, row, frame, pattern, groupIndex, layer);
+                    painter.drawImage((texture % columns) * cellWidth, groupY + (texture / columns) * cellHeight,
+                        image(source.mid(QStringLiteral("image://itempreview/").size())));
+                    ++texture;
+                }
+        groupY += group.frames * group.patternY * cellHeight;
+    }
+    painter.end();
+    return output;
+}
 
 quint64 EditorBackend::textureEditKey(int category, int row)
 {
@@ -305,9 +358,11 @@ bool EditorBackend::importObjectImage(
                 auto &group = edited.frame_groups[size_t(groupIndex)];
                 group.width = uint8_t(width);
                 group.height = uint8_t(height);
+                group.exact_size = fullCropSize(width, height, tileSize);
             } else {
                 edited.width = uint8_t(width);
                 edited.height = uint8_t(height);
+                edited.exact_size = fullCropSize(width, height, tileSize);
             }
             geometryFor(edited, m_category, groupIndex, active);
             detectedSize = true;

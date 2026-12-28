@@ -78,11 +78,12 @@ int EditorBackend::sliceImage(const QString &sourceUrl, const QString &folderUrl
 int EditorBackend::importSheetSprites(const QString &sourceUrl, bool skipEmpty)
 {
     if (!loaded() || m_compiling) return 0;
-    const QImage source(path(sourceUrl));
+    QImage source(path(sourceUrl));
     if (source.isNull()) {
         message(QStringLiteral("Cannot read sprite sheet"));
         return 0;
     }
+    removeMagenta(source);
     const int size = m_project.spriteSize();
     const int columns = (source.width() + size - 1) / size;
     const int rows = (source.height() + size - 1) / size;

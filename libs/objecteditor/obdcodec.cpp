@@ -222,6 +222,11 @@ void writeFlags(QDataStream &out, const ClientItem &item)
     if (item.extra_properties.value("wrappable").toBool()) flag(36);
     if (item.extra_properties.value("unwrappable").toBool()) flag(37);
     if (item.extra_properties.value("topEffect").toBool()) flag(38);
+    if (item.has_bones) {
+        flag(39);
+        for (size_t direction = 0; direction < item.bone_offset_x.size(); ++direction)
+            out << quint16(item.bone_offset_x[direction]) << quint16(item.bone_offset_y[direction]);
+    }
     if (item.extra_properties.value("chargeable").toBool()) flag(0xfc);
     if (item.floor_change) flag(0xfd);
     if (item.extra_properties.value("usable").toBool()) flag(0xfe);

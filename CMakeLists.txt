@@ -892,7 +892,7 @@ if(BUILD_TESTING)
     list(REMOVE_ITEM _dme_client_test_sources editor/main.cpp)
     add_executable(client_load_service_test EXCLUDE_FROM_ALL
         tests/client_load_service_test.cpp ${_dme_client_test_sources})
-    target_include_directories(client_load_service_test PRIVATE editor/core editor/map editor/preview libs/otformats)
+    target_include_directories(client_load_service_test PRIVATE editor/core editor/map editor/mcp editor/preview libs/otformats)
     target_link_libraries(client_load_service_test PRIVATE OTFormats DmeLuaScripts DmeObjectEditor
         Qt6::Quick Qt6::GuiPrivate Qt6::Network Qt6::Concurrent Qt6::Sql)
     if(WIN32)

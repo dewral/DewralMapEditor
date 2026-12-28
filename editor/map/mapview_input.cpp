@@ -879,9 +879,9 @@ void MapView::hoverMoveEvent(QHoverEvent *event)
 
 void MapView::wheelEvent(QWheelEvent *event)
 {
-    const int steps = event->angleDelta().y() / 120;
+    const int steps = m_wheelSteps.take(*event);
     if (steps == 0) {
-        event->ignore();
+        event->setAccepted(event->angleDelta().y() != 0);
         return;
     }
 

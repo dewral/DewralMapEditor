@@ -108,5 +108,18 @@ static bool testSelectionReplace(OtbReader &otb, DatReader &dat, SprReader &spr)
     view.redo();
     if (!require(checkSwapped(), "Single redo did not reapply all batch-replaced items")) return false;
 
-    return true;
+    // The same rules on the entire map swap every tile, in one undo step.
+    view.undo();
+    if (!require(view.replaceItemsBatchOnMap(rules) == 8, "Map replace should swap 4x 1000 and 4x 1001")) return false;
+    const auto idsAt = [&](int x, int z) {
+        QList<int> ids;
+        for (const OtbmMapItem &item : map.tileAt(x, 100, z)->items) ids.append(item.server_id);
+        return ids;
+    };
+    if (!require(idsAt(100, 7) == QList<int>({1001, 1000, 1002}) && idsAt(102, 7) == QList<int>({1001, 1000, 1002})
+                && idsAt(100, 8) == QList<int>({1001}) && map.tileAt(100, 100, 7)->items[2].childItems()[0].server_id == 1000,
+            "Map replace did not swap the items on every floor"))
+        return false;
+    view.undo();
+    return require(checkOriginal() && idsAt(100, 8) == QList<int>({1000}), "One undo did not restore the whole map");
 }

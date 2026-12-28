@@ -834,7 +834,9 @@ bool OtbmReader::adoptLoadedState(OtbmReader &source)
     emit errorChanged();
     emit filePathChanged();
     emit dirtyChanged();
+    const bool loadedDirty = m_dirty;
     emit mapChanged();
+    setDirty(loadedDirty);
     reportLoadingProgress(78, QStringLiteral("Map data loaded..."));
     emit loadedChanged();
     return true;
@@ -3039,16 +3041,16 @@ QVariantMap OtbmReader::findFirstItemOnMap(int serverId) const
     return out;
 }
 
-int OtbmReader::replaceItemsOnMap(uint16_t fromId, uint16_t toId)
+int OtbmReader::replaceItemsOnMap(const QHash<uint16_t, uint16_t> &replacements)
 {
-    if (fromId == 0 || toId == 0 || fromId == toId) return 0;
+    if (replacements.isEmpty()) return 0;
     int n = 0;
     m_lastAffected.clear();
     beginUndoGroup();
     for (OtbmTile &t : m_tiles) {
-        if (!hasMatch(t.items, fromId)) continue;
+        if (!hasAnyMatch(t.items, replacements)) continue;
         recordTile(t.x, t.y, t.z);
-        n += replaceMatches(t.items, fromId, toId);
+        n += replaceMatchesByMap(t.items, replacements);
         m_lastAffected.push_back({ t.x, t.y, t.z });
     }
     endUndoGroup();
@@ -3834,6 +3836,9 @@ QVariantMap OtbmReader::importFile(const QString &path, int offsetX, int offsetY
             for (OtbmMapItem &child : *item.children()) adjustItem(child);
     };
 
+    const auto isGround = [this](const OtbmMapItem &item) {
+        return item.is_ground || m_itemTypes.grounds.test(item.server_id);
+    };
     int importedTiles = 0;
     int discardedTiles = 0;
     int mergedTiles = 0;
@@ -3883,7 +3888,13 @@ QVariantMap OtbmReader::importFile(const QString &path, int offsetX, int offsetY
             old.items.reserve(old.items.size() + tile.items.size());
             for (OtbmMapItem &item : tile.items) {
                 m_itemCount += countItems(item);
-                old.items.push_back(std::move(item));
+                const bool ground = isGround(item);
+                if (ground && !old.items.empty() && isGround(old.items.front())) {
+                    m_itemCount -= countItems(old.items.front());
+                    old.items.front() = std::move(item);
+                } else {
+                    old.items.insert(ground ? old.items.begin() : old.items.end(), std::move(item));
+                }
             }
             if (tile.spawn_radius > 0)
                 old.spawn_radius = tile.spawn_radius;

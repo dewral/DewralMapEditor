@@ -34,6 +34,7 @@
 #include "brushstore.h"
 #include "creaturestore.h"
 #include "mapservices.h"
+#include "wheelsteps.h"
 #include "mappathbuilder.h"
 #include "mapterraingenerator.h"
 #include "mapterrainprofile.h"
@@ -784,7 +785,8 @@ public:
     Q_INVOKABLE void borderizeMap();
 
     Q_INVOKABLE void randomizeMap();
-    Q_INVOKABLE int replaceItemsOnMap(int fromId, int toId);
+    /** Applies {fromId, toId} rules to the whole map in one pass and one undo step. */
+    Q_INVOKABLE int replaceItemsBatchOnMap(const QVariantList &rules);
     Q_INVOKABLE int removeItemsOnMap(int serverId);
 
     Q_INVOKABLE bool jumpToItemOnMap(int serverId);
@@ -1057,6 +1059,7 @@ private:
     MapBrushController m_brushController;
     MapSelectionController m_selectionController;
     MapNavigationController m_navigationController;
+    WheelSteps m_wheelSteps;
     MapItemController m_itemController;
     MapPathBuilder m_pathBuilder;
     struct TerrainPreviewTile {
@@ -1235,6 +1238,13 @@ private:
     void placeSpawnAt(int x, int y);
     /** Removes everything a whole-stack copy stores; call it with m_dataMutex held inside an undo group. */
     bool clearWholeStackAt(int x, int y, int z);
+    /** Removes the monster area and the NPC area centred on the tile. */
+    bool clearSpawnAreasAt(int x, int y, int z);
+    /** Call before placing items: a house door takes its door ID from the house of its tile. */
+    void assignHouseAt(int x, int y, int z, uint32_t houseId);
+    /** Adds the flags to those the tile already has; call after placing items, which create the tile. */
+    void addTileFlagsAt(int x, int y, int z, uint32_t flags);
+    void clearHouseAndFlagsAt(int x, int y, int z);
     void placeCreatureBrushAt(int x, int y);
     bool tileInAnySpawn(int x, int y) const;
 

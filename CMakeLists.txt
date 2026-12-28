@@ -254,6 +254,7 @@ add_executable(DewralMapEditor
     editor/map/maprhiview.h
     editor/map/minimapview.cpp
     editor/map/minimapview.h
+    editor/map/wheelsteps.h
     editor/core/weatherregions.cpp
     editor/core/weatherregions.h
     editor/preview/weatherparticles.cpp
@@ -784,7 +785,7 @@ if(BUILD_TESTING)
     add_test(NAME map_generation COMMAND map_generation_test)
     get_target_property(_dme_creature_refresh_sources DewralMapEditor SOURCES)
     list(FILTER _dme_creature_refresh_sources INCLUDE REGEX
-        "^editor/map/(mapview[^/]*|mapservices|mappathbuilder|mapgroundclustergenerator|mapterraingenerator|mapterrainprofile|mapdungeongenerator)\\.(cpp|h)$")
+        "^editor/map/(mapview[^/]*|minimapview|mapservices|mappathbuilder|mapgroundclustergenerator|mapterraingenerator|mapterrainprofile|mapdungeongenerator)\\.(cpp|h)$")
     add_executable(map_creature_refresh_test EXCLUDE_FROM_ALL
         editor/core/mapgeneration.cpp
     editor/core/rawmapgeneration.cpp

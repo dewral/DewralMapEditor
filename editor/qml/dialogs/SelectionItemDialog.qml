@@ -217,15 +217,17 @@ DmeDialog {
         if (!mapCtrl || replacementRules.count === 0)
             return;
 
-        var total = 0;
-        var onMap = scope === "map";
+        var rules = [];
         for (var i = 0; i < replacementRules.count; ++i) {
             var rule = replacementRules.get(i);
-            total += onMap
-                    ? mapCtrl.replaceItemsOnMap(rule.fromId, rule.toId)
-                    : mapCtrl.replaceItemsOnSelection(rule.fromId, rule.toId);
+            rules.push({
+                "fromId": rule.fromId,
+                "toId": rule.toId
+            });
         }
-        resultText = "Replaced: " + total;
+        resultText = "Replaced: " + (scope === "map"
+                                     ? mapCtrl.replaceItemsBatchOnMap(rules)
+                                     : mapCtrl.replaceItemsBatchOnSelection(rules));
     }
 
     onOpened: {
@@ -481,6 +483,7 @@ DmeDialog {
 
                 DmeSpinBox {
                     id: fromField
+                    objectName: "replaceFromField"
                     anchors.verticalCenter: parent.verticalCenter
                     width: 96
                     height: 30
@@ -506,6 +509,7 @@ DmeDialog {
 
                 DmeSpinBox {
                     id: toField
+                    objectName: "replaceToField"
                     anchors.verticalCenter: parent.verticalCenter
                     width: 96
                     height: 30

@@ -175,6 +175,7 @@ OtbmItemTypes OtbReader::otbmItemTypes() const
     OtbmItemTypes types;
     for (const OtbItem &item : m_items) {
         types.known.set(item.server_id);
+        types.grounds.set(item.server_id, isClientGroundForServerId(item.server_id));
         types.fluidContainers.set(item.server_id, item.group == static_cast<uint8_t>(OtbItemGroup::Fluid));
         types.subtype.set(item.server_id, item.is_stackable
             || item.group == static_cast<uint8_t>(OtbItemGroup::Fluid)

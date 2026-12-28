@@ -99,7 +99,7 @@ bool checkCreatureItemOutfits(const QTemporaryDir &directory)
                          &creatures, 0) == QSet<uint32_t>{1},
                  "Creature atlas must resolve server ID 5710 to client ID 100")) return false;
 
-    if (!require(creatures.saveCreature({}, QStringLiteral("Unmapped Item"), false,
+    if (!require(creatures.saveCreature({}, false, QStringLiteral("Unmapped Item"), false,
                                         0, 5711, 0, 0, 0, 0)
                      && creatures.loadForDir(profile),
                  "Could not reload creatures with item outfits")) return false;

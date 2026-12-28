@@ -72,7 +72,7 @@ int main(int argc, char **argv)
     // Import, editing and persistence must retain the server ID, not the corpse
     // ID or a client ID tied to the currently loaded assets.
     passed = passed && store.saveCreature(
-        QStringLiteral("Item Monster"), QStringLiteral("Item Monster"), false,
+        QStringLiteral("Item Monster"), false, QStringLiteral("Item Monster"), false,
         0, 5710, 0, 0, 0, 0);
     CreatureStore reloaded;
     passed = passed && reloaded.loadForDir(profile);
@@ -96,11 +96,26 @@ int main(int argc, char **argv)
     filter.setTypeFilter(QStringLiteral("monster"));
     passed = passed && filter.rowCount() == 1;
 
+    // A monster and an NPC may share a name; editing one must leave the other alone.
+    const QString guard = QStringLiteral("Guard");
+    passed = passed && reloaded.saveCreature({}, false, guard, false, 57, 0, 0, 0, 0, 0)
+        && reloaded.saveCreature({}, true, guard, true, 131, 0, 0, 0, 0, 0)
+        && reloaded.closestMatch(guard, true)->lookType == 131
+        && reloaded.closestMatch(guard, false)->lookType == 57
+        && reloaded.saveCreature(guard, true, guard, true, 132, 0, 0, 0, 0, 0)
+        && reloaded.byNameAndType(guard, false)->lookType == 57
+        && reloaded.byNameAndType(guard, true)->lookType == 132
+        && !reloaded.saveCreature(guard, true, guard, false, 132, 0, 0, 0, 0, 0)
+        && reloaded.removeCreature(guard, true)
+        && !reloaded.byNameAndType(guard, true) && reloaded.byNameAndType(guard, false)
+        && reloaded.closestMatch(guard, true)->lookType == 57
+        && reloaded.removeCreature(guard, false) && !reloaded.closestMatch(guard, false);
+
     const QString creaturesPath = QDir(profileDirectory).filePath(QStringLiteral("creatures.xml"));
     const QByteArray damaged = QByteArrayLiteral("<creatures><monster name=\"Rat\"");
     CreatureStore unreadable;
     passed = passed && writeFile(creaturesPath, damaged) && !unreadable.loadForDir(profile)
-        && !unreadable.saveCreature({}, QStringLiteral("Cave Rat"), false, 56, 0, 0, 0, 0, 0)
+        && !unreadable.saveCreature({}, false, QStringLiteral("Cave Rat"), false, 56, 0, 0, 0, 0, 0)
         && unreadable.errorString().contains(QStringLiteral("could not be read"));
     QFile creaturesFile(creaturesPath);
     passed = passed && creaturesFile.open(QIODevice::ReadOnly) && creaturesFile.readAll() == damaged;

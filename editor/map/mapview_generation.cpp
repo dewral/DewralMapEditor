@@ -439,8 +439,7 @@ QVariantMap MapView::setGenerationPreview(const QVariantMap &patch, quint64 revi
         const auto name = t.value("monster").toString();
         if (name.size() > 128) return fail("A generated monster name is too long.");
         if (!name.isEmpty() && m_creatureStore) {
-            const auto *creature = m_creatureStore->byName(name);
-            if (!creature || creature->isNpc)
+            if (!m_creatureStore->byNameAndType(name, false))
                 return fail("A generated monster is missing from this profile or is an NPC: " + name);
         }
     }
@@ -661,7 +660,8 @@ QVariantMap MapView::setGenerationPreview(const QVariantMap &patch, quint64 revi
             it->creature_spawntime = t.value("spawntime", 60).toInt();
             it->spawn_radius = t.value("radius", 1).toInt();
             if (m_creatureStore)
-                if (const auto *creature = m_creatureStore->byName(name)) ensureCreatureSprites(*creature);
+                if (const auto *creature = m_creatureStore->byNameAndType(name, false))
+                    ensureCreatureSprites(*creature);
         }
     }
     m_generationPatch = combined;

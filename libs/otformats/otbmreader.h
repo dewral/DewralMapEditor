@@ -550,7 +550,8 @@ public:
     int countItemsOnTile(int x, int y, int z, int serverId) const;
 
     Q_INVOKABLE int countItemsOnMap(int serverId) const;
-    int replaceItemsOnMap(uint16_t fromId, uint16_t toId);
+    /** Applies all replacements in one pass, so a swap of two items keeps them apart. */
+    int replaceItemsOnMap(const QHash<uint16_t, uint16_t> &replacements);
     int removeItemsOnMap(uint16_t serverId);
 
     Q_INVOKABLE QVariantMap findFirstItemOnMap(int serverId) const;

@@ -327,7 +327,8 @@ IngamePreviewFrame IngamePreviewScene::build(MapView *source, const IngamePrevie
                 int elevation = 0;
                 const int hook = tile ? hookPatternForTile(tile, source->m_otb, source->m_dat) : 0;
                 const auto drawActor = [&](double ax, double ay, int look, int lookItem, int direction,
-                                           int phase, std::array<int, 4> colors, QString name, bool player)
+                                           int phase, std::array<int, 4> colors, QString name, bool player,
+                                           bool npc)
                 {
                     const int height = elevationAt(player ? s.x : x, player ? s.y : y, floor);
                     const ClientItem *appearance =
@@ -357,20 +358,21 @@ IngamePreviewFrame IngamePreviewScene::build(MapView *source, const IngamePrevie
                         addLight(origin + QPointF(16 + height, 16 + height), appearance->light_level,
                                  appearance->light_color);
                     if (floor == s.z && !covered(lx, ly, floor))
-                        frame.labels.append(label(name, origin - displacement + QPointF(16, 0), player));
+                        frame.labels.append(label(name, origin - displacement + QPointF(16, 0), player, npc));
                 };
                 for (int pass = 0; pass < 5; ++pass)
                 {
                     if (pass == 3)
                     {
                         if (s.showCreatures && tile && !tile->creature_name.isEmpty() && source->m_creatureStore)
-                            if (const auto *ct = source->m_creatureStore->byName(tile->creature_name))
+                            if (const auto *ct = source->m_creatureStore->closestMatch(
+                                    tile->creature_name, tile->creature_is_npc))
                                 drawActor(x, y, ct->lookType, ct->lookItem, tile->creature_direction, 0,
                                           {ct->lookHead, ct->lookBody, ct->lookLegs, ct->lookFeet}, ct->name,
-                                          false);
+                                          false, tile->creature_is_npc);
                         if (local)
                             drawActor(visualX, visualY, s.lookType, 0, s.direction, s.phase, s.colors,
-                                      s.name, true);
+                                      s.name, true, false);
                         continue;
                     }
                     if (!tile)

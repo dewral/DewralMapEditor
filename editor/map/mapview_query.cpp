@@ -996,7 +996,7 @@ QVariantList MapView::previewMonsterLabels(int centerX, int centerY, int z, int 
                 if (!tile || tile->creature_name.isEmpty() || std::abs(tile->x - centerX) > halfX
                     || std::abs(tile->y - centerY) > halfY)
                     continue;
-                const auto *creature = m_creatureStore->byName(tile->creature_name);
+                const auto *creature = m_creatureStore->closestMatch(tile->creature_name, tile->creature_is_npc);
                 if (!creature) continue;
                 const auto *outfit = creature->lookType > 0
                     ? m_dat->outfitByLookType(static_cast<uint16_t>(creature->lookType))

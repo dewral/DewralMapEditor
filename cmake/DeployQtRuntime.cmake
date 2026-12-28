@@ -15,7 +15,7 @@ execute_process(
         --no-system-dxc-compiler
         --verbose 0
         --skip-plugin-types generic,qmltooling,networkinformation
-        --exclude-plugins qgif,qico,qjpeg,qsqlibase,qsqlmimer,qsqloci,qsqlodbc,qsqlpsql,qsqlmysql
+        --exclude-plugins qgif,qico,qsqlibase,qsqlmimer,qsqloci,qsqlodbc,qsqlpsql,qsqlmysql
         --include-plugins qsqlite
         --no-quickcontrols2imagine
         --no-quickcontrols2imaginestyleimpl
@@ -70,7 +70,6 @@ set(obsolete_runtime_paths
     "qmltooling"
     "imageformats/qgif.dll"
     "imageformats/qico.dll"
-    "imageformats/qjpeg.dll"
     "tls/qcertonlybackend.dll"
     "tls/qopensslbackend.dll"
     "qml/QtQuick/Controls/Imagine"

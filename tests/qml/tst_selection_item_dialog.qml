@@ -38,7 +38,11 @@ Item {
 
         signal selectionChanged
 
-        function replaceItemsOnMap(fromId, toId) { return 0; }
+        property var mapRules: []
+        function replaceItemsBatchOnMap(rules) {
+            mapRules = mapRules.concat([rules]);
+            return 7;
+        }
         function replaceItemsOnSelection(fromId, toId) { return 0; }
         function selectionItemSummary() { return summaryItems; }
         function replaceItemsBatchOnSelection(rules) {
@@ -111,6 +115,21 @@ Item {
 
             keyClick(Qt.Key_Escape);
             tryVerify(() => !dialog.opened);
+        }
+
+        function test_mapRulesAreAppliedTogether() {
+            dialog.open();
+            tryVerify(() => dialog.opened);
+            const from = findChild(dialog.contentItem, "replaceFromField");
+            const to = findChild(dialog.contentItem, "replaceToField");
+            for (const ids of [[100, 200], [200, 100]]) {
+                from.value = ids[0];
+                to.value = ids[1];
+                dialog.addRule();
+            }
+            dialog.executeRules();
+            compare(mockMapCtrl.mapRules, [[{fromId: 100, toId: 200}, {fromId: 200, toId: 100}]]);
+            compare(dialog.resultText, "Replaced: 7");
         }
 
         function test_selectionBatchListsUniqueItemsAndAppliesOptionalRemaps() {

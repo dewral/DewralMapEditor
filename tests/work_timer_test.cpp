@@ -33,6 +33,34 @@ static bool loadTimer(WorkTimerService &timer)
 
 class WorkTimerServiceTest {
 public:
+    /** Correcting the length of a session must change today's total as well as the overall one. */
+    static bool correctedSession(DocumentManager &documents, const QString &folder)
+    {
+        qint64 monotonic = 1000;
+        qint64 utc = QDateTime(QDate::currentDate(), QTime(1, 0)).toMSecsSinceEpoch();
+        WorkTimerService timer(
+            &documents, nullptr, folder, {{[&] { return monotonic; }}, {[&] { return utc; }}});
+        if (!loadTimer(timer)) return false;
+        timer.setIdlePauseMinutes(0);
+        if (!timer.startSession("Corrected")) return false;
+        for (int part = 0; part < 2; ++part) {
+            monotonic += 3600000;
+            utc += 3600000;
+            timer.pauseSession();
+            if (part == 0 && !timer.resumeSession()) return false;
+        }
+        timer.finishSession();
+        const QString id = timer.history().first().toMap().value("id").toString();
+        for (const qint64 seconds : {1800, 5400, 9000}) {
+            if (!require(timer.updateSession(id, "Corrected", {}, seconds), "Could not correct a session"))
+                return false;
+            if (!require(timer.statisticsSeconds("today") == seconds && timer.statisticsSeconds("all") == seconds,
+                    "Statistics kept the old length of a corrected session"))
+                return false;
+        }
+        return true;
+    }
+
     static bool clocks(DocumentManager &documents, const QString &folder)
     {
         qint64 monotonic = 1000, utc = QDateTime::currentMSecsSinceEpoch();
@@ -253,6 +281,7 @@ int main(int argc, char **argv)
             return 1;
     }
     if (!WorkTimerServiceTest::clocks(documents, directory.filePath("clock-tests"))) return 1;
+    if (!WorkTimerServiceTest::correctedSession(documents, directory.filePath("corrected"))) return 1;
     qInfo() << "Task icons: presets, import, restart, switching, invalid images and cleanup passed";
     return 0;
 }

@@ -24,17 +24,57 @@
 #include <limits>
 #include <vector>
 
+namespace {
+/** Replacements described by {fromId, toId} rules; rules that change nothing are left out. */
+QHash<uint16_t, uint16_t> replacementsFromRules(const QVariantList &rules)
+{
+    QHash<uint16_t, uint16_t> replacements;
+    replacements.reserve(rules.size());
+    for (const QVariant &entryValue : rules) {
+        const QVariantMap entry = entryValue.toMap();
+        const int fromId = entry.value(QStringLiteral("fromId")).toInt();
+        const int toId = entry.value(QStringLiteral("toId")).toInt();
+        if (fromId <= 0 || fromId > 65535 || toId <= 0 || toId > 65535 || fromId == toId) continue;
+        replacements.insert(static_cast<uint16_t>(fromId), static_cast<uint16_t>(toId));
+    }
+    return replacements;
+}
+} // namespace
+
 bool MapView::clearWholeStackAt(int x, int y, int z)
 {
     bool removed = m_otbm->setTileZoneIds(x, y, z, TileZoneIds());
     while (m_otbm->removeTopItem(x, y, z)) removed = true;
     if (m_otbm->clearCreatureAt(x, y, z)) removed = true;
-    if (m_otbm->setNpcSpawnAt(x, y, z, 0)) removed = true;
-    if (m_otbm->clearSpawnAt(x, y, z)) {
-        removed = true;
-        invalidateSpawnIndex();
-    }
+    if (clearSpawnAreasAt(x, y, z)) removed = true;
     return removed;
+}
+
+bool MapView::clearSpawnAreasAt(int x, int y, int z)
+{
+    const bool npcArea = m_otbm->setNpcSpawnAt(x, y, z, 0);
+    const bool monsterArea = m_otbm->clearSpawnAt(x, y, z);
+    if (monsterArea) invalidateSpawnIndex();
+    return npcArea || monsterArea;
+}
+
+void MapView::assignHouseAt(int x, int y, int z, uint32_t houseId)
+{
+    if (houseId == 0 || !m_otbm->setHouseTileAt(x, y, z, houseId)) return;
+    ++m_metadataOverlayVersion;
+    onTileEdited(x, y, z);
+}
+
+void MapView::addTileFlagsAt(int x, int y, int z, uint32_t flags)
+{
+    if (flags != 0 && m_otbm->setTileFlags(x, y, z, m_otbm->tileFlags(x, y, z) | flags))
+        onTileEdited(x, y, z);
+}
+
+void MapView::clearHouseAndFlagsAt(int x, int y, int z)
+{
+    if (m_otbm->clearHouseTileAt(x, y, z)) ++m_metadataOverlayVersion;
+    m_otbm->setTileFlags(x, y, z, 0);
 }
 
 void MapView::deleteSelectedTop()
@@ -55,13 +95,11 @@ void MapView::deleteSelectedTop()
             } else if (m_selectionController.entity(key) == -2) {
                 removedHere = m_otbm->clearCreatureAt(x, y, z);
             } else if (m_selectionController.entity(key) == -3) {
-                removedHere = m_otbm->clearSpawnAt(x, y, z);
-                if (removedHere) invalidateSpawnIndex();
+                removedHere = clearSpawnAreasAt(x, y, z);
             } else if (m_otbm->clearCreatureAt(x, y, z)) {
                 removedHere = true;
-            } else if (m_otbm->clearSpawnAt(x, y, z)) {
+            } else if (clearSpawnAreasAt(x, y, z)) {
                 removedHere = true;
-                invalidateSpawnIndex();
             } else if (m_otbm->removeTopItem(x, y, z)) {
                 removedHere = true;
             }
@@ -99,6 +137,7 @@ void MapView::copySelection()
 
     std::lock_guard<std::recursive_mutex> dlk(m_dataMutex);
     m_selectionController.clipboard().clear();
+    m_selectionController.clipboardMap = m_otbm;
     for (quint64 key : m_selectionController.selected()) {
         const int x = selX(key), y = selY(key), z = selZ(key);
         const OtbmTile *t = m_otbm->tileAt(x, y, z);
@@ -119,6 +158,8 @@ void MapView::copySelection()
             ct.spawnRadius = t->spawn_radius;
             ct.npcRadius = m_otbm->npcSpawnRadiusAt(t->x, t->y, t->z);
             ct.zoneIds = t->zone_ids;
+            ct.houseId = t->is_house ? t->house_id : 0;
+            ct.flags = t->flags;
         } else if (m_selectionController.entity(key) >= 0) {
             const int index = m_selectionController.entity(key);
             if (size_t(index) < t->items.size()) ct.items.push_back(t->items[size_t(index)]);
@@ -135,7 +176,7 @@ void MapView::copySelection()
             ct.items.push_back(t->items.back());
         }
         if (ct.items.empty() && ct.creature.isEmpty() && ct.spawnRadius == 0 && ct.npcRadius == 0
-            && ct.zoneIds.empty())
+            && ct.zoneIds.empty() && ct.houseId == 0 && ct.flags == 0)
             continue;
         m_selectionController.clipboard().push_back(std::move(ct));
     }
@@ -325,6 +366,7 @@ void MapView::cutSelection()
         bool removedHere = false;
         if (m_selectionController.wholeStack()) {
             removedHere = clearWholeStackAt(x, y, z);
+            clearHouseAndFlagsAt(x, y, z);
             any |= removedHere;
         } else {
 
@@ -333,9 +375,8 @@ void MapView::cutSelection()
                 removedHere = m_otbm->removeItemAt(x, y, z, entity);
                 any |= removedHere;
             } else if (entity == -3) {
-                removedHere = m_otbm->clearSpawnAt(x, y, z);
+                removedHere = clearSpawnAreasAt(x, y, z);
                 any |= removedHere;
-                if (removedHere) invalidateSpawnIndex();
             } else if (m_otbm->clearCreatureAt(x, y, z)) {
                 removedHere = true;
                 any = true;
@@ -391,6 +432,8 @@ void MapView::transformSelection(int dx, int dy, int dz, int quarterTurns)
         int entity = -1;
         int targetEntity = -1;
         TileZoneIds zoneIds;
+        uint32_t houseId = 0;
+        uint32_t flags = 0;
     };
 
     std::vector<Snap> snap;
@@ -422,7 +465,9 @@ void MapView::transformSelection(int dx, int dy, int dz, int quarterTurns)
             s.direction = static_cast<uint8_t>((t->creature_direction + quarterTurns + 4) % 4);
             s.spawnRadius = t->spawn_radius;
             s.npcRadius = m_otbm->npcSpawnRadiusAt(t->x, t->y, t->z);
-            if (m_selectionController.wholeStack()) s.zoneIds = t->zone_ids;
+            s.zoneIds = t->zone_ids;
+            s.houseId = t->is_house ? t->house_id : 0;
+            s.flags = t->flags;
         } else if (s.entity >= 0) {
             if (size_t(s.entity) < t->items.size()) s.items.push_back(t->items[size_t(s.entity)]);
         } else if (s.entity == -3) {
@@ -439,13 +484,12 @@ void MapView::transformSelection(int dx, int dy, int dz, int quarterTurns)
             s.direction = static_cast<uint8_t>((t->creature_direction + quarterTurns + 4) % 4);
         } else if (!t->items.empty()) {
             s.items.push_back(t->items.back());
-        } else if (t->spawn_radius > 0) {
+        } else {
             s.spawnRadius = t->spawn_radius;
             s.npcRadius = m_otbm->npcSpawnRadiusAt(t->x, t->y, t->z);
-            if (m_selectionController.wholeStack()) s.zoneIds = t->zone_ids;
         }
         if (s.items.empty() && s.creature.isEmpty() && s.spawnRadius == 0 && s.npcRadius == 0
-            && s.zoneIds.empty())
+            && s.zoneIds.empty() && s.houseId == 0 && s.flags == 0)
             continue;
         snap.push_back(std::move(s));
     }
@@ -489,12 +533,14 @@ void MapView::transformSelection(int dx, int dy, int dz, int quarterTurns)
             m_otbm->clearSpawnAt(s.x, s.y, s.z);
             movedSpawn = true;
         }
+        if (s.houseId != 0 || s.flags != 0) clearHouseAndFlagsAt(s.x, s.y, s.z);
         onTileEdited(s.x, s.y, s.z);
     }
     for (Snap &s : snap) {
         const int nx = s.nx, ny = s.ny;
         const int nz = s.z + dz;
 
+        assignHouseAt(nx, ny, nz, s.houseId);
         for (OtbmMapItem it : s.items) {
             if (quarterTurns != 0) {
                 const auto *store = m_brushController.store();
@@ -518,6 +564,7 @@ void MapView::transformSelection(int dx, int dy, int dz, int quarterTurns)
                 }
             }
         }
+        addTileFlagsAt(nx, ny, nz, s.flags);
         if (!s.creature.isEmpty()) {
             m_otbm->setCreatureAt(nx, ny, nz, s.creature, s.spawntime, s.npc, s.direction);
             if (!s.npc) m_otbm->setMonsterChoicesAt(nx, ny, nz, s.monsterChoices);
@@ -665,14 +712,15 @@ void MapView::randomizeMap()
     refreshAfterEdit(0);
 }
 
-int MapView::replaceItemsOnMap(int fromId, int toId)
+int MapView::replaceItemsBatchOnMap(const QVariantList &rules)
 {
-    if (!m_otbm || fromId <= 0 || toId <= 0 || fromId == toId) return 0;
+    const QHash<uint16_t, uint16_t> replacements = replacementsFromRules(rules);
+    if (!m_otbm || replacements.isEmpty()) return 0;
     int n;
     {
         std::lock_guard<std::recursive_mutex> dlk(m_dataMutex);
-        ensureItemSprites(static_cast<uint16_t>(toId));
-        n = m_otbm->replaceItemsOnMap(static_cast<uint16_t>(fromId), static_cast<uint16_t>(toId));
+        for (uint16_t targetId : replacements) ensureItemSprites(targetId);
+        n = m_otbm->replaceItemsOnMap(replacements);
         if (n > 0) refreshUndoRedoTilesLocked();
     }
     if (n > 0) refreshAfterEdit(0);
@@ -971,16 +1019,7 @@ int MapView::replaceItemsBatchOnSelection(const QVariantList &rules)
 {
     if (!m_otbm || m_selectionController.selected().isEmpty() || rules.isEmpty()) return 0;
 
-    QHash<uint16_t, uint16_t> replacements;
-    replacements.reserve(rules.size());
-    for (const QVariant &entryValue : rules) {
-        const QVariantMap entry = entryValue.toMap();
-        const int fromId = entry.value(QStringLiteral("fromId")).toInt();
-        const int toId = entry.value(QStringLiteral("toId")).toInt();
-        if (fromId <= 0 || fromId > 65535 || toId <= 0 || toId > 65535 || fromId == toId)
-            continue;
-        replacements.insert(static_cast<uint16_t>(fromId), static_cast<uint16_t>(toId));
-    }
+    const QHash<uint16_t, uint16_t> replacements = replacementsFromRules(rules);
     if (replacements.isEmpty()) return 0;
 
     std::lock_guard<std::recursive_mutex> dlk(m_dataMutex);
@@ -1056,12 +1095,15 @@ void MapView::commitPasteAt(int px, int py)
     m_placeEffect = false;
     m_otbm->beginUndoGroup();
     bool pastedSpawn = false;
+    const bool keepHouses = m_selectionController.clipboardMap == m_otbm;
     for (const ClipTile &ct : m_selectionController.clipboard()) {
         const int tx = px + ct.dx, ty = py + ct.dy;
 
         const int tz = m_navigationController.floor() + ct.dz;
 
+        assignHouseAt(tx, ty, tz, keepHouses ? ct.houseId : 0);
         for (const OtbmMapItem &ci : ct.items) placeItemOnFloor(tx, ty, tz, ci);
+        addTileFlagsAt(tx, ty, tz, ct.flags);
         if (!ct.creature.isEmpty()) {
             m_otbm->setCreatureAt(tx, ty, tz, ct.creature, ct.spawntime, ct.npc, ct.direction);
             if (!ct.npc) m_otbm->setMonsterChoicesAt(tx, ty, tz, ct.monsterChoices);

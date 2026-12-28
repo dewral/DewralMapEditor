@@ -4,8 +4,10 @@
 #include "otbmreader.h"
 
 #include <QHash>
+#include <QPointer>
 #include <QSet>
 #include <QPoint>
+#include <QRect>
 #include <QString>
 #include <QVector>
 #include <QtGlobal>
@@ -24,6 +26,8 @@ struct MapClipboardTile {
     int npcRadius = 0;
     QVector<OtbmSpawnAlternative> monsterChoices;
     TileZoneIds zoneIds;
+    uint32_t houseId = 0;
+    uint32_t flags = 0;
 };
 
 class MapSelectionController
@@ -32,6 +36,11 @@ public:
     // Nonnegative values are item indices; -2 is a creature, -3 a spawn.
     QHash<quint64, int> entities;
     bool pixelPerfect = false;
+    /** Map the clipboard was copied from; its house IDs mean nothing in another map. */
+    QPointer<OtbmReader> clipboardMap;
+    // Tiles of the last box selection, including positions where the map has no tile yet.
+    QRect selectedBox;
+    int selectedBoxFloor = 0;
     int entity(quint64 key) const { return entities.value(key, -1); }
     QSet<quint64> &selected() { return m_selected; }
     const QSet<quint64> &selected() const { return m_selected; }

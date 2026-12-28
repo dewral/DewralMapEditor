@@ -1231,9 +1231,16 @@ QVariantMap EditorBackend::serverAttributes() const
 
 bool EditorBackend::setServerAttributes(const QVariantMap &values)
 {
-    if (serverId() < 0 || values.isEmpty()) return false;
+    if (serverId() < 0) return false;
+    return setServerAttributesForClient(int(m_project.dat()->objectAt(0, m_selected)->id), values);
+}
+
+bool EditorBackend::setServerAttributesForClient(int clientId, const QVariantMap &values)
+{
+    if (!loaded() || !m_project.otbLoaded() || values.isEmpty()) return false;
     auto *otb = m_project.otb();
-    const int row = otb->rowForServerId(serverId());
+    const int row = otb->rowForClientId(clientId);
+    if (row < 0) return false;
     const QVariantMap current = otb->detailsAt(row);
     const QHash<QString, QPair<int, int>> numeric = {{"serverId", {1, 65535}}, {"clientId", {100, 65535}},
         {"groupId", {0, 15}}, {"speed", {0, 65535}}, {"maxReadWriteLength", {0, 65535}},

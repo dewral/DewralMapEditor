@@ -11,7 +11,10 @@ Item {
     objectName: "objectInspector"
     property string selectedKey: ""
     property string projectKey: ""
+    /** Unapplied client values of the objects that are not selected, by key. */
     property var pendingDrafts: ({})
+    /** Unapplied server attributes of the items that are not selected, by key. */
+    property var pendingServerDrafts: ({})
     readonly property bool isItem: Backend.objectEditor.category === 0
     readonly property bool isOutfit: Backend.objectEditor.category === 1
     readonly property bool editable: Backend.objectEditor.loaded && inspector.isItem && Backend.objectEditor.selected >= 0
@@ -39,6 +42,8 @@ Item {
         let keys = {};
         for (const key in pendingDrafts)
             keys[key] = true;
+        for (const key in pendingServerDrafts)
+            keys[key] = true;
         if (hasPendingChanges && selectedKey.length)
             keys[selectedKey] = true;
         return keys;
@@ -64,7 +69,29 @@ Item {
             delete remaining[key];
         }
         pendingDrafts = remaining;
+        return saveError.length === 0 && applyServerDrafts();
+    }
+    function applyServerDrafts() {
+        let remaining = Object.assign({}, pendingServerDrafts);
+        for (const key in pendingServerDrafts) {
+            const objectId = Number(key.split(":")[1]);
+            if (!Backend.objectEditor.setServerAttributesForClient(objectId, pendingServerDrafts[key])) {
+                saveError = "Could not save the server attributes of object " + objectId + ".";
+                break;
+            }
+            delete remaining[key];
+        }
+        pendingServerDrafts = remaining;
         return saveError.length === 0;
+    }
+    /** Copy of `drafts` in which `key` holds `values`, or is left out when there are none. */
+    function withDraft(drafts, key, values) {
+        let next = Object.assign({}, drafts);
+        if (Object.keys(values).length)
+            next[key] = values;
+        else
+            delete next[key];
+        return next;
     }
     /** Drops the unapplied edits of an object that no longer exists. */
     function discardDraft(key) {
@@ -73,11 +100,8 @@ Item {
             serverChanges = ({});
             saveError = "";
         }
-        if (pendingDrafts[key] === undefined)
-            return;
-        let drafts = Object.assign({}, pendingDrafts);
-        delete drafts[key];
-        pendingDrafts = drafts;
+        pendingDrafts = withDraft(pendingDrafts, key, {});
+        pendingServerDrafts = withDraft(pendingServerDrafts, key, {});
     }
     function syncSelection() {
         if (tabIndex === 1 && (!isItem || !Boolean(Backend.objectEditor.info.otb)))
@@ -87,22 +111,23 @@ Item {
             projectKey = folder;
             selectedKey = "";
             pendingDrafts = ({});
+            pendingServerDrafts = ({});
             changes = ({});
+            serverChanges = ({});
         }
         let key = Backend.objectEditor.category + ":" + (Backend.objectEditor.details.itemId ?? "");
         if (key !== selectedKey) {
-            if (selectedKey.length && Object.keys(changes).length) {
-                let drafts = Object.assign({}, pendingDrafts);
-                drafts[selectedKey] = changes;
-                pendingDrafts = drafts;
+            if (selectedKey.length) {
+                pendingDrafts = withDraft(pendingDrafts, selectedKey, changes);
+                pendingServerDrafts = withDraft(pendingServerDrafts, selectedKey, serverChanges);
             }
             selectedKey = key;
             changes = pendingDrafts[key] || ({});
-            if (pendingDrafts[key] !== undefined) {
-                let drafts = Object.assign({}, pendingDrafts);
-                delete drafts[key];
-                pendingDrafts = drafts;
-            }
+            serverChanges = pendingServerDrafts[key] || ({});
+            pendingDrafts = withDraft(pendingDrafts, key, {});
+            pendingServerDrafts = withDraft(pendingServerDrafts, key, {});
+            serverDraft = Object.assign({}, Backend.objectEditor.serverAttributes, serverChanges);
+            saveError = "";
             previewFrame = 0;
             outfitGroup = 0;
             outfitLayer = 0;
@@ -119,7 +144,7 @@ Item {
         function onChanged() {
             inspector.syncSelection();
             inspector.syncDurationFields();
-            if (Object.keys(inspector.serverChanges).length === 0)
+            if (Object.keys(inspector.serverChanges).length === 0 || Backend.objectEditor.serverId < 0)
                 inspector.resetServer();
         }
     }
@@ -296,7 +321,6 @@ Item {
         else
             saveError = "Could not save server attributes.";
     }
-    onSelectedKeyChanged: resetServer()
     function paletteColor(value) {
         let n = Number(value);
         return n <= 0 || n >= 216 ? "#000000" : Qt.rgba(Math.floor(n / 36) % 6 / 5, Math.floor(n / 6) % 6 / 5, n % 6 / 5, 1);

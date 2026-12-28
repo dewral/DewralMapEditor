@@ -53,6 +53,12 @@ signals:
 
 private:
     bool writeFile(const QString &target);
+    QSet<int> editedIds() const;
+    /**
+     * The file contents with every edited ID taken out of its fromid/toid range into an item of its own,
+     * so that the edit replaces the definition instead of adding a second one for the same ID.
+     */
+    QByteArray sourceWithEditedIdsOutsideRanges(QIODevice &input) const;
 
     struct Entry {
         QString name;

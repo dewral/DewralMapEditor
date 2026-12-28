@@ -45,6 +45,36 @@ Item {
             compare(Object.keys(inspector.pendingObjectKeys), ["0:100"]);
         }
 
+        function test_server_attributes_survive_selection_change() {
+            Backend.objectEditor.serverId = 500;
+            Backend.objectEditor.serverAttributes = {speed: 0, name: "Sword"};
+            inspector.resetServer();
+            inspector.editServer("speed", 150);
+            Backend.objectEditor.serverAttributes = {speed: 20, name: "Shield"};
+            selectItem(101);
+            compare(inspector.serverDraft.speed, 20);
+            compare(Object.keys(inspector.serverChanges).length, 0);
+            compare(Object.keys(inspector.pendingObjectKeys), ["0:100"]);
+            Backend.objectEditor.serverAttributes = {speed: 0, name: "Sword"};
+            selectItem(100);
+            compare(inspector.serverDraft.speed, 150);
+            compare(inspector.serverDraft.name, "Sword");
+            compare(inspector.pendingObjectCount, 1);
+
+            selectItem(101);
+            Backend.objectEditor.serverCalls = [];
+            verify(inspector.applyPending());
+            compare(Backend.objectEditor.serverCalls, [{clientId: 100, values: {speed: 150}}]);
+            compare(inspector.pendingObjectCount, 0);
+
+            selectItem(100);
+            inspector.editServer("speed", 90);
+            selectItem(101);
+            Backend.objectEditor.objectRemoved(0, 100);
+            compare(inspector.pendingObjectCount, 0);
+            Backend.objectEditor.serverId = -1;
+        }
+
         function test_legacy_client_locks_fields_it_cannot_store() {
             Backend.objectEditor.info = Object.assign({}, Backend.objectEditor.info, {version: 7.4});
             verify(!inspector.fieldEditable("offsetX"));

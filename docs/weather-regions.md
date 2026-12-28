@@ -27,7 +27,8 @@ zachowuje osobne ustawienia i ten sam zestaw kontrolek. Nie ma miniatury pogody.
    przed publikacją usuwa wyłącznie katalog roboczy. Oryginały pozostają bez zmian.
    Na serwer należy przenieść mapę oraz konfigurację razem.
 Rysowanie zapisuje geometrię osobno od wyboru pogody. Własny miks jest zwykłym
-presetem v1 (`dme_` + skrót zawartości); czas należy do klimatu regionu.
+presetem v1 (`dme_` + skrót zawartości); czas należy do klimatu regionu. Presety `dme_`,
+których nie używa już żaden klimat, są usuwane przy zapisie kolejnego miksu.
 Opcja wyłączenia używa pustego presetu jako jedynego kolejnego wyniku losowania.
 Dotychczasowe presety i wielopresetowe klimaty z importu są zachowane do momentu
 jawnego zapisania nowego miksu dla danego regionu. Inne regiony nie są zmieniane.

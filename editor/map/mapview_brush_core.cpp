@@ -98,10 +98,7 @@ void MapView::eraseAt(int cx, int cy)
 
         bool clearedSpawn = false;
         if (m_otbm->clearCreatureAt(p.first, p.second, m_navigationController.floor())) clearedSpawn = true;
-        if (m_otbm->clearSpawnAt(p.first, p.second, m_navigationController.floor())) {
-            clearedSpawn = true;
-            invalidateSpawnIndex();
-        }
+        if (clearSpawnAreasAt(p.first, p.second, m_navigationController.floor())) clearedSpawn = true;
         if (clearedSpawn) onTileEdited(p.first, p.second, m_navigationController.floor());
         const OtbmTile *t = currentFloorTileAt(p.first, p.second);
         if (!t || t->items.empty()) continue;

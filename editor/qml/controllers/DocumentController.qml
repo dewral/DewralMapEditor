@@ -27,6 +27,7 @@ Item {
     property string savedToast: ""
     property string activeLoadPath: ""
     property string activePreferredProfileKey: ""
+    property int activeLoadOrigin: -1
     property bool waitingForAtlas: false
     property string atlasCompletionPath: ""
     property bool recoveringSession: false
@@ -48,6 +49,7 @@ Item {
             controller.activeLoadPath = "";
             controller.activePreferredProfileKey = "";
             if (!success) {
+                controller.closeFailedLoadTab();
                 const message = error || "Could not load map.";
                 if (controller.skipFailedRecovery(message)) return;
                 if (!controller.started && startupWindow && typeof startupWindow.showError === "function")
@@ -85,6 +87,7 @@ Item {
         palettes.load();
         Backend.docMgr.configureAutosave(settings.autosaveEnabled,
                                          settings.autosaveIntervalMinutes);
+        Backend.docMgr.setUndoLimit(settings.undoLimit);
     }
 
     function recoverPreviousSession() {
@@ -263,17 +266,31 @@ Item {
                     if (!skipFailedRecovery(message)) showToast(message);
                     return;
                 }
-                if (Backend.otbmReader.loaded && Backend.otbmReader.filePath !== mapPath)
+                activeLoadOrigin = -1;
+                if (Backend.otbmReader.loaded && Backend.otbmReader.filePath !== mapPath) {
+                    activeLoadOrigin = Backend.docMgr.currentIndex;
                     Backend.docMgr.newDocument();
+                }
                 if (!mapView.loadMap(mapPath)) {
                     activeLoadPath = "";
                     activePreferredProfileKey = "";
+                    closeFailedLoadTab();
                     startupWindow.loadingMap = false;
                     if (!skipFailedRecovery("Could not begin loading map.")) showToast("Could not begin loading map.");
                 }
             }
         );
         return true;
+    }
+
+    /** Drops the tab that was opened for a map that could not be read and returns to the previous map. */
+    function closeFailedLoadTab() {
+        const origin = activeLoadOrigin;
+        activeLoadOrigin = -1;
+        if (origin < 0 || Backend.docMgr.current.loaded) return;
+        const failed = Backend.docMgr.currentIndex;
+        Backend.docMgr.currentIndex = origin;
+        Backend.docMgr.closeDocument(failed);
     }
 
     function requestClientFolder(mapPath, preferredProfileKey, version) {
@@ -363,6 +380,10 @@ Item {
     property var pendingSaveAbort: null
     property var saveFrameToken: 0
 
+    /**
+     * Writes the map once the saving overlay is on screen. Missing client files do not block it, because
+     * the map is already in memory; only a first-generation OTBM needs its own item definitions to be written.
+     */
     function queueSave(reader, path, completed) {
         if (saving) return false;
         savingFileName = Backend.fileTools.fileName(path);
@@ -379,8 +400,13 @@ Item {
         };
         pendingSaveAbort = finish;
         profiles.prepareClientLoaded(reader, undefined, function (success, error) {
-            if (!success || Backend.otbmReader !== reader) {
-                finish(false, error || "The active document changed before saving.");
+            if (Backend.otbmReader !== reader) {
+                finish(false, "The active document changed before saving.");
+                return;
+            }
+            const clientReady = success || profiles.hasLoadedClientFor(reader);
+            if (!clientReady && reader.otbmVersion === 0) {
+                finish(false, error || "Client loading failed.");
                 return;
             }
             const version = profiles.loadedClientVersion;
@@ -392,8 +418,9 @@ Item {
                     return;
                 }
                 try {
-                    reader.applyClientVersions(version, major, minor);
+                    if (clientReady) reader.applyClientVersions(version, major, minor);
                     const saved = reader.saveFile(path);
+                    if (saved && clientReady) profiles.rememberMapProfile(path, profiles.loadedClientKey);
                     finish(saved, saved ? "" : reader.errorString || "Could not save map.");
                 } catch (error) {
                     finish(false, String(error));
@@ -427,10 +454,7 @@ Item {
         }
         const path = reader.filePath;
         return queueSave(reader, path, function (success, error) {
-            if (success) {
-                profiles.rememberMapProfile(path, profiles.loadedClientKey);
-                showToast("Saved: " + Backend.fileTools.fileName(path));
-            } else showToast(error);
+            showToast(success ? "Saved: " + Backend.fileTools.fileName(path) : error);
         });
     }
 
@@ -441,7 +465,6 @@ Item {
         queueSave(reader, path, function(success, error) {
             if (success) {
                 addRecent(path);
-                profiles.rememberMapProfile(path, profiles.loadedClientKey);
                 showToast("Saved: " + Backend.fileTools.fileName(path));
                 if (appCloseSaveAsPending) {
                     appCloseSaveAsPending = false;
@@ -567,7 +590,6 @@ Item {
                 abortSaveAllAndClose(error || "Not all maps were saved");
                 return;
             }
-            profiles.rememberMapProfile(reader.filePath, profiles.loadedClientKey);
             Qt.callLater(saveNextAndClose);
         });
     }
@@ -597,6 +619,11 @@ Item {
             if (Backend.tilesetStore.errorString.length > 0)
                 controller.showToast(Backend.tilesetStore.errorString);
         }
+    }
+
+    Connections {
+        target: Backend.brushStore
+        function onSaveFailed(error) { controller.showToast(error, 5000); }
     }
 
     Timer {

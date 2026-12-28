@@ -21,6 +21,9 @@
 #include <cmath>
 
 namespace {
+/** Presets with this prefix are generated from the sliders and live only as long as a climate uses them. */
+const QString kCustomMixPrefix = QStringLiteral("dme_");
+
 QString localPath(const QString &value)
 {
     const QUrl url(value);
@@ -97,6 +100,14 @@ QJsonObject defaults()
                     QJsonObject{
                         {"effects", QJsonObject{{"fog", 65}, {"fireflies", 30}}}, {"fogColor", "#9FC8A0"}}}}},
         {"global", climate("clear")}, {"regions", QJsonArray{}}};
+}
+
+QSet<QString> presetsOf(const QJsonObject &climate)
+{
+    QSet<QString> names{climate.value("defaultPreset").toString()};
+    for (const auto &weight : climate.value("presets").toArray())
+        names.insert(weight.toObject().value("preset").toString());
+    return names;
 }
 
 bool validClimate(const QJsonObject &c, const QJsonObject &presets)
@@ -349,7 +360,7 @@ bool WeatherRegionDocument::applyWeather(
         {"variation", "transition", "rainLength", "rainThickness", "fogOpacity", "fogColor", "fogScale",
             "fogSpeed", "fogTurbulence", "gustPeriod", "rainSpeed", "rainOpacity", "rainColor"})
         if (mix.contains(key)) preset.insert(key, QJsonValue::fromVariant(mix.value(key)));
-    const auto id = QStringLiteral("dme_")
+    const auto id = kCustomMixPrefix
         + QString::fromLatin1(QCryptographicHash::hash(
             QJsonDocument(preset).toJson(QJsonDocument::Compact), QCryptographicHash::Sha1)
                 .toHex()
@@ -358,11 +369,15 @@ bool WeatherRegionDocument::applyWeather(
     presets.insert(id, preset);
     const auto clearId = id + QStringLiteral("_clear");
     if (stopAfter) presets.insert(clearId, QJsonObject{{"effects", QJsonObject{}}});
-    if (presets.size() > 128)
-        return fail("Maximum 128 presets. Remove unused presets before adding a custom mix.");
     const QJsonObject c = {{"defaultPreset", id},
         {"presets", QJsonArray{QJsonObject{{"preset", stopAfter ? clearId : id}, {"weight", 1}}}},
         {"minDurationSeconds", minimumSeconds}, {"maxDurationSeconds", maximumSeconds}};
+    auto used = presetsOf(c) + presetsOf(m_environment.value("global").toObject());
+    for (const auto &region : m_regions)
+        if (&region != r) used += presetsOf(region.definition.value("climate").toObject());
+    for (const auto &name : presets.keys())
+        if (name.startsWith(kCustomMixPrefix) && !used.contains(name)) presets.remove(name);
+    if (presets.size() > 128) return fail("Maximum 128 weather presets can be in use on one map.");
     auto definition = r->definition;
     definition.remove("editorOnly");
     definition.insert("climate", c);

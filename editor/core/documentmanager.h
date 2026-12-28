@@ -52,6 +52,9 @@ public:
     Q_INVOKABLE bool closeDocument(int i);
 
     Q_INVOKABLE int indexOfPath(const QString &path) const;
+
+    /** Sets the undo history length of every open map and of maps opened later. */
+    Q_INVOKABLE void setUndoLimit(int limit);
     Q_INVOKABLE void configureAutosave(bool enabled, int intervalMinutes);
     Q_INVOKABLE bool autosaveNow();
     Q_INVOKABLE bool openRecoveryFolder();
@@ -115,6 +118,7 @@ private:
     QTimer m_sessionWriteTimer;
     bool m_autosaveEnabled = true;
     int m_autosaveIntervalMinutes = 3;
+    int m_undoLimit = 1000;
     bool m_shuttingDown = false;
     bool m_initializing = true;
     int m_current = 0;

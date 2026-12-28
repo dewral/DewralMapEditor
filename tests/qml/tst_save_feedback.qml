@@ -12,9 +12,11 @@ TestCase {
     QtObject {
         id: reader
         property string filePath: "map.otbm"
+        property int otbmVersion: 2
         property bool dirty: true
         property string errorString: "Disk full"
-        function applyClientVersions(v,major,minor) {}
+        property int refreshedVersions: 0
+        function applyClientVersions(v,major,minor) { refreshedVersions++; }
         function saveFile(path) {
             writes++;
             if (writeSuccess) {
@@ -27,6 +29,7 @@ TestCase {
     QtObject {
         id: secondReader
         property string filePath: "second.otbm"
+        property int otbmVersion: 2
         property bool dirty: true
         property string errorString: "Disk full"
         function applyClientVersions(v,major,minor) {}
@@ -60,8 +63,11 @@ TestCase {
         property int loadedClientVersion: 860
         property string loadedClientKey: "860"
         property bool succeeds: true
+        property bool loadedForReader: false
+        property var remembered: []
         function prepareClientLoaded(r,key,callback) { Qt.callLater(()=>callback(succeeds,succeeds ? "" : "Client failed")); }
-        function rememberMapProfile(path,key) {}
+        function hasLoadedClientFor(reader) { return loadedForReader; }
+        function rememberMapProfile(path,key) { remembered = remembered.concat(path); }
     }
     QtObject {
         id: stub
@@ -102,6 +108,8 @@ TestCase {
         writes = 0;
         writeSuccess = true;
         reader.filePath = "map.otbm";
+        reader.otbmVersion = 2;
+        reader.refreshedVersions = 0;
         reader.dirty = true;
         secondReader.filePath = "second.otbm";
         secondReader.dirty = true;
@@ -110,6 +118,8 @@ TestCase {
         window.editorPresented = true;
         window.canPresent = true;
         fakeProfiles.succeeds = true;
+        fakeProfiles.loadedForReader = false;
+        fakeProfiles.remembered = [];
         fakeSaveDialog.opened = 0;
         fakeAppCloseConfirm.visible = false;
         fakeAppCloseConfirm.opened = 0;
@@ -156,12 +166,32 @@ TestCase {
         compare(controller.saving, false);
         compare(controller.savedToast, "Disk full");
     }
-    function test_clientFailureNeverStartsWriter() {
+    function test_missingClientFilesDoNotBlockSaving_data() {
+        return [
+            {tag: "client still in memory", loadedForReader: true, refreshedVersions: 1, remembered: ["map.otbm"]},
+            {tag: "another client in memory", loadedForReader: false, refreshedVersions: 0, remembered: []}
+        ];
+    }
+    function test_missingClientFilesDoNotBlockSaving(data) {
+        fakeProfiles.succeeds = false;
+        fakeProfiles.loadedForReader = data.loadedForReader;
+        controller.saveMap();
+        tryVerify(() => window.token > 0);
+        controller.afterPresentedFrame(window.token);
+        compare(writes, 1);
+        verify(!reader.dirty);
+        compare(reader.refreshedVersions, data.refreshedVersions);
+        compare(fakeProfiles.remembered, data.remembered);
+        verify(controller.savedToast.indexOf("Saved:") === 0);
+    }
+    function test_firstGenerationMapNeedsItsClientToBeWritten() {
+        reader.otbmVersion = 0;
         fakeProfiles.succeeds = false;
         controller.saveMap();
         tryCompare(controller, "saving", false);
         compare(writes, 0);
         compare(window.token, 0);
+        compare(controller.savedToast, "Client failed");
     }
     function test_saveAllWaitsAndDoesNotCloseOnFailure() {
         writeSuccess = false;
@@ -241,6 +271,7 @@ TestCase {
         compare(quitSpy.count, 0);
     }
     function test_clientFailureDuringCloseDoesNotQuit() {
+        reader.otbmVersion = 0;
         fakeProfiles.succeeds = false;
         controller.beginSaveAllAndClose();
         tryCompare(controller, "saving", false);

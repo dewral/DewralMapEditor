@@ -240,6 +240,7 @@ bool atlasBudget(const QTemporaryDir &directory)
 #include "map_hangable_checks.h"
 #include "map_selection_delete_checks.h"
 #include "map_selection_replace_checks.h"
+#include "map_tile_metadata_checks.h"
 #include "map_pixel_selection_checks.h"
 #include "map_preview_renderer_checks.h"
 #include "map_view_position_checks.h"
@@ -390,6 +391,9 @@ int main(int argc, char **argv)
     if (!testSelectionDelete(otb, dat, spr)) return 1;
     if (!testSpawnMarksPerFloor(otb, dat, spr)) return 1;
     if (!testSelectionReplace(otb, dat, spr)) return 1;
+    if (!testTileHouseAndFlags(otb, dat, spr) || !testNpcAreaRemoval(otb, dat, spr)
+        || !testLargeSpawnRadius(otb, dat, spr) || !testTouchpadZoom(otb, dat, spr))
+        return 1;
     if (!testPixelSelection(otb, dat, spr)) return 1;
     if (!testClientPreviewComposition(directory, dat, spr)) return 1;
     if (!testPreviewWalkAnimation(directory, dat, spr)) return 1;
@@ -399,8 +403,8 @@ int main(int argc, char **argv)
     if (!testGenerationTransaction(otb,dat,spr,directory.path())) return 1;
     CreatureStore creatures;
     creatures.loadForDir(profile);
-    if (!require(creatures.saveCreature({}, QStringLiteral("Rat"), false, 1, 0, 0, 0, 0, 0)
-                     && creatures.saveCreature({}, QStringLiteral("Alice"), true, 1, 0, 0, 0, 0, 0),
+    if (!require(creatures.saveCreature({}, false, QStringLiteral("Rat"), false, 1, 0, 0, 0, 0, 0)
+                     && creatures.saveCreature({}, false, QStringLiteral("Alice"), true, 1, 0, 0, 0, 0, 0),
                  "Could not create initial creature definitions")) return 1;
     OtbmReader map;
     if (!require(map.newMap(64, 64, 860, 2, 22)
@@ -417,6 +421,7 @@ int main(int argc, char **argv)
     view.setSpr(&spr);
     view.setCreatureStore(&creatures);
     view.setOtbm(&map);
+    if (!testPreviewNameColours(view, 1, 2, QStringLiteral("Rat"), QStringLiteral("Alice"))) return 1;
     view.setTileSize(48);
     view.setShowAnimations(true);
     if (!expectOutfits(view, red, red)) return 1;
@@ -579,15 +584,15 @@ int main(int argc, char **argv)
     const int originalCacheVersion = view.renderChunkCacheResetVersion();
     // Updating existing rows must refresh immediately; new sprites may be
     // queued behind a previous creature's atlas job.
-    if (!require(creatures.saveCreature(QStringLiteral("Rat"), QStringLiteral("Rat"),
+    if (!require(creatures.saveCreature(QStringLiteral("Rat"), false, QStringLiteral("Rat"),
                                        false, 2, 0, 0, 0, 0, 0)
-                     && creatures.saveCreature(QStringLiteral("Alice"), QStringLiteral("Alice"),
+                     && creatures.saveCreature(QStringLiteral("Alice"), true, QStringLiteral("Alice"),
                                                 true, 0, 5710, 0, 0, 0, 0)
                      && view.renderChunkCacheResetVersion() > originalCacheVersion,
                  "Saving outfits did not invalidate cached map creatures")
         || !expectOutfits(view, green, blue)) return 1;
 
-    if (!require(creatures.saveCreature(QStringLiteral("Rat"), QStringLiteral("Rat"),
+    if (!require(creatures.saveCreature(QStringLiteral("Rat"), false, QStringLiteral("Rat"),
                                        false, 1, 0, 0, 0, 0, 0) && !view.atlasBuilding(),
                  "An already loaded outfit unnecessarily rebuilt the atlas")
         || !expectOutfits(view, red, blue)) return 1;
@@ -606,7 +611,7 @@ int main(int argc, char **argv)
 
     if (!require(creatures.loadForDir(profile), "Could not reload creature definitions")
         || !expectOutfits(view, blue, green)) return 1;
-    if (!require(creatures.removeCreature(QStringLiteral("Alice")), "Could not remove test NPC")
+    if (!require(creatures.removeCreature(QStringLiteral("Alice"), true), "Could not remove test NPC")
         || !expectOutfits(view, blue, {})) return 1;
     if (!require(view.renderOriginX() == originX && view.renderOriginY() == originY
                      && view.tileSize() == 48 && view.floor() == 7 && map.tileCount() == 2
@@ -619,7 +624,7 @@ int main(int argc, char **argv)
     view.setCreatureStore(replacement.get());
     if (!expectOutfits(view, blue, {})) return 1;
     const quint64 version = view.renderContentVersion();
-    if (!require(creatures.saveCreature(QStringLiteral("Rat"), QStringLiteral("Rat"),
+    if (!require(creatures.saveCreature(QStringLiteral("Rat"), false, QStringLiteral("Rat"),
                                        false, 2, 0, 0, 0, 0, 0)
                      && view.renderContentVersion() == version,
                  "The map remained connected to its previous creature store")) return 1;

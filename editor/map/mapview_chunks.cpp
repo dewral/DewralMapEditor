@@ -149,7 +149,8 @@ void MapView::appendItemQuads(const OtbmTile *tile, std::vector<QuadRef> &out, b
     }
 
     if (m_showCreatures && !tile->creature_name.isEmpty() && m_creatureStore && m_dat) {
-        const CreatureStore::CreatureType *ct = m_creatureStore->byName(tile->creature_name);
+        const CreatureStore::CreatureType *ct
+            = m_creatureStore->closestMatch(tile->creature_name, tile->creature_is_npc);
         const bool isOutfit = ct && ct->lookType > 0;
         const ClientItem *of = isOutfit
             ? m_dat->outfitByLookType(static_cast<uint16_t>(ct->lookType))

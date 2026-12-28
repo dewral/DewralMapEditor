@@ -25,6 +25,7 @@
 #include "creaturestore.h"
 #include "aimapassistant.h"
 #include "aispritestudio.h"
+#include "aiconnection.h"
 #include "updateservice.h"
 #include "worktimerservice.h"
 #include "activityservice.h"
@@ -59,6 +60,7 @@ class Backend : public QObject
     Q_PROPERTY(ItemsXmlReader *itemsXml READ itemsXml CONSTANT)
     Q_PROPERTY(AiMapAssistant *aiMapAssistant READ aiMapAssistant CONSTANT)
     Q_PROPERTY(AiSpriteStudio *aiSpriteStudio READ aiSpriteStudio CONSTANT)
+    Q_PROPERTY(AiConnection *aiConnection READ aiConnection CONSTANT)
     Q_PROPERTY(UpdateService *updateService READ updateService CONSTANT)
     Q_PROPERTY(WorkTimerService *workTimer READ workTimer CONSTANT)
     Q_PROPERTY(ActivityService *activity READ activity CONSTANT)
@@ -90,6 +92,7 @@ public:
     ItemsXmlReader *itemsXml() { return &m_itemsXml; }
     AiMapAssistant *aiMapAssistant() { return &m_aiMapAssistant; }
     AiSpriteStudio *aiSpriteStudio() { return &m_aiSpriteStudio; }
+    AiConnection *aiConnection() { return &m_aiConnection; }
     UpdateService *updateService() { return &m_updateService; }
     ClientLoadService *clientLoader() { return m_clientLoader; }
     WorkTimerService *workTimer() { return &m_workTimer; }
@@ -152,6 +155,7 @@ private:
     UiTheme m_uiTheme;
     AiMapAssistant m_aiMapAssistant;
     AiSpriteStudio m_aiSpriteStudio;
+    AiConnection m_aiConnection;
     UpdateService m_updateService;
     WorkTimerService m_workTimer;
     ActivityService m_activity;

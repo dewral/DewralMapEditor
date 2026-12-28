@@ -55,7 +55,7 @@ public:
         if (src) {
             const QColor color = src->selectionColor();
             m_selectionColor
-                = QVector4D(color.redF(), color.greenF(), color.blueF(), src->selectionOpacity());
+                = QVector4D(color.redF(), color.greenF(), color.blueF(), src->renderSelectionOpacity());
         }
         if (src)
             for (int i = 0; i < 5; ++i) {

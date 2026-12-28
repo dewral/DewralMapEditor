@@ -52,16 +52,18 @@ public:
 
     const CreatureType *byName(const QString &name) const;
     const CreatureType *byNameAndType(const QString &name, bool isNpc) const;
+    /** The entry of the wanted kind, or one of the other kind when only that one has this name. */
+    const CreatureType *closestMatch(const QString &name, bool isNpc) const;
     const QVector<CreatureType> &creatureTypes() const { return m_creatures; }
-    Q_INVOKABLE int rowForName(const QString &name) const;
     Q_INVOKABLE int rowForCreature(const QString &name, bool isNpc) const;
     Q_INVOKABLE QVariantMap creatureAt(int row) const;
-    Q_INVOKABLE bool saveCreature(const QString &originalName,
+    /** Replaces the original entry, or adds a new one when originalName is empty. */
+    Q_INVOKABLE bool saveCreature(const QString &originalName, bool originalIsNpc,
                                   const QString &name, bool isNpc,
                                   int lookType, int lookItem,
                                   int lookHead, int lookBody,
                                   int lookLegs, int lookFeet);
-    Q_INVOKABLE bool removeCreature(const QString &name);
+    Q_INVOKABLE bool removeCreature(const QString &name, bool isNpc);
     Q_INVOKABLE QVariantMap importOtFile(const QString &pathOrUrl);
     Q_INVOKABLE QVariantMap importOtFiles(const QVariantList &pathsOrUrls);
     Q_INVOKABLE QVariantMap importOtDirectory(const QString &pathOrUrl);

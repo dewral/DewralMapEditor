@@ -155,7 +155,7 @@ DmeDialog {
             mapCtrl.applyContextCreatureProperties(spawntimeField.value, directionField.currentIndex);
         if (mapCtrl && hasSpawn && !hasCreature && spawnCreatureCount > 0)
             mapCtrl.setContextSpawnCreatureSpawntime(areaSpawntimeField.value);
-        if (mapCtrl && hasSpawn)
+        if (mapCtrl && hasSpawn && radiusField.value !== ctx.spawnRadius)
             mapCtrl.setContextSpawnRadius(radiusField.value);
         if (mapCtrl && Backend.otbmReader.canaryFormat
             && npcRadiusField.value !== (ctx.npcSpawnRadius || 0))
@@ -519,9 +519,10 @@ DmeDialog {
                 visible: propsDialog.hasSpawn
                 DmeSpinBox {
                     id: radiusField
+                    objectName: "spawnRadiusField"
                     width: 100
                     from: 1
-                    to: 15
+                    to: Math.max(100, propsDialog.ctx.spawnRadius || 0)
                 }
             }
 

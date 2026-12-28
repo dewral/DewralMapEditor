@@ -9,7 +9,6 @@
 #include <QStandardPaths>
 #include <QSettings>
 #include <QSaveFile>
-#include <climits>
 
 namespace ObjectEditor {
 
@@ -33,54 +32,9 @@ QImage EditorBackend::renderObjectAt(bool sheet, int row, int category)
     if (category < 0) category = m_category;
     const auto item = m_project.dat()->objectAt(category, row);
     if (!item) return {};
-    const bool outfitSheet = sheet && category == 1;
-    const int groupCount = outfitSheet && !item->frame_groups.empty() ? int(item->frame_groups.size()) : 1;
-    const int spriteSize = m_project.spriteSize();
-    qint64 outputWidth = 0, outputHeight = 0;
-    for (int groupIndex = 0; groupIndex < groupCount; ++groupIndex) {
-        const ClientFrameGroup *group
-            = outfitSheet && !item->frame_groups.empty() ? &item->frame_groups[size_t(groupIndex)] : nullptr;
-        const qint64 cellWidth = qint64(group ? group->width : item->width) * spriteSize;
-        const qint64 cellHeight = qint64(group ? group->height : item->height) * spriteSize;
-        const int frames = sheet ? (group ? group->frames : item->frames) : 1;
-        const int patterns = outfitSheet ? int(group ? group->pattern_x : item->pattern_x)
-                * int(group ? group->pattern_y : item->pattern_y)
-                * int(group ? group->pattern_z : item->pattern_z)
-                                         : 1;
-        outputWidth = qMax(outputWidth, cellWidth * (outfitSheet ? patterns : frames));
-        outputHeight += cellHeight * (outfitSheet ? frames : 1);
-    }
-    if (outputWidth < 1 || outputHeight < 1 || outputWidth > INT_MAX || outputHeight > INT_MAX
-        || outputWidth * outputHeight > 128ll * 1024 * 1024)
-        return {};
-    QImage output(int(outputWidth), int(outputHeight), QImage::Format_RGBA8888);
-    if (output.isNull()) return {};
-    output.fill(Qt::transparent);
-    QPainter painter(&output);
-    int groupY = 0;
-    for (int groupIndex = 0; groupIndex < groupCount; ++groupIndex) {
-        const ClientFrameGroup *group
-            = outfitSheet && !item->frame_groups.empty() ? &item->frame_groups[size_t(groupIndex)] : nullptr;
-        const int cellWidth = int(group ? group->width : item->width) * spriteSize;
-        const int cellHeight = int(group ? group->height : item->height) * spriteSize;
-        const int frames = sheet ? (group ? group->frames : item->frames) : 1;
-        const int patterns = outfitSheet ? int(group ? group->pattern_x : item->pattern_x)
-                * int(group ? group->pattern_y : item->pattern_y)
-                * int(group ? group->pattern_z : item->pattern_z)
-                                         : 1;
-        for (int frame = 0; frame < frames; ++frame)
-            for (int pattern = 0; pattern < patterns; ++pattern) {
-                const int previewPattern = outfitSheet ? pattern : (category == 1 ? 2 : 0);
-                const QString source
-                    = previewForCategory(category, row, frame, previewPattern, groupIndex, -1);
-                painter.drawImage((outfitSheet ? pattern : frame) * cellWidth,
-                    groupY + (outfitSheet ? frame : 0) * cellHeight,
-                    image(source.mid(QStringLiteral("image://itempreview/").size())));
-            }
-        groupY += (outfitSheet ? frames : 1) * cellHeight;
-    }
-    painter.end();
-    return output;
+    if (sheet) return renderSheetAt(row, category);
+    const QString source = previewForCategory(category, row, 0, category == 1 ? 2 : 0, 0, -1);
+    return image(source.mid(QStringLiteral("image://itempreview/").size()));
 }
 
 QString EditorBackend::defaultExportFolder() const

@@ -333,6 +333,12 @@ QtObject {
             callback(success, error);
         });
     }
+    /** Whether the client data in memory belongs to this document, so its files are not needed any more. */
+    function hasLoadedClientFor(reader) {
+        const configuration = documentConfigurations.get(reader);
+        return !!configuration && loadedClientFingerprint !== ""
+            && JSON.stringify(configuration) === JSON.stringify(activeConfiguration);
+    }
     property Connections clientEvents: Connections {
         target: typeof Backend.clientLoader !== "undefined" ? Backend.clientLoader : null
         function onProgressChanged() {

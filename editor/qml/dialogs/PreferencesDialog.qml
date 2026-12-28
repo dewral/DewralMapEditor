@@ -596,13 +596,14 @@ DmeDialog {
                     PrefRow {
                         label: "Maximum undo steps"
                         DmeComboBox {
+                            objectName: "undoLimitCombo"
                             width: 190
                             model: ["100 steps", "500 steps", "1000 steps", "5000 steps"]
                             property var values: [100, 500, 1000, 5000]
                             currentIndex: Math.max(0, values.indexOf(dialog.settings.undoLimit))
                             onActivated: {
                                 dialog.settings.undoLimit = values[currentIndex];
-                                Backend.otbmReader.setUndoLimit(values[currentIndex]);
+                                Backend.docMgr.setUndoLimit(values[currentIndex]);
                             }
                         }
                     }

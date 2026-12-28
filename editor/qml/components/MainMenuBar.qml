@@ -33,6 +33,7 @@ DmeMenuBar {
     required property var statsDialog
     required property var brushEditorDialog
     required property var aiMapAssistantDialog
+    required property var aiConnectionPanel
     required property var luaGeneratorDialog
     property var generationLibraryDialog
     required property var tileMapGenDialog
@@ -569,6 +570,11 @@ DmeMenuBar {
             text: "Lua Scripts & otMapGen..."
             enabled: Backend.otbmReader.loaded
             onTriggered: menuBar.luaGeneratorDialog.open()
+        }
+        Action {
+            text: "AI Connection..."
+            enabled: Backend.otbmReader.loaded
+            onTriggered: menuBar.aiConnectionPanel.open()
         }
         focus: false
 

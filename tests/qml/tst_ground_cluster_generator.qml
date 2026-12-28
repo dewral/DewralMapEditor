@@ -1,5 +1,6 @@
 import QtQuick
 import QtTest
+import Tibia 1.0
 import "../../editor/qml/dialogs" as Dialogs
 
 Item {
@@ -23,6 +24,14 @@ Item {
     TestCase {
         name: "GroundClusterGenerator"
         when: windowShown
+        function test_packNamesSkipTakenOnes() {
+            const previous = Backend.brushStore;
+            Backend.brushStore = Qt.createQmlObject("import QtQuick; QtObject { function doodadBrushNames() { return ['cave', 'cave 01', 'cave 03']; } }", dialog);
+            compare(dialog.freePrefabNames("cave", 3), ["cave 02", "cave 04", "cave 05"]);
+            compare(dialog.freePrefabNames("cave", 1), ["cave 02"]);
+            compare(dialog.freePrefabNames("swamp", 1), ["swamp"]);
+            Backend.brushStore = previous;
+        }
         function test_options() {
             dialog.open();
             tryCompare(dialog, "opened", true);

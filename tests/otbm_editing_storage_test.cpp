@@ -268,6 +268,39 @@ bool testImport(const QString &path)
     return true;
 }
 
+/** Merging keeps the items of both maps but only the imported ground. */
+bool testImportReplacesGround(const QString &path)
+{
+    OtbmReader source;
+    if (!source.newMap(512, 512, 1098, 3, 57) || !source.placeItem(10, 10, 7, 2000, 0, false, true)
+        || !source.placeItem(10, 10, 7, 2500, 2, false, false) || !source.placeItem(11, 10, 7, 2500, 2, false, false)
+        || !source.saveFile(path))
+        return false;
+
+    OtbmReader destination;
+    OtbmItemTypes types;
+    types.grounds.set(1000).set(2000);
+    destination.setItemTypes(types);
+    if (!destination.newMap(1024, 1024, 1098, 3, 57)) return false;
+    for (int x : {10, 11})
+        if (!destination.placeItem(x, 10, 7, 1000, 0, false, true)
+            || !destination.placeItem(x, 10, 7, 1500, 2, false, false))
+            return false;
+    if (!destination.importFile(path, 0, 0, 0, false, false, 2).value(QStringLiteral("success")).toBool())
+        return false;
+
+    const auto itemsAt = [&](int x) {
+        QList<int> ids;
+        for (const OtbmMapItem &item : destination.tileAt(x, 10, 7)->items) ids.append(item.server_id);
+        return ids;
+    };
+    if (!require(itemsAt(10) == QList<int>({2000, 1500, 2500}), "Merged tile kept two grounds or its order"))
+        return false;
+    if (!require(itemsAt(11) == QList<int>({1000, 1500, 2500}), "Merging a tile without ground lost the old one"))
+        return false;
+    return require(destination.undo() && itemsAt(10) == QList<int>({1000, 1500}), "Undo did not restore the ground");
+}
+
 bool testPaintingStress()
 {
     OtbmReader map;
@@ -443,6 +476,8 @@ int main(int argc, char **argv)
     if (!testBackupPathCollisions()) return EXIT_FAILURE;
     if (!testCoordinateBounds()) return EXIT_FAILURE;
     if (!testUndoRedo()) return EXIT_FAILURE;
+    if (!testImportReplacesGround(directory.filePath(QStringLiteral("ground-source.otbm"))))
+        return EXIT_FAILURE;
     if (!testImport(directory.filePath(QStringLiteral("import-source.otbm"))))
         return EXIT_FAILURE;
     if (!testCleanup()) return EXIT_FAILURE;

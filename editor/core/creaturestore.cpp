@@ -128,12 +128,11 @@ const CreatureStore::CreatureType *CreatureStore::byNameAndType(
     return nullptr;
 }
 
-int CreatureStore::rowForName(const QString &name) const
+const CreatureStore::CreatureType *CreatureStore::closestMatch(
+    const QString &name, bool isNpc) const
 {
-    for (int row = 0; row < m_creatures.size(); ++row)
-        if (m_creatures[row].name.compare(name, Qt::CaseInsensitive) == 0)
-            return row;
-    return -1;
+    const CreatureType *exact = byNameAndType(name, isNpc);
+    return exact ? exact : byName(name);
 }
 
 int CreatureStore::rowForCreature(const QString &name, bool isNpc) const
@@ -213,7 +212,7 @@ bool CreatureStore::saveFile()
     return true;
 }
 
-bool CreatureStore::saveCreature(const QString &originalName,
+bool CreatureStore::saveCreature(const QString &originalName, bool originalIsNpc,
                                  const QString &name, bool isNpc,
                                  int lookType, int lookItem,
                                  int lookHead, int lookBody,
@@ -221,10 +220,11 @@ bool CreatureStore::saveCreature(const QString &originalName,
 {
     const QString cleanName = name.trimmed();
     if (cleanName.isEmpty() || lookType < 0 || lookItem < 0) return false;
-    const int existing = rowForName(cleanName);
-    const int original = rowForName(originalName);
+    const int existing = rowForCreature(cleanName, isNpc);
+    const int original = rowForCreature(originalName, originalIsNpc);
     if (existing >= 0 && existing != original) {
-        setErrorString(QStringLiteral("A creature named \"%1\" already exists.")
+        setErrorString((isNpc ? QStringLiteral("An NPC named \"%1\" already exists.")
+                              : QStringLiteral("A monster named \"%1\" already exists."))
                            .arg(cleanName));
         return false;
     }
@@ -257,9 +257,9 @@ bool CreatureStore::saveCreature(const QString &originalName,
     return ok;
 }
 
-bool CreatureStore::removeCreature(const QString &name)
+bool CreatureStore::removeCreature(const QString &name, bool isNpc)
 {
-    const int row = rowForName(name);
+    const int row = rowForCreature(name, isNpc);
     if (row < 0) return false;
     const QVector<CreatureType> previous = m_creatures;
     beginResetModel();

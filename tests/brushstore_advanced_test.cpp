@@ -4,14 +4,60 @@
 #include <QTemporaryDir>
 #include <QDir>
 #include <QFile>
+#include <QJsonArray>
 #include <QJsonDocument>
+#include <QJsonObject>
 #include <QDebug>
 
 #define CHECK(expr) do { if (!(expr)) { qCritical() << "Failed at" << __LINE__ << #expr; return 1; } } while (false)
 
+/** Lays a rectangular and a cross-shaped rug and checks every edge, outer corner and inner corner against the RME piece names. */
+static bool carpetEdgesFollowRme()
+{
+    const QStringList alignments{"n", "e", "s", "w", "cnw", "cne", "cse", "csw", "dnw", "dne", "dse", "dsw", "center"};
+    QJsonObject items;
+    for (int i = 0; i < alignments.size(); ++i)
+        items.insert(alignments[i], QJsonArray{QJsonArray{300 + i, 1}});
+    const QJsonObject carpet{{"lookid", 312}, {"items", items}};
+    QTemporaryDir dir;
+    QFile file(dir.filePath("brushes.json"));
+    if (!file.open(QIODevice::WriteOnly)) return false;
+    const QJsonObject wall{{"lookid", 100}, {"items", QJsonObject{{"6", QJsonArray{QJsonArray{100, 1}}}}}};
+    const QJsonObject root{{"walls", QJsonObject{{"wall", wall}}}, {"carpets", QJsonObject{{"rug", carpet}}}};
+    file.write(QJsonDocument(root).toJson());
+    file.close();
+    BrushStore store;
+    if (!store.loadForDir(dir.path())) return false;
+
+    const auto matches = [&](const QStringList &shape, const QList<QStringList> &expected) {
+        const auto filled = [&](int x, int y) {
+            return y >= 0 && y < shape.size() && x >= 0 && x < shape[y].size() && shape[y][x] == '#';
+        };
+        for (int y = 0; y < shape.size(); ++y) {
+            for (int x = 0; x < shape[y].size(); ++x) {
+                if (!filled(x, y)) continue;
+                const int id = store.computeCarpetItem("rug", filled(x - 1, y - 1), filled(x, y - 1),
+                    filled(x + 1, y - 1), filled(x - 1, y), filled(x + 1, y), filled(x - 1, y + 1),
+                    filled(x, y + 1), filled(x + 1, y + 1));
+                const QString actual = alignments.value(id - 300);
+                if (actual != expected[y][x]) {
+                    qCritical() << "Carpet piece at" << x << y << "is" << actual << "instead of" << expected[y][x];
+                    return false;
+                }
+            }
+        }
+        return true;
+    };
+    return matches({"###", "###", "###"}, {{"cse", "s", "csw"}, {"e", "center", "w"}, {"cne", "n", "cnw"}})
+        && matches({".##.", "####", "####", ".##."},
+            {{"", "cse", "csw", ""}, {"cse", "dse", "dsw", "csw"}, {"cne", "dne", "dnw", "cnw"},
+                {"", "cne", "cnw", ""}});
+}
+
 int main(int argc, char **argv)
 {
     QCoreApplication app(argc, argv);
+    CHECK(carpetEdgesFollowRme());
     QTemporaryDir dir;
     QFile source(dir.filePath("brushes.json"));
     CHECK(source.open(QIODevice::WriteOnly));
@@ -179,6 +225,14 @@ int main(int argc, char **argv)
     CHECK(!store.saveRandomDoodad("unsaved flowers", "Nature", choices, "wild flowers").value("success").toBool());
     CHECK(store.prefabEdit("wild flowers").value("items").toList() == onlySecond);
     CHECK(!store.isPrefab("unsaved flowers"));
+    QStringList failures;
+    QObject::connect(&store, &BrushStore::saveFailed, [&](const QString &error) { failures.append(error); });
+    CHECK(!store.savePrefab("unsaved room", "Structures", tiles) && !store.isPrefab("unsaved room"));
+    CHECK(!store.deletePrefab("wild flowers") && store.isPrefab("wild flowers"));
+    CHECK(!store.deleteWallBrush("lava wall") && !store.advancedBrushEdit("walls", "lava wall").isEmpty());
+    CHECK(!store.saveGroundBrush("grass", 1, {QVariantMap{{"id", 100}, {"chance", 1}}}, {}, {}));
+    CHECK(!store.isGroundBrush("grass"));
+    CHECK(failures.size() == 4 && !failures.contains(QString()));
     CHECK(QDir().rmdir(dir.filePath("brushes.json")));
     CHECK(source.rename(dir.filePath("brushes.json")));
 
@@ -188,6 +242,17 @@ int main(int argc, char **argv)
     CHECK(store.doodadPreviewTiles("room").size() == 2);
     CHECK(store.doodadPreviewTiles("room")[0].items == QVector<int>({100,101,999}));
     CHECK(store.doodadPreviewTiles("room")[1].dz == 1);
+
+    // A taken name is refused; only editing the prefab itself may replace or rename it.
+    const QVariantList chair{QVariantMap{{"dx", 0}, {"dy", 0}, {"dz", 0}, {"items", QVariantList{102}}}};
+    CHECK(!store.savePrefab("room", "Furniture", chair) && !store.errorString().isEmpty());
+    CHECK(!store.savePrefab("rock pile", "Furniture", chair));
+    CHECK(store.savePrefab("chair", "Furniture", chair));
+    CHECK(!store.savePrefab("room", "Furniture", chair, "chair") && store.isPrefab("chair"));
+    CHECK(store.doodadPreviewTiles("room").size() == 2);
+    CHECK(store.savePrefab("stool", "Furniture", chair, "chair"));
+    CHECK(!store.isPrefab("chair") && store.isPrefab("stool"));
+    CHECK(reload.loadForDir(dir.path()) && reload.isPrefab("stool") && !reload.isPrefab("chair"));
 
     QTemporaryDir damaged;
     QFile damagedFile(damaged.filePath("brushes.json"));

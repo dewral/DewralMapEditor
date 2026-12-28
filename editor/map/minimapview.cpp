@@ -149,7 +149,7 @@ void MinimapView::mouseMoveEvent(QMouseEvent *e)
 
 void MinimapView::wheelEvent(QWheelEvent *e)
 {
-    const int steps = e->angleDelta().y() / 120;
+    const int steps = m_wheelSteps.take(*e);
     if (steps != 0) setPxPerTile(m_pxPerTile + steps);
     e->accept();
 }

@@ -21,12 +21,22 @@ Item {
         property var captured: ({})
         property bool failSave: false
         signal brushesChanged()
-        function errorString() { return "" }
+        signal saveFailed(string error)
+        function errorString() { return "Test disk write failed" }
         function groundBrushNames() { return [] }
         function wallBrushNames() { return [] }
         function searchAliasesForServerId(id) { return [] }
         function prefabsForPalette(palette) { return Object.keys(saved).sort().map(name => ({name: name, lookid: 100})) }
-        function prefabEdit(name) { return saved[name] }
+        function prefabEdit(name) { return Object.assign({palette: "Nature"}, saved[name]) }
+        function isPrefab(name) { return saved[name] !== undefined }
+        function deletePrefab(name) {
+            if (failSave) return false
+            const copy = Object.assign({}, saved)
+            delete copy[name]
+            saved = copy
+            brushesChanged()
+            return true
+        }
         function saveRandomDoodad(name, palette, choices, originalName) {
             captured = {name: name, palette: palette, items: choices, originalName: originalName}
             if (failSave) return {success: false, error: "Test disk write failed"}
@@ -38,9 +48,9 @@ Item {
             brushesChanged()
             return {success: true}
         }
-        function savePrefab(name, palette, tiles) {
-            captured = {name: name, palette: palette, tiles: tiles}
-            return true
+        function savePrefab(name, palette, tiles, originalName) {
+            captured = {name: name, palette: palette, tiles: tiles, originalName: originalName}
+            return !failSave
         }
     }
     QtObject {
@@ -213,6 +223,59 @@ Item {
             tryVerify(() => findChild(composer.contentItem, "brushManagerDoodadRemove21") !== null)
             mouseClick(findChild(composer.contentItem, "brushManagerDoodadRemove21"))
             compare(composer.doodadItems.count, 21)
+        }
+        function test_changesElsewhereKeepTheDraft() {
+            const nameField = findChild(composer, "brushManagerDoodadName")
+            pickerClick(0)
+            pickerClick(1)
+            nameField.text = "Draft"
+            tilesets.tilesetsChanged()
+            brushes.brushesChanged()
+            compare(composer.doodadItems.count, 2)
+            compare(nameField.text, "Draft")
+
+            verify(composer.saveDoodad())
+            pickerClick(2)
+            brushes.saved = Object.assign({Other: {mode: "random", items: []}}, brushes.saved)
+            brushes.brushesChanged()
+            compare(composer.doodadNames, ["Draft", "Other"])
+            compare(composer.curDoodad, "Draft")
+            compare(composer.doodadItems.count, 3)
+
+            brushes.saved = {}
+            brushes.brushesChanged()
+            compare(composer.curDoodad, "")
+            compare(composer.doodadItems.count, 3)
+        }
+        function test_multiFloorDoodadKeepsItsFloors() {
+            const tower = [{dx: 0, dy: 0, dz: -1, items: [101]}, {dx: 0, dy: 0, dz: 0, items: [100]},
+                           {dx: 1, dy: 0, dz: 0, items: [102]}]
+            brushes.saved = {Tower: {width: 2, height: 1, tiles: tower}}
+            composer.loadDoodad("Tower")
+            const floors = findChild(composer, "brushManagerDoodadFloor")
+            verify(floors.visible)
+            compare(floors.model, ["Top floor", "1 floor below"])
+            compare(composer.doodadCellItems, [[101], []])
+            floors.activated(1)
+            compare(composer.doodadCellItems, [[100], [102]])
+            composer.setDoodadCell(1, 100, false)
+            composer.resizeDoodadGrid(3, 1)
+            verify(composer.saveDoodad())
+            compare(brushes.captured.originalName, "Tower")
+            compare(brushes.captured.tiles, [{dx: -1, dy: 0, dz: -1, items: [101]}, {dx: -1, dy: 0, dz: 0, items: [100]},
+                                             {dx: 0, dy: 0, dz: 0, items: [100]}])
+            composer.newDoodad()
+            verify(!floors.visible)
+        }
+        function test_failedDeleteKeepsTheDoodad() {
+            brushes.saved = {Room: {width: 1, height: 1, tiles: [{dx: 0, dy: 0, dz: 0, items: [100]}]}}
+            composer.loadDoodad("Room")
+            brushes.failSave = true
+            mouseClick(findChild(composer, "brushManagerDoodadDelete"))
+            compare(composer.curDoodad, "Room")
+            compare(composer.doodadSaveError, "Test disk write failed")
+            compare(composer.saveDoodad(), false)
+            verify(composer.doodadSaveError.startsWith("Test disk write failed"))
         }
         function test_gridDoodadsStillLoadAndSave() {
             brushes.saved = {Room: {width: 2, height: 1, tiles: [{dx: 0, dy: 0, items: [100, 101]}]}}

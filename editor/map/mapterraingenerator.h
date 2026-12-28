@@ -10,10 +10,13 @@ public:
     enum class Terrain : quint8 { Land, Beach, Water, Mountain };
     enum class Shape : quint8 { Continent, Archipelago, Inland, Fractured };
 
+    /** Share of water in percent when none is chosen. 0 means a landmass without water. */
+    static constexpr int DefaultWaterLevel = 28;
+
     struct Settings {
         quint32 seed = 1;
         int landmassSize = 5;
-        int waterLevel = 0;
+        int waterLevel = DefaultWaterLevel;
         int beachWidth = 5;
         int mountainLevel = 62;
         Shape shape = Shape::Continent;

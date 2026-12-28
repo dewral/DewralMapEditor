@@ -216,6 +216,14 @@ Rectangle {
     const double paused = weather->simulationTime();
     settle(100);
     if (weather->simulationTime() != paused) return 8;
+    // Fog must not stop once a zoomed-out view shows many tiles.
+    root->setSize({1600, 900});
+    weather->setTileSize(9);
+    weather->setConfiguration(fogOnly);
+    settle(100);
+    if (weather->fogFragmentCount() == 0) return 20;
+    weather->setTileSize(32);
+    root->setSize({400, 400});
     // A disabled effect must release its scene geometry completely.
     weather->setConfiguration({{"enabled", false}});
     settle(120);

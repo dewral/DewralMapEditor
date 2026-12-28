@@ -81,6 +81,7 @@ QVariantList DocumentManager::tabs() const
 OtbmReader *DocumentManager::newDocument()
 {
     auto *doc = new OtbmReader(this);
+    doc->setUndoLimit(m_undoLimit);
     hookDocument(doc);
     m_docs.push_back(doc);
     m_current = static_cast<int>(m_docs.size()) - 1;
@@ -358,6 +359,13 @@ void DocumentManager::writeSession(bool cleanExit)
         else
             ++it;
     }
+}
+
+void DocumentManager::setUndoLimit(int limit)
+{
+    m_undoLimit = limit;
+    for (OtbmReader *doc : m_docs)
+        doc->setUndoLimit(limit);
 }
 
 void DocumentManager::configureAutosave(bool enabled, int intervalMinutes)

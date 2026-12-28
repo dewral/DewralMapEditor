@@ -136,6 +136,16 @@ int main(int argc, char **argv)
     CHECK(doc->preview().value("rain").toInt() == 45);
     doc->redo();
     CHECK(doc->preview().value("snow").toInt() == 70);
+    // Tuning the sliders many times must not fill the map with leftover presets.
+    for (int level = 1; level <= 100; ++level) {
+        CHECK(doc->applyWeather({{"rain", level}, {"fog", 5}}, 60, 60, false));
+        CHECK(doc->applyWeather({{"rain", level}, {"snow", 5}}, 60, 60, true));
+    }
+    CHECK(doc->preview().value("rain").toInt() == 100);
+    CHECK(doc->previewPreset("snow").value("snow").toInt() == 70);
+    doc->undo();
+    CHECK(doc->preview().value("fog").toInt() == 5);
+    doc->redo();
     WeatherRegions blank;
     blank.setMap(&other);
     CHECK(blank.document()->save());

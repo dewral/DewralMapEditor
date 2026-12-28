@@ -11,6 +11,7 @@ DmeDialog {
 
     property int selectedRow: -1
     property string originalName: ""
+    property bool originalIsNpc: false
     property string statusText: ""
     property bool statusError: false
     property string category: "monster"
@@ -46,6 +47,7 @@ DmeDialog {
         selectedRow = sourceRow;
         creatureList.currentIndex = row;
         originalName = creature.name;
+        originalIsNpc = creature.isNpc;
         nameField.text = creature.name;
         npcCheck.checked = creature.isNpc;
         lookTypeField.value = creature.lookType;
@@ -62,7 +64,7 @@ DmeDialog {
             statusText = "Enter a creature name.";
             return;
         }
-        const saved = Backend.creatureStore.saveCreature(originalName, nameField.text, npcCheck.checked, lookTypeField.value, lookItemField.value, headField.value, bodyField.value, legsField.value, feetField.value);
+        const saved = Backend.creatureStore.saveCreature(originalName, originalIsNpc, nameField.text, npcCheck.checked, lookTypeField.value, lookItemField.value, headField.value, bodyField.value, legsField.value, feetField.value);
         statusError = !saved;
         statusText = saved ? "Creature saved." : (Backend.creatureStore.errorString || "Could not save the creature.");
         if (saved) {
@@ -237,7 +239,7 @@ DmeDialog {
                         enabled: dialog.originalName.length > 0
                         variant: "danger"
                         onClicked: {
-                            const removed = Backend.creatureStore.removeCreature(dialog.originalName);
+                            const removed = Backend.creatureStore.removeCreature(dialog.originalName, dialog.originalIsNpc);
                             dialog.statusError = !removed;
                             dialog.statusText = removed ? "Creature removed." : "Could not remove the creature.";
                             dialog.clearEditor();

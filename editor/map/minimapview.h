@@ -52,6 +52,7 @@ private:
     MapMinimapService m_previewMinimap;
     quint32 m_previewSourceVersion=0;
     int m_pxPerTile = 1;
+    WheelSteps m_wheelSteps;
     quint32 m_paintedVer = 0;
     // View state captured for the repaint gate.
     double m_lastOx = -1e18, m_lastOy = -1e18;

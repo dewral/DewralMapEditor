@@ -93,6 +93,8 @@ public:
     bool hasCopiedServerAttributes() const { return !m_serverAttributesCopy.isEmpty(); }
 
     Q_INVOKABLE bool setServerAttributes(const QVariantMap &values);
+    /** Same as setServerAttributes() for the server item of any client item, selected or not. */
+    Q_INVOKABLE bool setServerAttributesForClient(int clientId, const QVariantMap &values);
     Q_INVOKABLE bool copyServerAttributes();
     Q_INVOKABLE bool pasteServerAttributes();
     Q_INVOKABLE bool createServerItem();
@@ -296,6 +298,13 @@ private:
     bool applyObject(ClientItem item);
     bool exportPngAt(const QString &filePath, bool sheet, int row);
     QImage renderObjectAt(bool sheet, int row, int category = -1);
+    /**
+     * Every frame, variant and layer of an object in the layout importObjectImage() reads back.
+     * Animations without variants, outfits aside, stay a horizontal strip.
+     */
+    QImage renderSheetAt(int row, int category);
+    /** Turns the 255, 0, 255 background of an imported image transparent. */
+    static void removeMagenta(QImage &image);
     QString previewForCategory(int category, int row, int frame, int pattern, int group, int layer) const;
     std::optional<ClientItem> m_objectCopy, m_patternsCopy, m_propertiesCopy;
     QVariantMap m_serverAttributesCopy;

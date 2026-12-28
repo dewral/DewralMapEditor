@@ -11,6 +11,24 @@ TestCase {
 
     QtObject { id: stub }
     QtObject {
+        id: tabbedDocuments
+        property var tabs: [{loaded: true, title: "first"}, {loaded: true, title: "second"}]
+        property int currentIndex: 0
+        readonly property var current: tabs[currentIndex]
+        signal autosaveFailed(string title, string error)
+        function indexOfPath(path) { return -1; }
+        function setCurrentProfileKey(key) {}
+        function newDocument() {
+            tabs = tabs.concat({loaded: false, title: "(new map)"});
+            currentIndex = tabs.length - 1;
+        }
+        function closeDocument(index) {
+            tabs = tabs.filter((tab, position) => position !== index);
+            currentIndex = Math.min(currentIndex, tabs.length - 1);
+            return false;
+        }
+    }
+    QtObject {
         id: prefs
         property string clientPathsJson: "{}"
         property string mapProfilesJson: "{}"
@@ -111,6 +129,22 @@ TestCase {
         verify(!calls.includes("load:first.otbm"));
         map.mapLoadFinished(false, "second.otbm", "stop");
         tryCompare(documents, "recoveringSession", false);
+    }
+
+    function test_failedOpenReturnsToPreviousMap() {
+        const originalDocuments = Backend.docMgr;
+        Backend.docMgr = tabbedDocuments;
+        Backend.otbmReader.loaded = true;
+        Backend.otbmReader.filePath = "first.otbm";
+        verify(documents.loadEverything("broken.otbm", "760"));
+        tryVerify(() => calls.includes("load:broken.otbm"));
+        compare(tabbedDocuments.tabs.length, 3);
+        map.mapLoadFinished(false, "broken.otbm", "Unexpected end of file");
+        const remaining = tabbedDocuments.tabs.map(tab => tab.title);
+        const current = tabbedDocuments.currentIndex;
+        Backend.docMgr = originalDocuments;
+        compare(remaining, ["first", "second"]);
+        compare(current, 0);
     }
 
     function test_duplicateOpenStartsOneDecoder() {

@@ -249,11 +249,10 @@ MapTerrainGenerator::Result MapTerrainGenerator::generate(
 
     QVector<double> sorted = heights;
     std::sort(sorted.begin(), sorted.end());
-    const int waterCoverage = settings.waterLevel == 0 ? 28 : settings.waterLevel;
     const qsizetype index = std::clamp<qsizetype>(
-        sorted.size() * waterCoverage / 100, 0, sorted.size() - 1);
+        sorted.size() * settings.waterLevel / 100, 0, sorted.size() - 1);
     const double waterThreshold = sorted[index];
-    result.resolvedWaterLevel = waterCoverage;
+    result.resolvedWaterLevel = settings.waterLevel;
 
     const double beachBand = settings.beachWidth == 0
         ? 0.0 : std::max(0.015, settings.beachWidth / 250.0);

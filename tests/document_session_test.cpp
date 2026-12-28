@@ -271,6 +271,22 @@ static bool testCloseDiscardsWeather()
     return manager.count() == 1;
 }
 
+/** The history length chosen in Preferences applies to maps opened before and after the choice. */
+static bool testUndoLimitCoversEveryMap()
+{
+    DocumentManager manager;
+    OtbmReader *opened = manager.current();
+    manager.setUndoLimit(2);
+    OtbmReader *later = manager.newDocument();
+    for (OtbmReader *document : {opened, later}) {
+        document->newMap(256, 256, 1098, 3, 57);
+        for (int x = 0; x < 5; ++x)
+            document->placeItem(x, 1, 7, 100, 0, false, true);
+        if (document->undoCount() != 2) return false;
+    }
+    return true;
+}
+
 int main(int argc, char **argv)
 {
     QCoreApplication app(argc, argv);
@@ -282,6 +298,7 @@ int main(int argc, char **argv)
              std::make_pair("future-mtime", testTimestamp(fixture.path() + "/future", false)),
              std::make_pair("equal-mtime", testTimestamp(fixture.path() + "/equal", true)),
              std::make_pair("close-weather", testCloseDiscardsWeather()),
+             std::make_pair("undo-limit", testUndoLimitCoversEveryMap()),
              std::make_pair("legacy", testLegacy(fixture.path() + "/legacy")),
              std::make_pair(
                  "migration-failure", DocumentRecoveryTest::migrationFailure(fixture.path() + "/failure"))}) {

@@ -239,6 +239,8 @@ QtObject {
         property QtObject current:QtObject {}
         function setCurrentProfileKey(key){currentProfileKey=key;}
         signal autosaveFailed(string title, string error)
+        property int undoLimit: 0
+        function setUndoLimit(limit) { undoLimit = limit }
         property int recoveryCount: 0
         property var recoveries: []
         function indexOfPath(path) { return -1; }
@@ -294,6 +296,8 @@ QtObject {
     property QtObject brushStore: QtObject {
         property int revision: 1
         signal brushesChanged()
+        signal saveFailed(string error)
+        function isPrefab(name) { return name === "Stone room" }
         function groundBrushNames() { return ["cave floor"] }
         function wallBrushNames() { return [] }
         function doodadBrushNames() { return ["rocks"] }
@@ -306,10 +310,10 @@ QtObject {
             return name === "Structures" ? [{name: "Stone room", lookid: 100}] : []
         }
         function prefabEdit(name) {
-            return {name: name, width: 4, height: 3,
+            return {name: name, palette: "Structures", width: 4, height: 3,
                     tiles: [{dx: 0, dy: 0, dz: 0, items: [100]}]}
         }
-        function deletePrefab(name) { brushesChanged() }
+        function deletePrefab(name) { brushesChanged(); return true }
     }
     property QtObject tilesetStore: QtObject {
         property int revision: 1
@@ -384,6 +388,11 @@ QtObject {
         }
         function setValuesForObject(category, objectId, values) { return true; }
         function setServerAttributes(values) { return true; }
+        property var serverCalls: []
+        function setServerAttributesForClient(clientId, values) {
+            serverCalls = serverCalls.concat([{clientId: clientId, values: values}]);
+            return true;
+        }
         function setTextureValue(group, field, value) { return true; }
         function setObjectBones(enabled, slot, x, y) {}
         function resetTextureEdit() {}

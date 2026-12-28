@@ -93,6 +93,7 @@ int main(int argc, char **argv)
     if (!require(document.description() == QStringLiteral("Background load test"),
                  "Adopted description differs")) return 1;
     if (!require(document.filePath() == path, "Adopted path differs")) return 1;
+    if (!require(!document.isDirty(), "A map that was only opened is marked as modified")) return 1;
     if (!require(document.tileAt(100, 120, 7) != nullptr,
                  "Adopted position index is invalid")) return 1;
 

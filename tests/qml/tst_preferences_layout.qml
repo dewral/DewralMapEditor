@@ -70,6 +70,16 @@ Item {
             verify(notice.text.indexOf("Restart DME to apply") < 0);
             dialog.close();
         }
+        function test_undoLimitAppliesToEveryMap() {
+            prefs.undoLimit = 1000;
+            const dialog = createTemporaryObject(dialogComponent, root);
+            const combo = findChild(dialog, "undoLimitCombo");
+            compare(combo.currentIndex, 2);
+            combo.currentIndex = 0;
+            combo.activated(0);
+            compare(prefs.undoLimit, 100);
+            compare(Backend.docMgr.undoLimit, 100);
+        }
         function test_pages_stay_above_footer_data() {
             return ["fluent-dark", "tibia-ui"].map(theme => ({tag: theme, theme: theme}));
         }

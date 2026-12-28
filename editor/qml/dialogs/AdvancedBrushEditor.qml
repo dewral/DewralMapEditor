@@ -22,7 +22,8 @@ DmeDialog {
     property bool dirty: false
     property var pendingAction: null
     property string pickerReturnKind: ""
-    readonly property var slotKeys: kind === "walls" ? ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16"] : ["n", "e", "s", "w", "cnw", "cne", "cse", "csw", "dnw", "dne", "dse", "dsw", "center"]
+    /** Carpet keys name the side where the carpet continues (see BrushStore::computeCarpetItem); slotLabels name the visible edge. */
+    readonly property var slotKeys: kind === "walls" ? ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16"] : ["s", "w", "n", "e", "cse", "csw", "cnw", "cne", "dse", "dsw", "dnw", "dne", "center"]
     readonly property var slotLabels: kind === "walls" ? ["0 · isolated", "1 · N", "2 · W", "3 · N+W", "4 · E", "5 · N+E", "6 · W+E", "7 · N+W+E", "8 · S", "9 · N+S", "10 · W+S", "11 · N+W+S", "12 · E+S", "13 · N+E+S", "14 · W+E+S", "15 · all", "16 · special"] : ["North", "East", "South", "West", "Outer NW", "Outer NE", "Outer SE", "Outer SW", "Inner NW", "Inner NE", "Inner SE", "Inner SW", "Center"]
     readonly property var currentAlt: (draft.alternates || [])[alternateIndex] || {
         singles: [],

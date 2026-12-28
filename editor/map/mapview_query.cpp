@@ -1,6 +1,7 @@
 
 #include "mapview.h"
 #include "mapview_p.h"
+#include "flooritems.h"
 #include "../preview/ingamepreviewscene.h"
 
 #include <QPainter>
@@ -105,43 +106,9 @@ QVector3D MapView::previewTransitionAt(int x, int y, int z, bool useItem) const
 {
     if (!m_otbm || !m_otb || z < 0 || z > 15) return QVector3D(x, y, -1);
     std::lock_guard<std::recursive_mutex> lock(m_dataMutex);
-    auto flagsAt = [&](int tx, int ty, int tz) {
-        uint32_t flags = 0;
-        const auto *tile = m_otbm->tileAt(tx, ty, tz);
-        if (tile)
-            for (const auto &item : tile->items) flags |= m_otb->floorChangeFlagsForServerId(item.server_id);
-        return flags;
-    };
-    const uint32_t flags = flagsAt(x, y, z);
-    constexpr uint32_t down = 1u << 8, north = 1u << 9, east = 1u << 10, south = 1u << 11, west = 1u << 12,
-                       southAlt = 1u << 13, eastAlt = 1u << 14;
-    bool ladder = false;
-    if (const auto *tile = m_otbm->tileAt(x, y, z)) {
-        for (const auto &item : tile->items) {
-            const QString name = m_otb->nameForServerId(item.server_id);
-            ladder |= name.contains(QStringLiteral("ladder"), Qt::CaseInsensitive);
-        }
-    }
-    if (!useItem && ladder && !(flags & down)) return QVector3D(x, y, -1);
-    if (!(flags & (down | north | east | south | west | southAlt | eastAlt)) && !(useItem && ladder))
-        return QVector3D(x, y, -1);
-    int tz = z + ((flags & down) ? 1 : -1);
-    if (tz < 0 || tz > 15) return QVector3D(x, y, -1);
-    const uint32_t directions = (flags & down) ? flagsAt(x, y, tz) : flags;
-    const int sign = (flags & down) ? -1 : 1;
-    int tx = x + sign * ((directions & east ? 1 : 0) - (directions & west ? 1 : 0));
-    int ty = y + sign * ((directions & south ? 1 : 0) - (directions & north ? 1 : 0));
-    if (directions & southAlt) ty += sign * 2;
-    if (directions & eastAlt) tx += sign * 2;
-    if (flags & down) {
-        if (flagsAt(x, y - 1, tz) & southAlt)
-            ty = y - 2;
-        else if (flagsAt(x - 1, y, tz) & eastAlt)
-            tx = x - 2;
-    }
-    // Scripted ladder actions conventionally land one tile south upstairs.
-    if (ladder && !(flags & (down | north | east | south | west | southAlt | eastAlt))) ++ty;
-    return isPreviewWalkable(tx, ty, tz) ? QVector3D(tx, ty, tz) : QVector3D(x, y, -1);
+    const auto tileAt = [this](int tx, int ty, int tz) { return m_otbm->tileAt(tx, ty, tz); };
+    const auto to = FloorItems(*m_otb).destination(tileAt, {x, y, z}, useItem);
+    return to && isPreviewWalkable(to->x, to->y, to->z) ? QVector3D(to->x, to->y, to->z) : QVector3D(x, y, -1);
 }
 
 bool MapView::isPreviewWalkable(int x, int y, int z) const

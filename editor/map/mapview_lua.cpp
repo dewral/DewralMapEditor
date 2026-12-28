@@ -127,7 +127,6 @@ QVariantMap MapView::setLuaPreview(const QVariantMap &patch, int x, int y, int z
     const QString error = prepareLuaPatch(patch, x, y, z, tiles);
     clearLuaPreview();
     if (!error.isEmpty()) return {{"success", false}, {"error", error}};
-    QSet<uint16_t> sprites;
     for (OtbmTile &tile : tiles) {
         const auto *existing = m_otbm->tileAt(tile.x, tile.y, tile.z);
         if (existing) {
@@ -141,6 +140,19 @@ QVariantMap MapView::setLuaPreview(const QVariantMap &patch, int x, int y, int z
             tile.creature_direction = existing->creature_direction;
             tile.spawn_radius = existing->spawn_radius;
         }
+    }
+    m_luaPreviewPatch = patch;
+    m_luaPreviewX = x;
+    m_luaPreviewY = y;
+    m_luaPreviewZ = z;
+    showPreviewTiles(tiles);
+    return {{"success", true}, {"tileCount", static_cast<int>(tiles.size())}};
+}
+
+void MapView::showPreviewTiles(const std::vector<OtbmTile> &tiles)
+{
+    QSet<uint16_t> sprites;
+    for (const OtbmTile &tile : tiles) {
         const quint64 key = selKey(tile.x, tile.y, tile.z);
         m_luaPreviewChunks[tile.z][chunkKey(floorDiv(tile.x, kChunkTiles), floorDiv(tile.y, kChunkTiles))]
             .append(key);
@@ -154,12 +166,8 @@ QVariantMap MapView::setLuaPreview(const QVariantMap &patch, int x, int y, int z
                 m_luaPreviewAnimationItems.insert(ci->id);
             }
         }
-        m_luaPreviewTiles.insert(key, std::move(tile));
+        m_luaPreviewTiles.insert(key, tile);
     }
-    m_luaPreviewPatch = patch;
-    m_luaPreviewX = x;
-    m_luaPreviewY = y;
-    m_luaPreviewZ = z;
     for (uint16_t id : sprites) ensureItemSprites(id);
 
     ++m_dataVersion;
@@ -167,7 +175,6 @@ QVariantMap MapView::setLuaPreview(const QVariantMap &patch, int x, int y, int z
     emit luaPreviewChanged();
     emit contentUpdated();
     update();
-    return {{"success", true}, {"tileCount", static_cast<int>(tiles.size())}};
 }
 
 void MapView::clearLuaPreview()

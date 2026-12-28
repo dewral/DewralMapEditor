@@ -222,6 +222,7 @@ Item {
             Component.onCompleted: {
                 setBrushStore(Backend.brushStore);
                 setCreatureStore(Backend.creatureStore);
+                Backend.aiConnection.setMapView(mapView);
             }
             onContextMenuRequested: (x, y) => {
                 mapArea.ctx = mapView.contextInfo();
@@ -261,6 +262,13 @@ Item {
             mapView: workspace.mapView
             session: workspace.proceduralBrushSession
             z: 4
+        }
+
+        AiProposalOverlay {
+            anchors.fill: parent
+            mapView: workspace.mapView
+            z: 7
+            onApplyFailed: message => workspace.app.showToast(message)
         }
 
         WeatherLayer {

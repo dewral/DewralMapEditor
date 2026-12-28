@@ -27,6 +27,37 @@ namespace {
 constexpr auto kDuration = "durationMs";
 constexpr auto kOperations = "operations";
 constexpr auto kTiles = "changedTiles";
+
+QString utcText(qint64 milliseconds)
+{
+    return QDateTime::fromMSecsSinceEpoch(milliseconds, QTimeZone::UTC).toString(Qt::ISODateWithMs);
+}
+
+qint64 utcMilliseconds(const QJsonObject &segment, const QString &key)
+{
+    return QDateTime::fromString(segment.value(key).toString(), Qt::ISODate).toMSecsSinceEpoch();
+}
+
+/** Shortens the recorded work from its end, or lengthens its last segment, to the given total. */
+QJsonArray segmentsLasting(QJsonArray segments, qint64 milliseconds)
+{
+    const auto length = [](const QJsonValue &segment) {
+        return utcMilliseconds(segment.toObject(), QStringLiteral("endedAt"))
+            - utcMilliseconds(segment.toObject(), QStringLiteral("startedAt"));
+    };
+    qint64 excess = -milliseconds;
+    for (const QJsonValue &segment : segments) excess += length(segment);
+    while (!segments.isEmpty() && excess >= length(segments.last())) {
+        excess -= length(segments.last());
+        segments.removeLast();
+    }
+    if (segments.isEmpty() || excess == 0) return segments;
+    QJsonObject last = segments.last().toObject();
+    last.insert(
+        QStringLiteral("endedAt"), utcText(utcMilliseconds(last, QStringLiteral("endedAt")) - excess));
+    segments.replace(segments.size() - 1, last);
+    return segments;
+}
 }
 
 WorkTimerService::WorkTimerService(
@@ -204,12 +235,8 @@ qint64 WorkTimerService::statisticsSeconds(const QString &scope) const
         const QJsonArray segments = session.value(QStringLiteral("segments")).toArray();
         for (const QJsonValue &entry : segments) {
             const QJsonObject segment = entry.toObject();
-            const qint64 start
-                = QDateTime::fromString(segment.value(QStringLiteral("startedAt")).toString(), Qt::ISODate)
-                      .toMSecsSinceEpoch();
-            const qint64 end
-                = QDateTime::fromString(segment.value(QStringLiteral("endedAt")).toString(), Qt::ISODate)
-                      .toMSecsSinceEpoch();
+            const qint64 start = utcMilliseconds(segment, QStringLiteral("startedAt"));
+            const qint64 end = utcMilliseconds(segment, QStringLiteral("endedAt"));
             value += qMax<qint64>(0, qMin(end, rangeEnd) - qMax(start, rangeStart));
         }
         if (includeRunning && running())
@@ -400,12 +427,8 @@ void WorkTimerService::pauseAt(qint64 timestampMs, const QString &reason)
     if (!running()) return;
     QJsonArray segments = m_active.value(QStringLiteral("segments")).toArray();
     segments.append(QJsonObject{
-        {QStringLiteral("startedAt"),
-            QDateTime::fromMSecsSinceEpoch(m_resumeUtcMs, QTimeZone::UTC).toString(Qt::ISODateWithMs)},
-        {QStringLiteral("endedAt"),
-            QDateTime::fromMSecsSinceEpoch(
-                m_resumeUtcMs + qMax<qint64>(0, timestampMs - m_resumeMs), QTimeZone::UTC)
-                .toString(Qt::ISODateWithMs)}});
+        {QStringLiteral("startedAt"), utcText(m_resumeUtcMs)},
+        {QStringLiteral("endedAt"), utcText(m_resumeUtcMs + qMax<qint64>(0, timestampMs - m_resumeMs))}});
     m_active.insert(QStringLiteral("segments"), segments);
     m_accumulatedMs += qMax<qint64>(0, timestampMs - m_resumeMs);
     captureMetrics();
@@ -474,7 +497,10 @@ bool WorkTimerService::updateSession(
         if (session.value(QStringLiteral("id")).toString() != id) continue;
         session.insert(QStringLiteral("task"), task.trimmed());
         session.insert(QStringLiteral("note"), note.trimmed());
-        session.insert(QLatin1String(kDuration), qMax<qint64>(0, durationSeconds) * 1000);
+        const qint64 duration = qMax<qint64>(0, durationSeconds) * 1000;
+        session.insert(QLatin1String(kDuration), duration);
+        session.insert(QStringLiteral("segments"),
+            segmentsLasting(session.value(QStringLiteral("segments")).toArray(), duration));
         save();
         emit historyChanged();
         emit timerChanged();

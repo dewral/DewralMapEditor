@@ -203,6 +203,41 @@ void WeatherPreviewItem::configureFog()
 }
 
 namespace {
+/**
+ * Region of the tiles in `area` accepted by `exposed`. Rows with the same runs share rectangles and
+ * the region is built once, so the cost grows with the tile count and not with the region's complexity.
+ */
+template <typename Predicate> QRegion regionOfTiles(const QRect &area, Predicate exposed)
+{
+    QList<QRect> rects;
+    qsizetype bandStart = 0;
+    for (int y = area.top(); y <= area.bottom(); ++y) {
+        QList<QRect> row;
+        for (int x = area.left(); x <= area.right(); ++x) {
+            if (!exposed(x, y)) continue;
+            if (!row.isEmpty() && row.constLast().right() == x - 1)
+                row.last().setRight(x);
+            else
+                row.append(QRect(x, y, 1, 1));
+        }
+        const bool sameRuns = !row.isEmpty()
+            && std::equal(row.cbegin(), row.cend(), rects.cbegin() + bandStart, rects.cend(),
+                [y](const QRect &run, const QRect &above) {
+                    return above.bottom() == y - 1 && above.left() == run.left()
+                        && above.right() == run.right();
+                });
+        if (sameRuns) {
+            for (qsizetype i = bandStart; i < rects.size(); ++i) rects[i].setBottom(y);
+        } else {
+            bandStart = rects.size();
+            rects.append(row);
+        }
+    }
+    QRegion region;
+    region.setRects(rects);
+    return region;
+}
+
 class FogNode final : public QSGNode {
 public:
     QSGTexture *textures[3]{};
@@ -297,14 +332,9 @@ QSGNode *WeatherPreviewItem::updatePaintNode(QSGNode *old, UpdatePaintNodeData *
     if (m_options.levels[3] > 0 && window()) {
         fog->recolor(window(), QColor(m_configuration.value("fogColor", "#D5E2E8").toString()));
         if (m_fogMaskDirty) {
-            m_fogMask = QRegion();
-            const int x0 = int(std::floor(m_x)), y0 = int(std::floor(m_y));
-            const int x1 = int(std::ceil(m_x + width() / m_scale)),
-                      y1 = int(std::ceil(m_y + height() / m_scale));
-            if (qint64(x1 - x0) * (y1 - y0) <= 16384)
-                for (int y = y0; y < y1; ++y)
-                    for (int x = x0; x < x1; ++x)
-                        if (fogExposed(x, y)) m_fogMask |= QRect(x, y, 1, 1);
+            const QRect visibleTiles
+                = QRectF(m_x, m_y, width() / m_scale, height() / m_scale).toAlignedRect();
+            m_fogMask = regionOfTiles(visibleTiles, [this](int x, int y) { return fogExposed(x, y); });
             m_fogMaskDirty = false;
         }
         for (const auto &p : m_fog.patches()) {

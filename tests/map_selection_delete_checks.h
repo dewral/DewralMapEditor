@@ -50,6 +50,78 @@ static bool testSpawnMarksPerFloor(OtbReader &otb, DatReader &dat, SprReader &sp
     return require(marksVisible(8) && !marksVisible(7), "The spawn marker appeared on the wrong floor");
 }
 
+/** Undo and redo must move the spawn markers, and animation or selection must not relight the map. */
+static bool testHistoryKeepsMarksAndLight(OtbReader &otb, DatReader &dat, SprReader &spr)
+{
+    OtbmReader map;
+    if (!map.newMap(1024, 1024, 860, 2, 22)) return false;
+    for (int x = 100; x <= 102; ++x)
+        if (!map.placeItem(x, 100, 7, 1000, 0, false, true)) return false;
+
+    class SelectionView : public MapView {
+    public:
+        using MapView::mousePressEvent;
+        using MapView::mouseReleaseEvent;
+    } view;
+
+    view.setOtb(&otb);
+    view.setDat(&dat);
+    view.setSpr(&spr);
+    view.setOtbm(&map);
+    view.setSize({320, 320});
+    view.setTileSize(32);
+    view.centerOnPosition(100, 100, 7);
+    view.setShowSpawns(true);
+    const auto marks = [&view] {
+        std::vector<float> plain;
+        std::vector<float> selected;
+        view.renderCollectSpawnMarkInstances(plain, selected);
+        return plain;
+    };
+    const auto noMarks = marks();
+    if (!require(noMarks.empty(), "The empty map has spawn markers")) return false;
+
+    map.beginUndoGroup();
+    map.setSpawnAt(100, 100, 7, 4);
+    map.endUndoGroup();
+    view.undo();
+    if (!require(marks().empty(), "Undo left a spawn marker")) return false;
+    view.redo();
+    const auto oneSpawn = marks();
+    if (!require(!oneSpawn.empty(), "Redo did not restore the spawn marker")) return false;
+
+    map.beginUndoGroup();
+    map.setSpawnAt(100, 100, 7, 2);
+    map.endUndoGroup();
+    view.undo();
+    if (!require(marks() == oneSpawn, "Undo did not restore the spawn radius")) return false;
+    view.redo();
+    if (!require(marks() != oneSpawn, "Redo did not restore the changed spawn radius")) return false;
+    view.undo();
+
+    const quint64 overlays = view.renderMetadataOverlayVersion();
+    view.placeItemOnFloor(101, 100, 7, 1001);
+    const quint64 edited = view.renderLightVersion();
+    view.undo();
+    if (!require(marks() == oneSpawn, "Undoing an item moved the spawn markers")) return false;
+    if (!require(view.renderLightVersion() != edited && view.renderMetadataOverlayVersion() != overlays,
+            "Undo did not refresh the light and the overlays"))
+        return false;
+
+    const quint64 light = view.renderLightVersion();
+    const quint64 content = view.renderContentVersion();
+    view.setSelectionMode(true);
+    const QPointF point(
+        (101.5 - view.renderOriginX()) * view.tileSize(), (100.5 - view.renderOriginY()) * view.tileSize());
+    QMouseEvent press(QEvent::MouseButtonPress, point, point, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+    view.mousePressEvent(&press);
+    QMouseEvent release(
+        QEvent::MouseButtonRelease, point, point, Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+    view.mouseReleaseEvent(&release);
+    return require(view.renderContentVersion() != content && view.renderLightVersion() == light,
+        "Selecting tiles must redraw the map without relighting it");
+}
+
 static bool testSelectionDelete(OtbReader &otb, DatReader &dat, SprReader &spr)
 {
     OtbmReader map;

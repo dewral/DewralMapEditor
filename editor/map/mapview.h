@@ -533,6 +533,8 @@ public:
     void renderTakeDirtyChunks(QVector<QPair<int, quint64>> &out);
 
     quint64 renderContentVersion() const;
+    /** Content version for the light grid: animation and selection changes leave it alone. */
+    quint64 renderLightVersion() const;
     quint64 renderMetadataOverlayVersion() const;
     quint64 renderPointerOverlayVersion() const;
 
@@ -1089,9 +1091,19 @@ private:
         clearTerrainPreview();
         clearDungeonPreview();
         refreshSelectionTint();
-        ++m_dataVersion;
+        markAppearanceChanged();
         emit selectionChanged();
     }
+
+    /** Bumps the content version for a change that cannot move, add or remove a light. */
+    void markAppearanceChanged()
+    {
+        ++m_dataVersion;
+        ++m_appearanceVersion;
+    }
+
+    /** Drops the spawn index if undo or redo changed a spawn center; keeps it otherwise. */
+    void refreshSpawnIndexAfterHistory();
     void invalidateSpawnIndex() {
         m_spawnIndex.invalidate();
         ++m_metadataOverlayVersion;
@@ -1467,6 +1479,7 @@ private:
     bool m_atlasBuilding = false;
     bool m_refreshCreaturesAfterAtlas = false;
     int m_dataVersion = 0;
+    int m_appearanceVersion = 0;
     quint32 m_metadataOverlayVersion = 0;
     mutable quint64 m_zoneLabelCacheVersion = ~quint64(0);
     mutable QHash<quint64, int> m_zoneLabelRegions;

@@ -174,10 +174,10 @@ void MapView::undo()
     {
         std::lock_guard<std::recursive_mutex> dlk(m_dataMutex);
         ok = m_otbm && m_otbm->undo();
+        if (ok) refreshSpawnIndexAfterHistory();
     }
     if (ok) {
         if (!m_selectionController.entities.isEmpty()) clearSelection();
-        invalidateSpawnIndex();
         emit contentUpdated(); update();
     }
 }
@@ -188,12 +188,23 @@ void MapView::redo()
     {
         std::lock_guard<std::recursive_mutex> dlk(m_dataMutex);
         ok = m_otbm && m_otbm->redo();
+        if (ok) refreshSpawnIndexAfterHistory();
     }
     if (ok) {
         if (!m_selectionController.entities.isEmpty()) clearSelection();
-        invalidateSpawnIndex();
         emit contentUpdated(); update();
     }
+}
+
+void MapView::refreshSpawnIndexAfterHistory()
+{
+    // House exits are restored without touching a tile, so overlays always refresh.
+    ++m_metadataOverlayVersion;
+    const auto radiusAt = [this](int x, int y, int z) {
+        const OtbmTile *tile = m_otbm->tileAt(x, y, z);
+        return tile ? tile->spawn_radius : 0;
+    };
+    if (!m_spawnIndex.matches(m_otbm->lastAffected(), radiusAt)) m_spawnIndex.invalidate();
 }
 
 void MapView::refreshUndoRedoTilesLocked()

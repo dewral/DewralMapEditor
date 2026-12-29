@@ -28,6 +28,17 @@ correction matrix; sampling the cached render target additionally accounts
 for framebuffer orientation. The map output stays opaque when composed
 by Qt Quick.
 
+## Light grid
+
+- Each light writes only the cells inside its radius. The cost follows the lit
+  area, not the grid size times the number of lights.
+- The editor grid covers the scene cache margin and moves in 16-tile steps, so
+  panning reuses the grid and the cached scene. The in-game preview keeps a grid
+  of its viewport, because the walking creature relights it every frame.
+- The grid follows `renderLightVersion()`. Animation and selection changes go
+  through `markAppearanceChanged()` and leave it alone. Every other content
+  change relights the map, which is the safe default for new code.
+
 ## Atlas and resource lifetime
 
 Each viewport owns its GPU atlas. A preview in another window never receives

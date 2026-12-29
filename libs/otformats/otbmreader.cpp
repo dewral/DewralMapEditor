@@ -69,9 +69,7 @@ OtbmItemExtra &OtbmItemExtra::operator=(const OtbmItemExtra &other)
 namespace {
 
 struct NodeWriter {
-    explicit NodeWriter(QIODevice *device) : m_device(device) {
-        m_buffer.reserve(64 * 1024);
-    }
+    explicit NodeWriter(QIODevice *device) : m_device(device) { }
 
     ~NodeWriter() { flush(); }
 
@@ -84,8 +82,8 @@ struct NodeWriter {
 
     void raw(uint8_t b) {
         if (!m_ok) return;
-        m_buffer.append(static_cast<char>(b));
-        if (m_buffer.size() >= 64 * 1024) flush();
+        m_buffer[m_used++] = static_cast<char>(b);
+        if (m_used == m_buffer.size()) flush();
     }
     void data(uint8_t b) {
         if (b == 0xFD || b == 0xFE || b == 0xFF) raw(0xFD);
@@ -111,18 +109,19 @@ struct NodeWriter {
 
 private:
     bool flush() {
-        if (!m_ok || m_buffer.isEmpty()) return m_ok;
-        const qint64 size = m_buffer.size();
-        if (!m_device || m_device->write(m_buffer.constData(), size) != size) {
+        if (!m_ok || m_used == 0) return m_ok;
+        const qint64 size = static_cast<qint64>(m_used);
+        if (!m_device || m_device->write(m_buffer.data(), size) != size) {
             m_ok = false;
             return false;
         }
-        m_buffer.clear();
+        m_used = 0;
         return true;
     }
 
     QIODevice *m_device = nullptr;
-    QByteArray m_buffer;
+    std::vector<char> m_buffer = std::vector<char>(64 * 1024);
+    size_t m_used = 0;
     QString m_error;
     bool m_ok = true;
 };

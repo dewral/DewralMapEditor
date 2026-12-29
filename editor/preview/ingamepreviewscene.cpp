@@ -20,6 +20,12 @@ int category(const ClientItem *t)
            : t->has(ClientProperty::Top)    ? 4
                                             : 2;
 }
+/** Packs an item appearance into one key: patterns and frames are 8-bit in the client data. */
+quint64 itemImageKey(quint16 id, int patternX, int patternY, int patternZ, int phase)
+{
+    return quint64(id) | quint64(quint8(patternX)) << 16 | quint64(quint8(patternY)) << 24
+        | quint64(quint8(patternZ)) << 32 | quint64(quint8(phase)) << 40;
+}
 } // namespace
 IngamePreviewScene::IngamePreviewScene()
 {
@@ -76,8 +82,8 @@ QImage IngamePreviewScene::itemImage(MapView *source, const OtbmMapItem &item, c
         py = 0;
     }
     const int phase = t.animationFrameAt(quint64(std::max<qint64>(0, time)));
-    const QString key = QString("i/%1/%2/%3/%4/%5").arg(t.id).arg(px).arg(py).arg(pz).arg(phase);
-    if (const auto *cached = m_images.object(key))
+    const quint64 key = itemImageKey(t.id, px, py, pz, phase);
+    if (const auto *cached = m_itemImages.object(key))
         return *cached;
     const int w = std::max<int>(1, t.width), h = std::max<int>(1, t.height);
     QImage image(w * 32, h * 32, QImage::Format_ARGB32);
@@ -98,7 +104,7 @@ QImage IngamePreviewScene::itemImage(MapView *source, const OtbmMapItem &item, c
                     painter.drawImage((w - 1 - xx) * 32, (h - 1 - yy) * 32, sprite->image);
             }
     painter.end();
-    m_images.insert(key, new QImage(image));
+    m_itemImages.insert(key, new QImage(image));
     return image;
 }
 QImage IngamePreviewScene::outfitImage(MapView *source, int look, int direction, int phase,
@@ -284,8 +290,16 @@ IngamePreviewFrame IngamePreviewScene::build(MapView *source, const IngamePrevie
             return;
         radius = std::min(radius, 32);
         const auto rgb = color8(color);
-        for (int y = 0; y < lightH; ++y)
-            for (int x = 0; x < lightW; ++x)
+        const double column = point.x() / 32 - 0.5 - frame.lightOrigin.x();
+        const double row = point.y() / 32 - 0.5 - frame.lightOrigin.y();
+        const int firstX = std::max(0, int(std::floor(column - radius)));
+        const int lastX = std::min(lightW - 1, int(std::ceil(column + radius)));
+        const int firstY = std::max(0, int(std::floor(row - radius)));
+        const int lastY = std::min(lightH - 1, int(std::ceil(row + radius)));
+        for (int y = firstY; y <= lastY; ++y)
+        {
+            QRgb *line = reinterpret_cast<QRgb *>(frame.light.scanLine(y));
+            for (int x = firstX; x <= lastX; ++x)
             {
                 const double influence = qBound(
                     0.0,
@@ -294,12 +308,11 @@ IngamePreviewFrame IngamePreviewScene::build(MapView *source, const IngamePrevie
                     1.0);
                 if (influence <= 0)
                     continue;
-                const auto old = frame.light.pixelColor(x, y);
-                frame.light.setPixelColor(x, y,
-                                          QColor(std::max(old.red(), int(rgb.red() * influence)),
-                                                 std::max(old.green(), int(rgb.green() * influence)),
-                                                 std::max(old.blue(), int(rgb.blue() * influence))));
+                line[x] = qRgb(std::max(qRed(line[x]), int(rgb.red() * influence)),
+                               std::max(qGreen(line[x]), int(rgb.green() * influence)),
+                               std::max(qBlue(line[x]), int(rgb.blue() * influence)));
             }
+        }
     };
     // Classic clients place walking actors on the south/east-most crossed tile.
     const int actorX = std::max(s.x, int(std::ceil(s.visualX))),

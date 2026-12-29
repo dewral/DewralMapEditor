@@ -196,7 +196,7 @@ void MapView::animTick()
     }
     if (invalidated) m_chunkStore.cacheVersion().fetch_add(1, std::memory_order_relaxed);
     // Includes detached previews and Lua previews, even outside the editor view.
-    ++m_dataVersion;
+    markAppearanceChanged();
     emit contentUpdated();
     update();
 }

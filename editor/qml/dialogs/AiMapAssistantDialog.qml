@@ -64,7 +64,7 @@ DmeDialog {
                 id: prompt
                 anchors.fill: parent
                 anchors.margins: 5
-                placeholderText: "Np. mała piaszczysta wyspa z trawiastym środkiem i nieregularnym brzegiem"
+                placeholderText: "e.g. a small sandy island with a grassy center and an irregular coastline"
                 wrapMode: TextEdit.Wrap
                 color: (("#d0d0d0"))
                 placeholderTextColor: "#777"

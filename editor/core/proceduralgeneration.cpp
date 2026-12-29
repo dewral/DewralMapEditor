@@ -292,7 +292,7 @@ Analysis analyze(const QVariantMap &model, const QVariantMap &context, const Can
     if (focusId) a.focus = surfaceFor(focusId, a.metadata);
     if (a.focus.isEmpty() || !counts.contains(a.focus)) {
         a.error
-            = "Wzorzec nie zawiera rozpoznanego przechodniego wnętrza. Zaznacz podłoże razem ze ścianami.";
+            = "Style does not contain a recognized walkable interior. Select the ground together with its walls.";
         return a;
     }
     QSet<int> interiorDetails, boundaryDetails;
@@ -416,7 +416,7 @@ Analysis analyze(const QVariantMap &model, const QVariantMap &context, const Can
             }
         }
     if (!a.complete) {
-        a.error = "Brak pełnego sąsiedztwa RAW 3×3. Zaznacz większy fragment.";
+        a.error = "Missing a full 3×3 RAW neighborhood. Select a larger fragment.";
         return a;
     }
     QVariantList coverage;
@@ -608,8 +608,8 @@ GenerationResult generateProcedural(
             // Outside context that has no learned wall stack needs no write. Inside geometry is mandatory.
             if (!inside && a.edgeIds.isEmpty()) continue;
             return fail(
-                QString("Wzorzec nie ma pasującej %1 (kod %2). Dodaj przykład tego narożnika lub brzegu.")
-                    .arg(inside ? "granicy wnętrza" : "zewnętrznej ściany")
+                QString("Style has no matching %1 (code %2). Add an example of this corner or edge.")
+                    .arg(inside ? "interior border" : "outer wall")
                     .arg(shape),
                 k);
         }
@@ -631,12 +631,12 @@ GenerationResult generateProcedural(
                 }
             }
             if (!found)
-                return fail("Brak przechodniego wariantu w maksymalnie 8 próbach. Poszerz przejście.", k);
+                return fail("No walkable variant found within 8 attempts. Widen the passage.", k);
         }
         const auto &p = pool[chosen];
         QString oldSurface = surfaceAt(k);
         if (!target.contains(k) && !oldSurface.isEmpty() && !a.surfaces.contains(oldSurface))
-            return fail("Nieznane połączenie terenu. Dodaj przykład obu stron przejścia.", k);
+            return fail("Unknown terrain transition. Add an example showing both sides of the transition.", k);
         QVariantList items = p.items;
         if (!target.contains(k)) {
             // Halo changes only learned edge pieces; ground and authored details stay intact.
@@ -657,7 +657,7 @@ GenerationResult generateProcedural(
                         .value("blocked")
                         .toBool())
                     return fail(
-                        "Przejście dotyka ściany. Poszerz pędzel albo dodaj wzorzec wąskiego przejścia.", k);
+                        "Passage touches a wall. Widen the brush or add an example of a narrow passage.", k);
         output[k] = {{"x", px(k)}, {"y", py(k)}, {"z", floor}, {"items", items}};
         if (target.contains(k)) {
             int band = 4;

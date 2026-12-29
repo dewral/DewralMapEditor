@@ -375,7 +375,7 @@ static bool testMidhemBrush(const QStringList &args)
     const int beforeMissing = map.itemCount();
     auto missing = view.setGenerationPreview(patch, view.generationRevision());
     if (missing.value("success").toBool() || map.itemCount() != beforeMissing ||
-        !missing.value("error").toString().contains("Wzorzec"))
+        !missing.value("error").toString().contains("Style"))
     {
         qCritical() << "Unknown custom coastline was silently accepted" << missing;
         return false;

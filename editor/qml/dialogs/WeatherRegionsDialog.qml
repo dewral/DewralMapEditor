@@ -18,7 +18,7 @@ DmeDialog {
     property string timedSmokeState: ""
     readonly property bool testing: regionLayer.testingMap
     readonly property color fg: "#e0e0e0"
-    title: "Pogoda — strefy i test na mapie"
+    title: "Weather — Regions & Map Test"
     parent: Controls.Overlay.overlay
     modal: false
     dim: false
@@ -231,13 +231,13 @@ DmeDialog {
     }
     FileDialog {
         id: importer
-        title: "Importuj pogodę"
+        title: "Import weather"
         nameFilters: ["Weather JSON (*.json)"]
         onAccepted: dialog.document.importFile(selectedFile.toString())
     }
     FileDialog {
         id: exporter
-        title: "Eksportuj pogodę serwera"
+        title: "Export server weather"
         fileMode: FileDialog.SaveFile
         defaultSuffix: "json"
         nameFilters: ["Weather JSON (*.json)"]
@@ -246,7 +246,7 @@ DmeDialog {
     FolderDialog {
         id: packageFolder
         property bool migrate: false
-        title: migrate ? "Kopia mapy: przenieś pogodę do stref" : "Eksport pakietu serwera"
+        title: migrate ? "Map copy: migrate weather to zones" : "Export server package"
         onAccepted: dialog.document.exportPackage(selectedFolder.toString(), migrate)
     }
     contentItem: Controls.ScrollView {
@@ -258,7 +258,7 @@ DmeDialog {
             spacing: 10
             DmeComboBox {
                 width: parent.width
-                model: ["Pogoda namalowanej strefy", "Test pogody na całej mapie"]
+                model: ["Painted region weather", "Test weather across entire map"]
                 currentIndex: dialog.testing ? 1 : 0
                 onActivated: index => dialog.setMode(index === 1)
             }
@@ -266,7 +266,7 @@ DmeDialog {
                 width: parent.width
                 wrapMode: Text.WordWrap
                 color: dialog.fg
-                text: dialog.testing ? "Test lokalny, jak w Map weather. Suwaki zmieniają pogodę na całej mapie. Żadna definicja strefy nie jest zapisywana." : "Narysuj strefę, a potem ustaw jej pogodę i czas. Suwaki pokazują efekt bezpośrednio na namalowanym obszarze mapy."
+                text: dialog.testing ? "Local test, like Map weather. Sliders change weather across the entire map. No region definition is saved." : "Paint a region, then configure its weather and duration. Sliders preview the effect directly on the painted map area."
             }
             Column {
                 visible: !dialog.testing
@@ -275,7 +275,7 @@ DmeDialog {
                 DmeComboBox {
                     objectName: "weatherRegionPicker"
                     width: parent.width
-                    model: dialog.document ? dialog.document.regions.map(r => (r.zoneId ? "#" + r.zoneId + " · " : "") + r.name + " (" + (r.tileCount || 0) + " kafelków)") : []
+                    model: dialog.document ? dialog.document.regions.map(r => (r.zoneId ? "#" + r.zoneId + " · " : "") + r.name + " (" + (r.tileCount || 0) + " tiles)") : []
                     currentIndex: dialog.document ? dialog.document.regions.findIndex(r => r.id === dialog.document.selectedId) : -1
                     onActivated: index => dialog.document.selectedId = dialog.document.regions[index].id
                 }
@@ -284,10 +284,10 @@ DmeDialog {
                     DmeTextField {
                         id: newName
                         width: 250
-                        placeholderText: "Nazwa nowej strefy"
+                        placeholderText: "New region name"
                     }
                     DmeButton {
-                        text: "Dodaj strefę"
+                        text: "Add region"
                         width: 150
                         enabled: !!dialog.document && dialog.document.path.length > 0
                         onClicked: dialog.document.createRegion("region_" + Date.now(), newName.text)
@@ -297,7 +297,7 @@ DmeDialog {
                     spacing: 8
                     DmeComboBox {
                         width: 185
-                        model: ["Kwadrat", "Koło", "Prostokąt", "Gumka"]
+                        model: ["Square", "Circle", "Rectangle", "Eraser"]
                         currentIndex: 0
                         onActivated: index => dialog.regionLayer.tool = ["square", "circle", "rectangle", "erase"][index]
                     }
@@ -309,7 +309,7 @@ DmeDialog {
                         onValueModified: dialog.regionLayer.radius = value
                     }
                     DmeButton {
-                        text: "Rysuj strefę"
+                        text: "Paint region"
                         width: 140
                         enabled: !!dialog.document && dialog.document.selectedId.length > 0
                         onClicked: {
@@ -324,7 +324,7 @@ DmeDialog {
                     delegate: DmeButton {
                         required property var modelData
                         width: parent.width
-                        text: "Obszar · piętro " + modelData.floor + " · " + modelData.tiles + " kafelków — przejdź"
+                        text: "Area · floor " + modelData.floor + " · " + modelData.tiles + " tiles — go to"
                         onClicked: dialog.mapView.centerOnTile(modelData.x, modelData.y, modelData.floor)
                     }
                 }
@@ -332,7 +332,7 @@ DmeDialog {
                     width: parent.width
                     wrapMode: Text.WordWrap
                     color: dialog.fg
-                    text: "Ctrl wymazuje, Shift rysuje prostokąt, Escape kończy rysowanie. Pogoda jest widoczna na wybranej strefie także podczas rysowania."
+                    text: "Ctrl erases, Shift draws a rectangle, Escape finishes painting. Weather remains visible on the selected region while painting."
                 }
             }
             WeatherControls {
@@ -341,7 +341,7 @@ DmeDialog {
                 settings: dialog.testing ? dialog.mapSettings : draft
                 enabled: dialog.testing || (!!dialog.document && dialog.document.selectedId.length > 0)
                 showRoofs: dialog.testing
-                enabledLabel: dialog.testing ? "Włącz test pogody" : "Podgląd pogody strefy"
+                enabledLabel: dialog.testing ? "Enable weather test" : "Preview region weather"
                 onMixChanged: dialog.testChanged()
             }
             Column {
@@ -352,7 +352,7 @@ DmeDialog {
                     width: parent.width
                     wrapMode: Text.WordWrap
                     color: dialog.fg
-                    text: "Czas trwania na serwerze (sekundy): minimum / maksimum. Dla dokładnego czasu ustaw obie wartości tak samo."
+                    text: "Server duration (seconds): minimum / maximum. Set both values equal for an exact duration."
                 }
                 Row {
                     spacing: 8
@@ -372,7 +372,7 @@ DmeDialog {
                     }
                 }
                 DmeCheckBox {
-                    text: "Po tym czasie wyłącz efekty"
+                    text: "Turn off effects after this duration"
                     checked: dialog.stopAfter
                     onClicked: dialog.stopAfter = !checked
                 }
@@ -380,18 +380,18 @@ DmeDialog {
                     width: parent.width
                     wrapMode: Text.WordWrap
                     color: dialog.fg
-                    text: dialog.stopAfter ? "Po upływie czasu klimat przejdzie na pogodę bez efektów." : "Pogoda pozostanie włączona. Czas nie wyłącza efektów bez zaznaczenia opcji powyżej."
+                    text: dialog.stopAfter ? "After the duration elapses, the climate transitions to clear weather." : "Weather stays active. Duration does not disable effects unless the option above is checked."
                 }
                 Row {
                     spacing: 8
                     DmeButton {
-                        text: "Zapisz pogodę strefy"
+                        text: "Save region weather"
                         width: 210
                         enabled: !!dialog.document && dialog.document.selectedId.length > 0
                         onClicked: dialog.saveWeather()
                     }
                     DmeButton {
-                        text: "Pokaż na mapie"
+                        text: "Show on map"
                         width: 170
                         onClicked: {
                             dialog.updatePreview();
@@ -402,12 +402,12 @@ DmeDialog {
                 Row {
                     spacing: 8
                     DmeButton {
-                        text: "Przywróć zapisane"
+                        text: "Revert saved"
                         width: 180
                         onClicked: dialog.loadDraft(true)
                     }
                     DmeButton {
-                        text: "Użyj globalnej pogody"
+                        text: "Use global weather"
                         width: 200
                         enabled: !!dialog.document && dialog.document.selectedId.length > 0
                         onClicked: dialog.document.applyRegion({
@@ -418,25 +418,25 @@ DmeDialog {
                 Row {
                     spacing: 8
                     DmeButton {
-                        text: "Cofnij ustawienia"
+                        text: "Undo settings"
                         width: 145
                         enabled: !!dialog.document && dialog.document.canUndo
                         onClicked: dialog.document.undo()
                     }
                     DmeButton {
-                        text: "Ponów ustawienia"
+                        text: "Redo settings"
                         width: 145
                         enabled: !!dialog.document && dialog.document.canRedo
                         onClicked: dialog.document.redo()
                     }
                     DmeCheckBox {
-                        text: "Kolor stref"
+                        text: "Region colors"
                         checked: dialog.regionLayer.showRegions
                         onClicked: dialog.regionLayer.showRegions = !checked
                     }
                 }
                 DmeCheckBox {
-                    text: "Dodatkowe właściwości strefy"
+                    text: "Additional region properties"
                     checked: dialog.propertiesAdvanced
                     onClicked: dialog.propertiesAdvanced = !checked
                 }
@@ -447,12 +447,12 @@ DmeDialog {
                     DmeTextField {
                         id: regionName
                         width: parent.width
-                        placeholderText: "Nazwa strefy"
+                        placeholderText: "Region name"
                     }
                     Row {
                         spacing: 8
                         Text {
-                            text: "Priorytet"
+                            text: "Priority"
                             color: dialog.fg
                         }
                         DmeSpinBox {
@@ -465,18 +465,18 @@ DmeDialog {
                     }
                     DmeCheckBox {
                         id: indoorFog
-                        text: "Mgła we wnętrzach i pod ziemią"
+                        text: "Fog indoors and underground"
                         onClicked: checked = !checked
                     }
                     DmeCheckBox {
                         id: indoorFlies
-                        text: "Świetliki we wnętrzach i pod ziemią"
+                        text: "Fireflies indoors and underground"
                         onClicked: checked = !checked
                     }
                     Row {
                         spacing: 8
                         DmeButton {
-                            text: "Zapisz właściwości"
+                            text: "Save properties"
                             width: 190
                             onClicked: dialog.document.applyRegion({
                                 name: regionName.text,
@@ -486,7 +486,7 @@ DmeDialog {
                             })
                         }
                         DmeButton {
-                            text: "Usuń strefę"
+                            text: "Delete region"
                             width: 140
                             onClicked: dialog.document.removeSelected()
                         }
@@ -500,7 +500,7 @@ DmeDialog {
                 Row {
                     spacing: 8
                     Text {
-                        text: "Czas testu (sekundy)"
+                        text: "Test duration (seconds)"
                         color: dialog.fg
                         anchors.verticalCenter: parent.verticalCenter
                     }
@@ -513,19 +513,19 @@ DmeDialog {
                     }
                 }
                 DmeCheckBox {
-                    text: "Zatrzymaj po tym czasie"
+                    text: "Stop after this duration"
                     checked: dialog.autoStopTest
                     onClicked: dialog.autoStopTest = !checked
                 }
                 Row {
                     spacing: 8
                     DmeButton {
-                        text: "Uruchom test"
+                        text: "Start test"
                         width: 150
                         onClicked: dialog.startTest()
                     }
                     DmeButton {
-                        text: "Zatrzymaj test"
+                        text: "Stop test"
                         width: 150
                         onClicked: dialog.stopTest()
                     }
@@ -540,7 +540,7 @@ DmeDialog {
                     onClicked: importer.open()
                 }
                 DmeButton {
-                    text: "Eksport na serwer"
+                    text: "Export for server"
                     width: 160
                     onClicked: {
                         packageFolder.migrate = false;
@@ -550,7 +550,7 @@ DmeDialog {
             }
             DmeButton {
                 visible: !dialog.testing
-                text: "Przenieś pogodę do wspólnych stref (kopia)"
+                text: "Migrate weather to shared zones (copy)"
                 width: 440
                 enabled: !dialog.document.busy
                 onClicked: {
@@ -560,7 +560,7 @@ DmeDialog {
             }
             DmeButton {
                 visible: dialog.document.busy
-                text: "Anuluj eksport (" + dialog.document.progress + "%)"
+                text: "Cancel export (" + dialog.document.progress + "%)"
                 onClicked: dialog.document.cancelOperation()
             }
             Text {
@@ -576,7 +576,7 @@ DmeDialog {
                 text: dialog.document ? dialog.document.error : ""
             }
             DmeButton {
-                text: "Zamknij"
+                text: "Close"
                 width: 100
                 onClicked: dialog.close()
             }

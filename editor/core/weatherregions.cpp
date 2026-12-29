@@ -265,7 +265,7 @@ void WeatherRegionDocument::setSelectedId(const QString &id)
             return false;
         };
         while (used(key)) key = "zone_" + QString::number(zone) + "_" + QString::number(suffix++);
-        m_regions.append({QJsonObject{{"id", key}, {"name", "Strefa " + QString::number(zone)},
+        m_regions.append({QJsonObject{{"id", key}, {"name", "Zone " + QString::number(zone)},
                               {"zoneId", zone}, {"priority", 10}, {"editorOnly", true}},
             {}});
         m_selected = key;
@@ -299,7 +299,7 @@ QVariantList WeatherRegionDocument::regions() const
             qint64 tiles = 0;
             for (const auto &a : areas) tiles += a.toMap().value("tiles").toLongLong();
             list.append(QVariantMap{{"id", "zone:" + QString::number(zone)},
-                {"name", "Strefa " + QString::number(zone)}, {"zoneId", zone}, {"areas", areas},
+                {"name", "Zone " + QString::number(zone)}, {"zoneId", zone}, {"areas", areas},
                 {"tileCount", tiles}});
         }
     return list;

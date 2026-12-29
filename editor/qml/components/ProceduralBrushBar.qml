@@ -22,7 +22,7 @@ Control {
 
     readonly property bool locked: !!mapView.generationInputBlocked || (!!session && session.library.busy)
 
-    readonly property string styleName: session && session.selectedStyleIndex >= 0 && session.selectedStyleIndex < session.styles.length ? session.styles[session.selectedStyleIndex].name : "Wybierz wzorzec"
+    readonly property string styleName: session && session.selectedStyleIndex >= 0 && session.selectedStyleIndex < session.styles.length ? session.styles[session.selectedStyleIndex].name : "Choose style"
 
     implicitHeight: commands.implicitHeight + 12 + (sessionActive ? statusLine.implicitHeight + 6 : 0)
 
@@ -160,7 +160,7 @@ Control {
         BrushButton {
             objectName: "mapBrushToggle"
             svgIcon: "brush"
-            text: "Pędzel z wzorca"
+            text: "Procedural brush"
             checked: bar.sessionActive
             onClicked: {
                 if (bar.sessionActive)
@@ -189,8 +189,8 @@ Control {
             BrushButton {
                 objectName: "mapBrushCorridor"
                 svgIcon: "path"
-                helpText: "Ścieżka — przeciągnij, aby narysować korytarz"
-                text: "Ścieżka"
+                helpText: "Path — drag to paint a corridor"
+                text: "Path"
                 checked: bar.mapView.generationPaintMode === 3
                 enabled: !!bar.session && !!bar.session.styleId && !bar.locked
                 onClicked: bar.session.armBrush(3)
@@ -199,8 +199,8 @@ Control {
             BrushButton {
                 objectName: "mapBrushRoom"
                 svgIcon: "area"
-                helpText: "Obszar — maluj większe, nieregularne powierzchnie"
-                text: "Obszar"
+                helpText: "Area — paint larger, irregular areas"
+                text: "Area"
                 checked: bar.mapView.generationPaintMode === 4
                 enabled: !!bar.session && !!bar.session.styleId && !bar.locked
                 onClicked: {
@@ -213,8 +213,8 @@ Control {
             BrushButton {
                 objectName: "mapBrushReshape"
                 svgIcon: "reshape"
-                text: "Zwężaj"
-                helpText: "Przebudowa — zamykaj fragmenty komory i dopasuj ściany"
+                text: "Reshape"
+                helpText: "Reshape — close chamber sections and adapt walls"
                 checked: bar.mapView.generationPaintMode === 6
                 enabled: !!bar.session && !!bar.session.styleId && !bar.locked
                 onClicked: bar.session.armBrush(6)
@@ -223,8 +223,8 @@ Control {
             BrushButton {
                 objectName: "mapBrushPrefab"
                 svgIcon: "prefab"
-                helpText: "Prefab — wstaw cały zapisany układ"
-                text: "Struktura"
+                helpText: "Prefab — stamp a complete saved layout"
+                text: "Structure"
                 checked: bar.mapView.generationPaintMode === 5
                 enabled: !!bar.session && bar.session.brushPrefabs.length > 0 && !bar.locked
                 onClicked: bar.session.armBrush(5)
@@ -239,7 +239,7 @@ Control {
             Label {
                 height: 30
                 verticalAlignment: Text.AlignVCenter
-                text: "Rozmiar"
+                text: "Size"
                 color: Colors.c("muted")
                 font.pixelSize: 11
             }
@@ -260,9 +260,9 @@ Control {
         BrushButton {
             objectName: "pickMapBrushSource"
             svgIcon: "select"
-            helpText: "Zaznacz gotowy fragment mapy do nauki wzorca"
+            helpText: "Select a finished map fragment to learn a style"
             visible: bar.sessionActive
-            text: "Zaznacz wzorzec"
+            text: "Pick example"
             enabled: !bar.locked
             onClicked: bar.session.pickMapExample()
         }
@@ -270,9 +270,9 @@ Control {
         BrushButton {
             objectName: "learnMapBrushSource"
             svgIcon: "learn"
-            helpText: "Zapamiętaj zaznaczenie jako nowy wzorzec"
+            helpText: "Learn selection as a new style"
             visible: bar.sessionActive
-            text: "Zapamiętaj"
+            text: "Learn"
             enabled: !!bar.session && bar.mapView.selectionCount > 0 && !bar.locked
             onClicked: bar.session.learnMapSelection()
         }
@@ -296,14 +296,14 @@ Control {
             value: bar.session ? bar.session.structureSpan : 1
             onValueModified: bar.session.structureSpan = value
             ToolTip.visible: hovered
-            ToolTip.text: "Długość powtarzanej części struktury"
+            ToolTip.text: "Length of the repeated structure segment"
         }
 
         BrushButton {
             objectName: "mapBrushOptions"
             svgIcon: "settings"
             visible: bar.sessionActive
-            text: "Ustawienia"
+            text: "Settings"
             dropdown: true
             enabled: !bar.locked
             onClicked: options.open()
@@ -313,7 +313,7 @@ Control {
             objectName: "mapBrushLibrary"
             svgIcon: "library"
             visible: bar.sessionActive
-            text: "Biblioteka"
+            text: "Library"
             enabled: !bar.locked
             onClicked: bar.session.openLibrary()
         }
@@ -322,7 +322,7 @@ Control {
             objectName: "closeMapBrush"
             svgIcon: "close"
             visible: bar.sessionActive
-            text: "Wyłącz pędzel"
+            text: "Disable brush"
             onClicked: bar.session.endOnMap()
         }
 
@@ -330,7 +330,7 @@ Control {
             visible: !bar.sessionActive
             height: 30
             verticalAlignment: Text.AlignVCenter
-            text: "Maluj na podstawie fragmentów swojej mapy"
+            text: "Paint from fragments of your map"
             color: Colors.c("muted")
             font.pixelSize: 11
             width: Math.min(300, bar.width - 16)
@@ -367,7 +367,7 @@ Control {
             elide: Text.ElideRight
             color: Colors.c("muted")
             font.pixelSize: 11
-            text: bar.session ? (bar.session.library.busy ? (bar.session.quickLearning ? "Zapamiętuję wzorzec…" : "Przygotowuję teren…") : bar.session.message) : ""
+            text: bar.session ? (bar.session.library.busy ? (bar.session.quickLearning ? "Learning style…" : "Preparing terrain…") : bar.session.message) : ""
             ToolTip.visible: statusHover.hovered
             ToolTip.text: text
             HoverHandler {
@@ -377,7 +377,7 @@ Control {
 
         Label {
             visible: bar.width > 1000
-            text: "LPM — maluj    Ctrl+Z — cofnij    Esc — zakończ"
+            text: "LMB — paint    Ctrl+Z — undo    Esc — finish"
             color: Colors.c("muted")
             font.pixelSize: 11
         }
@@ -409,7 +409,7 @@ Control {
             spacing: 6
 
             Label {
-                text: "Twoje wzorce"
+                text: "Your styles"
                 color: Colors.c("text")
                 font.bold: true
                 padding: 6
@@ -461,13 +461,13 @@ Control {
                 visible: !!bar.session && !bar.session.styles.length
                 width: parent.width
                 wrapMode: Text.WordWrap
-                text: "Zaznacz gotowy fragment mapy i kliknij Zapamiętaj."
+                text: "Select a finished map fragment and click Learn."
                 color: Colors.c("muted")
                 padding: 6
             }
 
             BrushButton {
-                text: "Pobierz nowy wzorzec z mapy"
+                text: "Capture a new style from the map"
                 width: parent.width
                 onClicked: {
                     stylePicker.close();
@@ -501,13 +501,13 @@ Control {
             spacing: 8
 
             Label {
-                text: "Kształt i teren"
+                text: "Shape and terrain"
                 color: Colors.c("text")
                 font.bold: true
             }
 
             Label {
-                text: "Nieregularność: " + (bar.session ? bar.session.roughnessValue : 35) + "%"
+                text: "Irregularity: " + (bar.session ? bar.session.roughnessValue : 35) + "%"
                 color: Colors.c("muted")
             }
 
@@ -525,14 +525,14 @@ Control {
             }
 
             CheckBox {
-                text: "Zastępuj teren pod pędzlem"
+                text: "Replace terrain under the brush"
                 checked: !!bar.session && bar.session.replaceTerrain
                 palette.windowText: Colors.c("text")
                 onToggled: bar.session.setReplaceTerrain(checked)
             }
 
             BrushButton {
-                text: "Użyj zaznaczonego podłoża jako wnętrza"
+                text: "Use selected ground as interior"
                 enabled: bar.mapView.selectionCount > 0
                 onClicked: {
                     const sample = bar.mapView.generationExample();
@@ -563,7 +563,7 @@ Control {
             Label {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
-                text: "Puszczenie myszy zapisuje pociągnięcie. Ctrl+Z cofa teren razem z brzegami."
+                text: "Releasing the mouse commits the stroke. Ctrl+Z undoes terrain along with borders."
                 color: Colors.c("muted")
                 font.pixelSize: 11
             }

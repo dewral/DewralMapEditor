@@ -136,10 +136,10 @@ DmeDialog {
             chooseStyle(styleChoice.currentIndex);
             if (!quickLearning)
                 armBrush(3);
-            message = "Maluj LPM na mapie. Po puszczeniu myszy zapiszę pociągnięcie. Ctrl+Z cofa.";
+            message = "Paint with LMB on the map. Releasing the mouse commits the stroke. Ctrl+Z undoes.";
         } else {
             mapCtrl.generationPaintMode = 0;
-            message = profileReady ? "Zaznacz gotowy fragment mapy (minimum 3×3) i kliknij Zapamiętaj." : library.status;
+            message = profileReady ? "Select a finished map fragment (minimum 3×3) and click Learn." : library.status;
         }
     }
     function endOnMap() {
@@ -177,8 +177,8 @@ DmeDialog {
             }
             quickLearning = true;
             mapCtrl.generationPaintMode = 0;
-            message = "Przygotowuję proceduralną wersję zapisanego wzorca…";
-            if (!library.learnStyle(entry.name + " · proceduralny", entry.examples || [], model.prefabs || [], {
+            message = "Preparing a procedural version of the saved style…";
+            if (!library.learnStyle(entry.name + " · procedural", entry.examples || [], model.prefabs || [], {
                 procedural: true,
                 sourceStyleId: entry.id,
                 recipes: model.recipes || []
@@ -212,7 +212,7 @@ DmeDialog {
         discardPending();
         mapCtrl.generationPaintMode = 0;
         mapCtrl.selectionMode = true;
-        message = "Zaznacz gotowy fragment mapy (minimum 3×3), następnie kliknij Zapamiętaj.";
+        message = "Select a finished map fragment (minimum 3×3), then click Learn.";
     }
     function learnMapSelection() {
         if (!profileReady || library.busy || mapCtrl.generationInputBlocked)
@@ -222,14 +222,14 @@ DmeDialog {
             message = snapshot.error;
             return;
         }
-        const name = "Wzorzec z mapy " + (styles.length + 1);
+        const name = "Map style " + (styles.length + 1);
         const saved = library.capture(name, snapshot);
         if (!saved.success) {
             message = saved.error;
             return;
         }
         quickLearning = true;
-        message = "Pobieram teren i dekoracje z zaznaczenia…";
+        message = "Learning terrain and decorations from the selection…";
         if (!library.learnStyle(name, [saved.id], mapCtrl.generationPrefabs(), {
             procedural: true,
             recipes: recipes.map(r => library.load(r.id).recipe)
@@ -246,7 +246,7 @@ DmeDialog {
         if (!profileReady || !styleId) {
             unlockMapStroke();
             mapCtrl.generationPaintMode = 0;
-            message = "Najpierw pobierz lub wybierz wzorzec.";
+            message = "Capture or choose a style first.";
             return;
         }
         if (mapCtrl.generationPaintMode < 3 || !mapCtrl.generationMask.length)
@@ -257,7 +257,7 @@ DmeDialog {
             applyPending();
             return;
         }
-        message = "Kończę pociągnięcie…";
+        message = "Finishing stroke…";
         if (!waitingForPreview) {
             previewDirty = true;
             liveTimer.restart();
@@ -345,7 +345,7 @@ DmeDialog {
         mapCtrl.generationBrushSeed = seed.value;
         mapCtrl.generationConnectRooms = connectRooms.checked;
         mapCtrl.generationPaintMode = mode;
-        message = mapSessionActive ? mode === 5 ? "Kliknij na mapie, aby wstawić cały prefab. Ctrl+Z cofa." : "Maluj LPM na mapie. Puszczenie myszy zapisuje pociągnięcie. Ctrl+Z cofa." : mode === 5 ? "Click to stamp a complete prefab; right-click removes a pending stamp." : "Left drag builds the area; right drag erases. Preview updates after a short pause. Apply commits one undo step.";
+        message = mapSessionActive ? mode === 5 ? "Click on the map to place a complete prefab. Ctrl+Z undoes." : "Paint with LMB on the map. Releasing the mouse commits the stroke. Ctrl+Z undoes." : mode === 5 ? "Click to stamp a complete prefab; right-click removes a pending stamp." : "Left drag builds the area; right drag erases. Preview updates after a short pause. Apply commits one undo step.";
     }
     function queueLivePreview() {
         if (!sessionActive || !livePreview.checked || !profileReady || !styleId || mapCtrl.generationPaintMode < 3)
@@ -392,7 +392,7 @@ DmeDialog {
         blueprintId = "";
         mapCtrl.generationPaintMode = mode;
         unlockMapStroke();
-        message = mapSessionActive ? "Zapisano pociągnięcie. Maluj dalej. Ctrl+Z cofa." : "Applied. Continue painting with the same style. Undo/Redo restores the whole committed area.";
+        message = mapSessionActive ? "Stroke committed. Keep painting. Ctrl+Z undoes." : "Applied. Continue painting with the same style. Undo/Redo restores the whole committed area.";
     }
     function stampPrefab(x, y, z, erase) {
         if (!profileReady || !styleId)
@@ -558,9 +558,9 @@ DmeDialog {
                     const index = dialog.styles.findIndex(e => e.id === result.id);
                     if (index >= 0)
                         dialog.chooseStyle(index);
-                    dialog.message = "Wzorzec gotowy. Wybierz korytarz lub komnatę i maluj LPM na mapie.";
+                    dialog.message = "Style ready. Choose Corridor or Room and paint with LMB on the map.";
                 } else
-                    dialog.message = String(result.error).indexOf("3 x 3") >= 0 ? "Zaznacz większy fragment podłoża — wzorzec potrzebuje co najmniej pełnego obszaru 3×3." : result.error;
+                    dialog.message = String(result.error).indexOf("3 x 3") >= 0 ? "Select a larger ground fragment — a style requires at least a full 3×3 area." : result.error;
                 return;
             }
             if (dialog.waitingForPreview && result.operation === "generate") {
@@ -620,7 +620,7 @@ DmeDialog {
             if (dialog.waitingForPreview) {
                 dialog.library.cancel();
                 dialog.waitingForPreview = false;
-                dialog.message = "Mapa się zmieniła — odświeżam wynik.";
+                dialog.message = "Map changed — refreshing preview.";
             }
             if (dialog.mapSessionActive && dialog.commitAfterStroke && !dialog.previewDirty && !dialog.library.busy)
                 dialog.unlockMapStroke();
@@ -678,7 +678,7 @@ DmeDialog {
                 text: "Legacy"
             }
             TabButton {
-                text: "Struktury"
+                text: "Structures"
             }
         }
         StackLayout {
@@ -1243,7 +1243,7 @@ DmeDialog {
                 Label {
                     Layout.fillWidth: true
                     wrapMode: Text.WordWrap
-                    text: "Zbuduj strukturę z całych prefabów. Przesunięcia liczymy od miejsca kliknięcia."
+                    text: "Build a structure from complete prefabs. Offsets are measured from the clicked tile."
                 }
                 ComboBox {
                     id: recipePrefab
@@ -1273,7 +1273,7 @@ DmeDialog {
                         Layout.preferredWidth: 90
                     }
                     Label {
-                        text: "Piętro"
+                        text: "Floor"
                     }
                     SpinBox {
                         id: partZ
@@ -1286,11 +1286,11 @@ DmeDialog {
                 ComboBox {
                     id: repeatPart
                     Layout.fillWidth: true
-                    model: ["Stała część", "Powtarzany odcinek mostu", "Końcowa część przesuwana z mostem"]
+                    model: ["Fixed part", "Repeated bridge segment", "End part shifted with bridge"]
                 }
                 RowLayout {
                     Label {
-                        text: "Krok X"
+                        text: "Step X"
                     }
                     SpinBox {
                         id: stepX
@@ -1301,7 +1301,7 @@ DmeDialog {
                         Layout.preferredWidth: 85
                     }
                     Label {
-                        text: "Krok Y"
+                        text: "Step Y"
                     }
                     SpinBox {
                         id: stepY
@@ -1312,7 +1312,7 @@ DmeDialog {
                     }
                     DmeButton {
                         objectName: "recipePartAdd"
-                        text: "Dodaj część"
+                        text: "Add part"
                         enabled: recipePrefab.currentIndex >= 0
                         onClicked: {
                             dialog.recipeParts = dialog.recipeParts.concat([
@@ -1345,10 +1345,10 @@ DmeDialog {
                                 width: parent.width
                                 Label {
                                     Layout.fillWidth: true
-                                    text: modelData.prefab + " · " + modelData.dx + ", " + modelData.dy + ", " + modelData.dz + (modelData.repeat ? " · odcinek" : modelData.afterSpan ? " · koniec" : "")
+                                    text: modelData.prefab + " · " + modelData.dx + ", " + modelData.dy + ", " + modelData.dz + (modelData.repeat ? " · segment" : modelData.afterSpan ? " · end" : "")
                                 }
                                 DmeButton {
-                                    text: "Usuń"
+                                    text: "Remove"
                                     onClicked: dialog.recipeParts = dialog.recipeParts.filter((p, i) => i !== index)
                                 }
                             }
@@ -1357,13 +1357,13 @@ DmeDialog {
                 }
                 CheckBox {
                     id: showConnections
-                    text: "Sprawdzaj połączenia przejść"
+                    text: "Check passage connections"
                 }
                 GridLayout {
                     visible: showConnections.checked
                     columns: 4
                     Label {
-                        text: "Wejście"
+                        text: "Entry"
                     }
                     SpinBox {
                         id: portAX
@@ -1387,7 +1387,7 @@ DmeDialog {
                         Layout.preferredWidth: 85
                     }
                     Label {
-                        text: "Wyjście"
+                        text: "Exit"
                     }
                     SpinBox {
                         id: portBX
@@ -1412,7 +1412,7 @@ DmeDialog {
                     }
                     DmeButton {
                         Layout.columnSpan: 4
-                        text: "Dodaj połączenie (" + dialog.recipeConnections.length + ")"
+                        text: "Add connection (" + dialog.recipeConnections.length + ")"
                         onClicked: dialog.recipeConnections = dialog.recipeConnections.concat([
                             {
                                 from: {
@@ -1431,7 +1431,7 @@ DmeDialog {
                 }
                 DmeButton {
                     objectName: "recipeSave"
-                    text: "Zapisz strukturę i dodaj do wzorca"
+                    text: "Save structure and add to style"
                     enabled: !!dialog.styleId && dialog.recipeParts.length > 0 && !dialog.library.busy
                     onClicked: {
                         const saved = dialog.library.saveRecipe(resourceName.text, {
@@ -1447,18 +1447,18 @@ DmeDialog {
                             dialog.chooseStyle(dialog.styles.findIndex(s => s.id === attached.id));
                             dialog.recipeParts = [];
                             dialog.recipeConnections = [];
-                            dialog.message = "Struktura zapisana. Wybierz tryb Struktura w topbarze.";
+                            dialog.message = "Structure saved. Select Structure mode in the top bar.";
                         } else
                             dialog.message = attached.error;
                     }
                 }
                 RowLayout {
                     DmeButton {
-                        text: "Eksportuj bibliotekę…"
+                        text: "Export library…"
                         onClicked: packageExport.open()
                     }
                     DmeButton {
-                        text: "Importuj bibliotekę…"
+                        text: "Import library…"
                         onClicked: packageImport.open()
                     }
                 }
@@ -1489,15 +1489,15 @@ DmeDialog {
     signal legacyRequested
     FileDialog {
         id: packageExport
-        title: "Eksport biblioteki proceduralnej"
+        title: "Export procedural library"
         fileMode: FileDialog.SaveFile
-        nameFilters: ["Biblioteka DME (*.json)"]
+        nameFilters: ["DME Library (*.json)"]
         onAccepted: dialog.report(dialog.library.exportPackage(selectedFile.toString()))
     }
     FileDialog {
         id: packageImport
-        title: "Import biblioteki proceduralnej"
-        nameFilters: ["Biblioteka DME (*.json)"]
+        title: "Import procedural library"
+        nameFilters: ["DME Library (*.json)"]
         onAccepted: dialog.report(dialog.library.importPackage(selectedFile.toString()))
     }
     FileDialog {

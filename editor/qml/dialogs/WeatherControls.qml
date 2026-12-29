@@ -188,7 +188,7 @@ Item {
             color: "#414141"
         }
         Text {
-            text: "Efekty"
+            text: "Effects"
             color: dialog.foreground
             font.bold: true
         }
@@ -306,7 +306,7 @@ Item {
             }
         }
         Text {
-            text: "Mgła"
+            text: "Fog"
             color: dialog.foreground
             font.bold: true
         }
@@ -314,7 +314,7 @@ Item {
             model: [
                 {
                     key: "fogOpacity",
-                    name: "Krycie mgły",
+                    name: "Fog opacity",
                     lo: 0,
                     hi: dialog.advanced ? 200 : 100,
                     step: 1,
@@ -322,7 +322,7 @@ Item {
                 },
                 {
                     key: "fogScale",
-                    name: "Skala pasm",
+                    name: "Band scale",
                     lo: 0.25,
                     hi: 3,
                     step: 0.05,
@@ -335,14 +335,14 @@ Item {
             }
         }
         Text {
-            text: "Opady"
+            text: "Precipitation"
             color: dialog.foreground
             font.bold: true
         }
         VisualSlider {
             spec: ({
                     key: "rainOpacity",
-                    name: "Krycie deszczu",
+                    name: "Rain opacity",
                     lo: 0,
                     hi: 100,
                     step: 1,
@@ -350,7 +350,7 @@ Item {
                 })
         }
         DmeCheckBox {
-            text: "Zaawansowane"
+            text: "Advanced"
             checked: dialog.advanced
             onClicked: dialog.advanced = !checked
         }
@@ -362,7 +362,7 @@ Item {
                 model: [
                     {
                         key: "variation",
-                        name: "Siła podmuchów",
+                        name: "Gust strength",
                         lo: 0,
                         hi: 100,
                         step: 1,
@@ -370,7 +370,7 @@ Item {
                     },
                     {
                         key: "gustPeriod",
-                        name: "Czas podmuchu",
+                        name: "Gust period",
                         lo: 2,
                         hi: 60,
                         step: 1,
@@ -378,7 +378,7 @@ Item {
                     },
                     {
                         key: "fogSpeed",
-                        name: "Dryf mgły",
+                        name: "Fog drift",
                         lo: 0,
                         hi: 3,
                         step: 0.05,
@@ -386,7 +386,7 @@ Item {
                     },
                     {
                         key: "fogTurbulence",
-                        name: "Falowanie mgły",
+                        name: "Fog turbulence",
                         lo: 0,
                         hi: 100,
                         step: 1,
@@ -394,7 +394,7 @@ Item {
                     },
                     {
                         key: "rainSpeed",
-                        name: "Prędkość deszczu",
+                        name: "Rain speed",
                         lo: 0.5,
                         hi: 2,
                         step: 0.05,
@@ -402,7 +402,7 @@ Item {
                     },
                     {
                         key: "rainLength",
-                        name: "Długość kropli",
+                        name: "Drop length",
                         lo: 4,
                         hi: 24,
                         step: 1,
@@ -410,7 +410,7 @@ Item {
                     },
                     {
                         key: "rainThickness",
-                        name: "Grubość kropli",
+                        name: "Drop thickness",
                         lo: 1,
                         hi: 6,
                         step: 1,
@@ -418,7 +418,7 @@ Item {
                     },
                     {
                         key: "transition",
-                        name: "Przejście serwera",
+                        name: "Server transition",
                         lo: 0,
                         hi: 60,
                         step: 0.5,
@@ -434,11 +434,11 @@ Item {
                 model: [
                     {
                         key: "fogColor",
-                        name: "Kolor mgły"
+                        name: "Fog color"
                     },
                     {
                         key: "rainColor",
-                        name: "Kolor deszczu"
+                        name: "Rain color"
                     }
                 ]
                 delegate: Row {
@@ -464,7 +464,7 @@ Item {
             width: parent.width
             wrapMode: Text.WordWrap
             color: dialog.muted
-            text: "Fog określa ilość pasm. Krycie zmienia ich alfę. Wartości krycia powyżej 100% są wzmocnieniem, a nie procentem zasłoniętej mapy."
+            text: "Fog controls the number of bands. Opacity changes their alpha. Opacity values above 100% act as a boost rather than the percentage of covered map."
         }
         DmeCheckBox {
             objectName: "weatherRoofs"

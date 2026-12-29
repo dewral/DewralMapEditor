@@ -574,8 +574,8 @@ QVariantMap MapView::setGenerationPreview(const QVariantMap &patch, quint64 revi
                         for (int d = 0; d < 8; ++d)
                             touches |= proposed.contains(selKey(x + dx[d], y + dy[d], z));
                         if (inside || touches)
-                            return fail(QString("Wzorzec nie zawiera brzegu między podłożami %1 i %2. "
-                                                "Pobierz fragment obejmujący obie strony wybrzeża.")
+                            return fail(QString("Style does not contain a border between grounds %1 and %2. "
+                                                "Capture a fragment covering both sides of the coastline.")
                                     .arg(centerId)
                                     .arg(it.key()));
                         continue;
@@ -595,11 +595,11 @@ QVariantMap MapView::setGenerationPreview(const QVariantMap &patch, quint64 revi
                                 borders.append(a);
                                 borders.append(b);
                             } else
-                                return fail("Wzorzec nie zawiera kompletu narożników brzegu. Pobierz większy "
-                                            "fragment wybrzeża.");
+                                return fail("Style does not contain a complete set of border corners. Capture a larger "
+                                            "coastline fragment.");
                         } else
-                            return fail("Wzorzec nie zawiera kompletu kierunków brzegu. Pobierz większy "
-                                        "fragment wybrzeża.");
+                            return fail("Style does not contain a complete set of border directions. Capture a larger "
+                                        "coastline fragment.");
                     }
                 }
             }

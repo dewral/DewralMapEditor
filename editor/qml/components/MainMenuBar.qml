@@ -551,7 +551,7 @@ DmeMenuBar {
             onTriggered: menuBar.numberedZonesDialog.open()
         }
         Action {
-            text: "Pędzel proceduralny…"
+            text: "Procedural Brush…"
             enabled: Backend.otbReader.loaded && Backend.otbmReader.loaded && !!menuBar.generationLibraryDialog
             onTriggered: menuBar.generationLibraryDialog.open()
         }

@@ -46,6 +46,7 @@ public:
     void reset()
     {
         m_images.clear();
+        m_itemImages.clear();
         m_names.clear();
     }
 
@@ -55,6 +56,7 @@ private:
     QVariantMap label(const QString &, QPointF, bool, bool npc = false);
     QColor outfitColor(int) const;
     QCache<QString, QImage> m_images{4096};
+    QCache<quint64, QImage> m_itemImages{4096};
     QHash<QString, QVariantMap> m_names;
     QImage m_font;
     QByteArray m_palette;

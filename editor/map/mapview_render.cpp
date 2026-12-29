@@ -113,6 +113,11 @@ quint64 MapView::renderContentVersion() const
     return static_cast<quint64>(static_cast<uint32_t>(m_dataVersion));
 }
 
+quint64 MapView::renderLightVersion() const
+{
+    return static_cast<quint64>(static_cast<uint32_t>(m_dataVersion - m_appearanceVersion));
+}
+
 quint64 MapView::renderMetadataOverlayVersion() const
 {
     return static_cast<quint64>(m_metadataOverlayVersion);
@@ -267,9 +272,10 @@ void MapView::renderBuildPreviewLightGrid(int firstFloor, int lastFloor,
         const int cy0 = floorDiv(mapTy - maxLightRadius, kChunkTiles);
         const int cy1 = floorDiv(mapTy + th - 1 + maxLightRadius, kChunkTiles);
 
-        // Match LightView::setFieldBrightness: perform the ground cut before
-        // appending lights belonging to this floor, so same-floor lights are
-        // still evaluated while lights from lower floors are discarded.
+        // Match LightView::setFieldBrightness: a ground cuts the lights below
+        // this floor (before floorLightStart), so same-floor lights are still
+        // evaluated while lights from lower floors are discarded. The order
+        // within a floor is irrelevant, so one pass collects both.
         for (int cy = cy0; cy <= cy1; ++cy) {
             for (int cx = cx0; cx <= cx1; ++cx) {
                 const auto chunkIt = floorIt->constFind(chunkKey(cx, cy));
@@ -278,43 +284,23 @@ void MapView::renderBuildPreviewLightGrid(int firstFloor, int lastFloor,
                     if (!tile) continue;
                     const int screenX = static_cast<int>(tile->x + floorOffset);
                     const int screenY = static_cast<int>(tile->y + floorOffset);
-                    if (screenX < tx || screenX >= tx + tw
-                        || screenY < ty || screenY >= ty + th) {
-                        continue;
-                    }
+                    bool cutPending = screenX >= tx && screenX < tx + tw && screenY >= ty && screenY < ty + th;
                     for (const OtbmMapItem &item : tile->items) {
                         const int clientId = m_otb->clientIdForServerId(item.server_id);
                         const ClientItem *client = clientId > 0
                             ? m_dat->itemByClientId(static_cast<uint16_t>(clientId))
                             : nullptr;
-                        if (client
-                            && (item.is_ground
-                                || m_otb->isClientGroundForServerId(item.server_id))
+                        if (!client) continue;
+                        if (cutPending
+                            && (item.is_ground || m_otb->isClientGroundForServerId(item.server_id))
                             && !client->has(ClientProperty::Translucent)) {
-                            lightStarts[static_cast<size_t>(screenY - ty) * tw
-                                        + (screenX - tx)] = floorLightStart;
-                            break;
+                            lightStarts[static_cast<size_t>(screenY - ty) * tw + (screenX - tx)]
+                                = floorLightStart;
+                            cutPending = false;
                         }
-                    }
-                }
-            }
-        }
-
-        for (int cy = cy0; cy <= cy1; ++cy) {
-            for (int cx = cx0; cx <= cx1; ++cx) {
-                const auto chunkIt = floorIt->constFind(chunkKey(cx, cy));
-                if (chunkIt == floorIt->cend()) continue;
-                for (const OtbmTile *tile : chunkIt.value()) {
-                    if (!tile) continue;
-                    for (const OtbmMapItem &item : tile->items) {
-                        const int clientId = m_otb->clientIdForServerId(item.server_id);
-                        const ClientItem *client = clientId > 0
-                            ? m_dat->itemByClientId(static_cast<uint16_t>(clientId))
-                            : nullptr;
-                        if (client && client->has(ClientProperty::Light) && client->light_level > 0) {
-                            lights.push_back({tile->x + floorOffset,
-                                              tile->y + floorOffset, client->light_color,
-                                              qMin<int>(client->light_level, 255)});
+                        if (client->has(ClientProperty::Light) && client->light_level > 0) {
+                            lights.push_back({tile->x + floorOffset, tile->y + floorOffset,
+                                client->light_color, qMin<int>(client->light_level, 255)});
                         }
                     }
                 }

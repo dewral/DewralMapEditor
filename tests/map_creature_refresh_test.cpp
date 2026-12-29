@@ -390,6 +390,7 @@ int main(int argc, char **argv)
     if (!animationDependencies(directory,otb,spr)) return 1;
     if (!testSelectionDelete(otb, dat, spr)) return 1;
     if (!testSpawnMarksPerFloor(otb, dat, spr)) return 1;
+    if (!testHistoryKeepsMarksAndLight(otb, dat, spr)) return 1;
     if (!testSelectionReplace(otb, dat, spr)) return 1;
     if (!testTileHouseAndFlags(otb, dat, spr) || !testNpcAreaRemoval(otb, dat, spr)
         || !testLargeSpawnRadius(otb, dat, spr) || !testTouchpadZoom(otb, dat, spr))

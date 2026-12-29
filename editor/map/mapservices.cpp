@@ -635,11 +635,12 @@ void MapSpawnIndexService::ensure(int floor, const MapFloorTileIndex &tiles)
     m_floor = floor;
     m_dirty = false;
     const auto floorIt = tiles.constFind(floor);
-    if (floorIt == tiles.cend()) return;
-    for (auto chunkIt = floorIt->cbegin(); chunkIt != floorIt->cend(); ++chunkIt) {
-        for (const OtbmTile *tile : chunkIt.value()) {
-            if (tile && tile->spawn_radius > 0)
-                m_centers.push_back({tile->x, tile->y, tile->spawn_radius});
+    if (floorIt != tiles.cend()) {
+        for (auto chunkIt = floorIt->cbegin(); chunkIt != floorIt->cend(); ++chunkIt) {
+            for (const OtbmTile *tile : chunkIt.value()) {
+                if (tile && tile->spawn_radius > 0)
+                    m_centers.push_back({tile->x, tile->y, tile->spawn_radius});
+            }
         }
     }
     m_byFloor.insert(floor, m_centers);

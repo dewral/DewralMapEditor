@@ -344,8 +344,13 @@ public:
         const bool lightingEnabled = m_previewWindow ? m_previewLighting : src->torchOn();
         // The editor and in-game preview share the selected ambient light.
         const int ambientLevel = src->lightAmbient();
-        const int lightTW = static_cast<int>(std::ceil(w / ts)) + 3;
-        const int lightTH = static_cast<int>(std::ceil(h / ts)) + 3;
+        // The editor grid covers the whole scene cache and moves in steps, so
+        // panning reuses both. The preview lights only its viewport, because
+        // the walking creature relights it every frame anyway.
+        const int lightStep = m_previewWindow ? 1 : 16;
+        const int lightPadding = m_previewWindow ? 1 : static_cast<int>(std::ceil(kCacheMargin / ts)) + 2;
+        const int lightTW = static_cast<int>(std::ceil(w / ts)) + 2 * lightPadding + lightStep;
+        const int lightTH = static_cast<int>(std::ceil(h / ts)) + 2 * lightPadding + lightStep;
         for (int z = 0; z < 16; ++z) {
             FloorLight &light = m_floorLights[z];
             const bool floorEnabled = lightingEnabled
@@ -362,9 +367,9 @@ public:
             // shared by every visible floor. Building one composite grid also
             // lets lower-floor lights pass through holes exactly where their
             // sprites are rendered.
-            const int tx = static_cast<int>(std::floor(ox)) - 1;
-            const int ty = static_cast<int>(std::floor(oy)) - 1;
-            quint64 key = contentVersion;
+            const int tx = fdiv(static_cast<int>(std::floor(ox)), lightStep) * lightStep - lightPadding;
+            const int ty = fdiv(static_cast<int>(std::floor(oy)), lightStep) * lightStep - lightPadding;
+            quint64 key = src->renderLightVersion();
             const auto mixLightKey
                 = [&key](quint64 value) { key ^= value + 0x9e3779b97f4a7c15ull + (key << 6) + (key >> 2); };
             mixLightKey(static_cast<quint32>(z));

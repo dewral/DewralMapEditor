@@ -3,9 +3,24 @@ import assert from 'node:assert/strict';
 import {PGlite} from '@electric-sql/pglite';
 import {Pool} from 'pg';
 import {readFile} from 'node:fs/promises';
-import {randomUUID} from 'node:crypto';
+import crypto,{randomUUID} from 'node:crypto';
+import {syncBuiltinESMExports} from 'node:module';
 import {makeApp} from './app.js';
 import {passwordHash} from './security.js';
+
+test('a failed login costs one scrypt whether or not the account exists',async(t)=>{
+ const account={id:randomUUID(),password:passwordHash('test-password-123')};
+ const pool={query:async(_sql:string,[email]:string[])=>email==='known@test.dev'?{rows:[account],rowCount:1}:{rows:[],rowCount:0}};
+ const app=await makeApp(pool as unknown as Pool);t.after(()=>app.close());
+ const scrypt=t.mock.method(crypto,'scryptSync');syncBuiltinESMExports();
+ t.after(()=>{scrypt.mock.restore();syncBuiltinESMExports();});
+ for(const url of ['/api/login','/api/device/login']) for(const email of ['known@test.dev','missing@test.dev']) {
+  scrypt.mock.resetCalls();
+  const answer=await app.inject({method:'POST',url,payload:{email,password:'wrong',name:'Test DME'}});
+  assert.equal(answer.statusCode,401);
+  assert.equal(scrypt.mock.callCount(),1,`${url} for ${email}`);
+ }
+});
 
 test('account login, scoped access, deduplication, offline replay and immutable reports',async(t)=>{
  const db=new PGlite();await db.exec(await readFile('server/schema.sql','utf8'));

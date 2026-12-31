@@ -3,6 +3,47 @@
 #include <QDir>
 #include <QThread>
 
+/** A generated tile is saved exactly like the same tile placed by hand. */
+static bool testGeneratedItemsMatchBrush(
+    OtbReader &otb, DatReader &dat, SprReader &spr, const QString &folder)
+{
+    OtbmReader painted;
+    OtbmReader generated;
+    for (OtbmReader *map : {&painted, &generated}) {
+        if (!map->newMap(256, 256, 860, 2, 22)) return false;
+        map->setItemTypes(otb.otbmItemTypes());
+    }
+    QVariantList tiles;
+    for (int x = 0; x < 20; ++x) {
+        QVariantList items;
+        for (int id : {1000, 5710}) {
+            painted.placeItem(10 + x, 10, 7, uint16_t(id), int(items.size()), false, false);
+            items.append(QVariantMap{{"id", id}, {"count", 1}, {"ground", false}});
+        }
+        tiles.append(QVariantMap{{"x", x}, {"y", 0}, {"z", 7}, {"items", items}});
+    }
+    MapView view;
+    view.setOtb(&otb);
+    view.setDat(&dat);
+    view.setSpr(&spr);
+    view.setOtbm(&generated);
+    const QVariantMap result = view.applyLuaPatch(
+        {{"success", true}, {"originX", 0}, {"originY", 0}, {"originZ", 7}, {"tiles", tiles}}, 10, 10, 7);
+    view.setOtbm(nullptr);
+
+    const QString path = QDir(folder).filePath(QStringLiteral("generated-items.otbm"));
+    const auto savedBytes = [&](OtbmReader &map) {
+        QFile file(path);
+        return map.saveFile(path) && file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+    };
+    const QByteArray expected = savedBytes(painted);
+    const QByteArray actual = savedBytes(generated);
+    if (result.value("success").toBool() && !expected.isEmpty() && actual == expected) return true;
+    qCritical() << "Generated items take" << actual.size() << "bytes, painted ones" << expected.size()
+                << result.value("error").toString();
+    return false;
+}
+
 static bool testLuaPatch(OtbReader &otb, DatReader &dat, SprReader &spr, const QString &folder)
 {
     auto check=[](bool ok,const char *message) { if (!ok) qCritical() << message; return ok; };

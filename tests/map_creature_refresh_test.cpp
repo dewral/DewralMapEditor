@@ -401,6 +401,7 @@ int main(int argc, char **argv)
 
     const QString profile = QFileInfo(profileDirectory.path()).fileName();
     if (!testLuaPatch(otb,dat,spr,directory.path())) return 1;
+    if (!testGeneratedItemsMatchBrush(otb, dat, spr, directory.path())) return 1;
     if (!testGenerationTransaction(otb,dat,spr,directory.path())) return 1;
     CreatureStore creatures;
     creatures.loadForDir(profile);

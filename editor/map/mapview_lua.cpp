@@ -61,10 +61,9 @@ QString MapView::prepareLuaPatch(
                         .arg(id));
             if (item.value("ground").toBool() && itemCategory(id) != 0)
                 return fail(QStringLiteral("Item %1 is not a ground item in this client.").arg(id));
-            OtbmMapItem mapItem;
-            mapItem.server_id = static_cast<uint16_t>(id);
+            OtbmMapItem mapItem = m_otbm->makeItem(static_cast<uint16_t>(id));
+            if (subtype != mapItem.count) mapItem.has_subtype_attribute = true;
             mapItem.count = static_cast<uint16_t>(subtype);
-            mapItem.has_subtype_attribute = true;
             mapItem.is_ground = itemCategory(id) == 0;
             staged.items.push_back(mapItem);
         }

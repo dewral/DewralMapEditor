@@ -4,6 +4,7 @@
 #include <QDir>
 #include <QFile>
 #include <QJsonDocument>
+#include <QRegularExpression>
 #include <QSaveFile>
 #include <QStandardPaths>
 #include <QUrl>
@@ -13,6 +14,8 @@
 #include <limits>
 
 namespace {
+constexpr int kMaxNameLength = 120;
+
 QVariantMap fail(const QString &s)
 {
     return {{"success", false}, {"error", s}};
@@ -22,6 +25,28 @@ QString profileDirectory(const QString &root, const QString &profile)
 {
     return QDir(root).filePath(
         QString::fromLatin1(QCryptographicHash::hash(profile.toUtf8(), QCryptographicHash::Sha256).toHex()));
+}
+
+/**
+ * Names a corrected style "Name · rev. N" within the name limit, however often it was corrected.
+ * Corrections made before this scheme added one " · poprawiony" each; they count as revisions.
+ */
+QString revisedStyleName(QString name)
+{
+    static const QString legacySuffix = QStringLiteral(" · poprawiony");
+    static const QRegularExpression revisionSuffix(QStringLiteral(" · rev\\. (\\d{1,6})$"));
+    int revision = 2;
+    while (name.endsWith(legacySuffix)) {
+        name.chop(legacySuffix.size());
+        ++revision;
+    }
+    const auto match = revisionSuffix.match(name);
+    if (match.hasMatch()) {
+        name.truncate(match.capturedStart());
+        revision += match.captured(1).toInt() - 1;
+    }
+    const QString suffix = QStringLiteral(" · rev. %1").arg(revision);
+    return name.left(kMaxNameLength - suffix.size()) + suffix;
 }
 } // namespace
 
@@ -149,7 +174,8 @@ bool GenerationLibrary::persist(const QVariantList &data, QString &error) const
 
 QVariantMap GenerationLibrary::save(QVariantMap entry, const QString &id)
 {
-    if (entry.value("name").toString().trimmed().isEmpty() || entry.value("name").toString().size() > 120)
+    if (entry.value("name").toString().trimmed().isEmpty()
+        || entry.value("name").toString().size() > kMaxNameLength)
         return fail("Enter a name of 1–120 characters.");
     QString uid = id.isEmpty() ? QUuid::createUuid().toString(QUuid::WithoutBraces) : id;
     if (!id.isEmpty() && load(id).isEmpty()) return fail("This resource no longer exists.");
@@ -512,7 +538,7 @@ QVariantMap GenerationLibrary::reviseStyle(const QString &styleId, const QVarian
         return fail("Save a new procedural style from the retained examples first.");
     model["roles"] = roles;
     style["model"] = model;
-    style["name"] = style.value("name").toString() + " · poprawiony";
+    style["name"] = revisedStyleName(style.value("name").toString());
     return save(style); // New ID/revision: existing plans retain their original snapshot.
 }
 

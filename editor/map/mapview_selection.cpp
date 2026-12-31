@@ -71,10 +71,12 @@ void MapView::addTileFlagsAt(int x, int y, int z, uint32_t flags)
         onTileEdited(x, y, z);
 }
 
-void MapView::clearHouseAndFlagsAt(int x, int y, int z)
+bool MapView::clearHouseAndFlagsAt(int x, int y, int z)
 {
-    if (m_otbm->clearHouseTileAt(x, y, z)) ++m_metadataOverlayVersion;
-    m_otbm->setTileFlags(x, y, z, 0);
+    const bool houseCleared = m_otbm->clearHouseTileAt(x, y, z);
+    if (houseCleared) ++m_metadataOverlayVersion;
+    const bool flagsCleared = m_otbm->setTileFlags(x, y, z, 0);
+    return houseCleared || flagsCleared;
 }
 
 void MapView::deleteSelectedTop()
@@ -366,7 +368,7 @@ void MapView::cutSelection()
         bool removedHere = false;
         if (m_selectionController.wholeStack()) {
             removedHere = clearWholeStackAt(x, y, z);
-            clearHouseAndFlagsAt(x, y, z);
+            removedHere |= clearHouseAndFlagsAt(x, y, z);
             any |= removedHere;
         } else {
 

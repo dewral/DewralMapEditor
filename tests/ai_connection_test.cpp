@@ -1006,7 +1006,8 @@ void AiConnectionTest::keepsLandingsClear()
     trees.insert("chance", 99);
     QJsonObject treesAbove = trees;
     treesAbove.insert("z", 6);
-    const QJsonObject hole{{"type", "add_items"}, {"z", 6}, {"items", QJsonArray{QJsonArray{Hole, 42, 43}}}};
+    const QJsonObject hole{
+        {"type", "add_items"}, {"z", 6}, {"items", QJsonArray{QJsonValue(QJsonArray{Hole, 42, 43})}}};
     QJsonObject arguments = proposal({paint("dirt", 40, 40, 6, 6),
         operation("add_item", 42, 43, 1, 1, StairsNorth), upstairs, hole, trees, treesAbove});
     arguments.insert("seed", 4);
@@ -1073,7 +1074,8 @@ void AiConnectionTest::countsFromOrigin()
 
     arguments.insert("operations",
         QJsonArray{operation("set_ground", -2, -1, 1, 1, Dirt),
-            QJsonObject{{"type", "add_items"}, {"z", 7}, {"items", QJsonArray{QJsonArray{Gem, -2, -1}}}}});
+            QJsonObject{{"type", "add_items"}, {"z", 7},
+                {"items", QJsonArray{QJsonValue(QJsonArray{Gem, -2, -1})}}}});
     m_connection->callTool("propose_changes", arguments);
     m_connection->applyProposal();
     QCOMPARE(itemIds(*m_map, 38, 49), (QVector<int>{Dirt, Gem}));

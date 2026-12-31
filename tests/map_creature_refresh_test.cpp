@@ -392,8 +392,9 @@ int main(int argc, char **argv)
     if (!testSpawnMarksPerFloor(otb, dat, spr)) return 1;
     if (!testHistoryKeepsMarksAndLight(otb, dat, spr)) return 1;
     if (!testSelectionReplace(otb, dat, spr)) return 1;
-    if (!testTileHouseAndFlags(otb, dat, spr) || !testNpcAreaRemoval(otb, dat, spr)
-        || !testLargeSpawnRadius(otb, dat, spr) || !testTouchpadZoom(otb, dat, spr))
+    if (!testTileHouseAndFlags(otb, dat, spr) || !testCutRefreshesHouseAndFlags(otb, dat, spr)
+        || !testNpcAreaRemoval(otb, dat, spr) || !testLargeSpawnRadius(otb, dat, spr)
+        || !testTouchpadZoom(otb, dat, spr))
         return 1;
     if (!testPixelSelection(otb, dat, spr)) return 1;
     if (!testClientPreviewComposition(directory, dat, spr)) return 1;

@@ -22,6 +22,8 @@ const event=z.object({id:uuid,sessionId:uuid.nullable(),mapId:uuid.nullable(),se
   if(!Number.isFinite(elapsed)||elapsed<=0||elapsed>3600000||duration!==elapsed||((e.activeMs??0)>0 && (e.idleMs??0)>0)) ctx.addIssue({code:'custom',message:'Invalid activity interval'});
  }
 });
+/** Checked when no account matches, so that both answers cost exactly one scrypt and do not reveal which accounts exist. */
+const placeholderPassword=passwordHash(token());
 type User={id:string;name:string;role:string};
 declare module 'fastify' { interface FastifyRequest { user?:User; device?:{id:string;user_id:string} } }
 export async function makeApp(pool:Pool) {
@@ -55,8 +57,7 @@ export async function makeApp(pool:Pool) {
  app.post('/api/login',{config:{rateLimit:{max:10,timeWindow:'1 minute'}}},async(req,reply)=>{
   const input=z.object({email:z.string().email(),password:z.string().min(1).max(256)}).parse(req.body);
   const found=await pool.query('SELECT * FROM users WHERE email=$1 AND enabled',[input.email.toLowerCase()]);
-  // Equal work for missing accounts avoids a cheap account-existence probe.
-  const stored=found.rows[0]?.password??passwordHash('unavailable');
+  const stored=found.rows[0]?.password??placeholderPassword;
   if(!checkPassword(input.password,stored)||!found.rowCount) return reply.code(401).send({error:'Nieprawidłowy login lub hasło'});
   const secret=token(); await pool.query('INSERT INTO logins VALUES($1,$2,now()+interval \'12 hours\')',[hash(secret),found.rows[0].id]);
   reply.setCookie('dme_session',secret,{path:'/',httpOnly:true,secure,sameSite:'strict',maxAge:43200}); return {ok:true};
@@ -83,8 +84,8 @@ export async function makeApp(pool:Pool) {
  app.post('/api/device/login',{config:{rateLimit:{max:10,timeWindow:'1 minute'}}},async(req,reply)=>{
   const b=z.object({email:z.string().email(),password:z.string().min(1).max(256),name}).parse(req.body);
   const found=await pool.query('SELECT id,name,email,password FROM users WHERE email=$1 AND enabled',[b.email.toLowerCase()]);
-  const stored=found.rows[0]?.password??passwordHash('unavailable');
-  if(!checkPassword(b.password,stored)||!found.rowCount)return reply.code(401).send({error:'Nieprawidłowy login lub hasło'});
+  const stored=found.rows[0]?.password??placeholderPassword;
+  if(!checkPassword(b.password,stored)||!found.rowCount)return reply.code(401).send({error:'Invalid email or password'});
   const id=randomUUID(),secret=token();await pool.query('INSERT INTO devices(id,user_id,token,name) VALUES($1,$2,$3,$4)',[id,found.rows[0].id,hash(secret),b.name]);
   return {deviceId:id,token:secret,accountName:found.rows[0].name,accountEmail:found.rows[0].email};
  });

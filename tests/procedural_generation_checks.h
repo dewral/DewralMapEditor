@@ -259,6 +259,26 @@ static bool testProceduralGeneration()
     if (!check(revised.value("success").toBool() && revised.value("id").toString() != styleId,
                "Style corrections mutated an old revision"))
         return false;
+    const QString firstName = library.load(styleId).value("name").toString();
+    for (int revision = 3; revision <= 30; ++revision)
+        revised = library.reviseStyle(revised.value("id").toString(), {{"focusGround", 101}});
+    const auto nameOf = [&](const QVariantMap &saved) {
+        return library.load(saved.value("id").toString()).value("name").toString();
+    };
+    if (!check(nameOf(revised) == firstName + QStringLiteral(" · rev. 30"),
+            "Repeated style corrections did not keep a short numbered name"))
+        return false;
+    const auto revisedNameOf = [&](const QString &name) {
+        library.learnStyle(name, exampleIds, {segment, lower}, {{"procedural", true}});
+        wait(library);
+        return nameOf(library.reviseStyle(library.result().value("id").toString(), {}));
+    };
+    if (!check(revisedNameOf(QStringLiteral("Forest") + QStringLiteral(" · poprawiony").repeated(2))
+                    == QStringLiteral("Forest · rev. 4")
+                && revisedNameOf(QString(120, QLatin1Char('x')))
+                    == QString(111, QLatin1Char('x')) + QStringLiteral(" · rev. 2"),
+            "A corrected style kept old suffixes or exceeded the name limit"))
+        return false;
     QString file = tmp.filePath("styles.json");
     int before = library.entries().size();
     if (!check(library.exportPackage(file).value("success").toBool() &&

@@ -68,6 +68,8 @@ public:
         int credits = 0;
         /** Consecutive failed status or image requests; the job fails after kMaxFailedRequests. */
         int failedRequests = 0;
+        /** A submission failed in a way that leaves open whether the server started a paid job. */
+        bool maybeAccepted = false;
         QString message;
         QString imagePath;
         QSize imageSize;

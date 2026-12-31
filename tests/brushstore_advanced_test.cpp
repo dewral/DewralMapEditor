@@ -17,12 +17,13 @@ static bool carpetEdgesFollowRme()
     const QStringList alignments{"n", "e", "s", "w", "cnw", "cne", "cse", "csw", "dnw", "dne", "dse", "dsw", "center"};
     QJsonObject items;
     for (int i = 0; i < alignments.size(); ++i)
-        items.insert(alignments[i], QJsonArray{QJsonArray{300 + i, 1}});
+        items.insert(alignments[i], QJsonArray{QJsonValue(QJsonArray{300 + i, 1})});
     const QJsonObject carpet{{"lookid", 312}, {"items", items}};
     QTemporaryDir dir;
     QFile file(dir.filePath("brushes.json"));
     if (!file.open(QIODevice::WriteOnly)) return false;
-    const QJsonObject wall{{"lookid", 100}, {"items", QJsonObject{{"6", QJsonArray{QJsonArray{100, 1}}}}}};
+    const QJsonObject wall{
+        {"lookid", 100}, {"items", QJsonObject{{"6", QJsonArray{QJsonValue(QJsonArray{100, 1})}}}}};
     const QJsonObject root{{"walls", QJsonObject{{"wall", wall}}}, {"carpets", QJsonObject{{"rug", carpet}}}};
     file.write(QJsonDocument(root).toJson());
     file.close();

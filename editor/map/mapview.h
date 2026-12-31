@@ -1449,7 +1449,8 @@ private:
     void assignHouseAt(int x, int y, int z, uint32_t houseId);
     /** Adds the flags to those the tile already has; call after placing items, which create the tile. */
     void addTileFlagsAt(int x, int y, int z, uint32_t flags);
-    void clearHouseAndFlagsAt(int x, int y, int z);
+    /** Returns whether the tile had a house or flags to clear. */
+    bool clearHouseAndFlagsAt(int x, int y, int z);
     void placeCreatureBrushAt(int x, int y);
     bool tileInAnySpawn(int x, int y) const;
 

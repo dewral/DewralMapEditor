@@ -100,6 +100,32 @@ static bool testTileHouseAndFlags(OtbReader &otb, DatReader &dat, SprReader &spr
     return passed;
 }
 
+/** Cutting a tile that only holds a house or flags is an edit like any other: the view redraws and reports it. */
+static bool testCutRefreshesHouseAndFlags(OtbReader &otb, DatReader &dat, SprReader &spr)
+{
+    OtbmReader map;
+    if (!map.newMap(1024, 1024, 860, 2, 22)) return false;
+    const int house = map.addHouse(1);
+    if (house <= 0 || !map.setHouseTileAt(100, 100, 7, house) || !map.setHouseTileAt(102, 100, 7, house)
+        || !map.clearHouseTileAt(102, 100, 7)
+        || !map.setTileFlags(102, 100, 7, uint32_t(OtbmTileFlag::TileNoLogout)))
+        return false;
+    PointerMapView view(otb, dat, spr, map);
+    int updates = 0;
+    QObject::connect(&view, &MapView::contentUpdated, &view, [&updates] { ++updates; });
+    for (int x : {100, 102}) {
+        view.selectWholeTile(x, 100);
+        updates = 0;
+        view.cutSelection();
+        const OtbmTile *tile = map.tileAt(x, 100, 7);
+        if (!require(!tile || (tile->house_id == 0 && tile->flags == 0), "Cutting kept the house or flags")
+            || !require(updates > 0, "Cutting a tile with only a house or flags did not refresh the view"))
+            return false;
+    }
+    view.setOtbm(nullptr);
+    return true;
+}
+
 /** NPC areas disappear with Delete and Cut like monster areas do. */
 static bool testNpcAreaRemoval(OtbReader &otb, DatReader &dat, SprReader &spr)
 {

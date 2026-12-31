@@ -120,6 +120,57 @@ static bool testNpcAreaRemoval(OtbReader &otb, DatReader &dat, SprReader &spr)
     return true;
 }
 
+/** The NPC brush adds an NPC area on Canary maps and a spawn, shared with monsters, on other maps. */
+static bool testNpcBrushArea(OtbReader &otb, DatReader &dat, SprReader &spr, CreatureStore &creatures)
+{
+    QTemporaryDir directory;
+    const auto monsterCenters = [&](OtbmReader &map) {
+        const QString path = directory.filePath(QStringLiteral("npc.otbm"));
+        if (!map.saveFile(path)) return -1;
+        QFile file(directory.filePath(map.spawnFile()));
+        return file.open(QIODevice::ReadOnly) ? int(file.readAll().count("centerx")) : 0;
+    };
+    for (bool canary : {false, true}) {
+        OtbmReader map;
+        if (!map.newMap(1024, 1024, 860, 2, 22, canary ? 1 : 0)) return false;
+        for (int x : {100, 101, 104})
+            if (!map.placeItem(x, 100, 7, 1000, 0, false, true)) return false;
+        PointerMapView view(otb, dat, spr, map);
+        view.setCreatureStore(&creatures);
+        view.setSelectionMode(false);
+        view.selectCreatureBrush(QStringLiteral("Alice"), true);
+        view.click(100, 100);
+        const auto radii = [&](int x) {
+            return std::pair(map.tileAt(x, 100, 7)->spawn_radius, map.npcSpawnRadiusAt(x, 100, 7));
+        };
+        const std::pair<int, int> created = canary ? std::pair(0, 1) : std::pair(1, 0);
+        if (!require(map.tileAt(100, 100, 7)->creature_is_npc && radii(100) == created,
+                "The NPC brush made the wrong kind of area"))
+            return false;
+        view.undo();
+        if (!require(map.tileAt(100, 100, 7)->creature_name.isEmpty() && radii(100) == std::pair(0, 0),
+                "Undo left the area of the NPC"))
+            return false;
+        view.redo();
+        if (!require(map.tileAt(100, 100, 7)->creature_is_npc && radii(100) == created,
+                "Redo lost the area of the NPC"))
+            return false;
+        view.click(101, 100);
+        if (!require(map.tileAt(101, 100, 7)->creature_is_npc && radii(101) == std::pair(0, 0),
+                "An NPC inside an area got a second one"))
+            return false;
+        view.selectCreatureBrush(QStringLiteral("Rat"), false);
+        view.click(104, 100);
+        if (!require(!map.tileAt(104, 100, 7)->creature_is_npc && radii(104) == std::pair(1, 0),
+                "The monster brush did not make a monster spawn"))
+            return false;
+        if (!require(monsterCenters(map) == (canary ? 1 : 2), "The saved monster file has wrong areas"))
+            return false;
+        view.setOtbm(nullptr);
+    }
+    return true;
+}
+
 /** Item Properties must not shrink areas larger than its own suggestions. */
 static bool testLargeSpawnRadius(OtbReader &otb, DatReader &dat, SprReader &spr)
 {

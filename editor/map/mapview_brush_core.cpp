@@ -541,7 +541,10 @@ void MapView::placeCreatureBrushAt(int x, int y)
     m_brushController.placed().insert(pk);
 
     std::lock_guard<std::recursive_mutex> dlk(m_dataMutex);
-    if (!tileInAnySpawn(x, y)) {
+    if (ct->isNpc && m_otbm->isCanaryFormat()) {
+        if (!m_otbm->inNpcSpawnArea(x, y, m_navigationController.floor()))
+            m_otbm->setNpcSpawnAt(x, y, m_navigationController.floor(), 1);
+    } else if (!tileInAnySpawn(x, y)) {
         if (m_otbm->setSpawnAt(x, y, m_navigationController.floor(), 1)) {
             m_spawnIndex.upsert(m_navigationController.floor(), m_chunkStore.tiles(), {x, y, 1});
             ++m_metadataOverlayVersion;

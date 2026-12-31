@@ -401,12 +401,14 @@ int main(int argc, char **argv)
 
     const QString profile = QFileInfo(profileDirectory.path()).fileName();
     if (!testLuaPatch(otb,dat,spr,directory.path())) return 1;
+    if (!testGeneratedItemsMatchBrush(otb, dat, spr, directory.path())) return 1;
     if (!testGenerationTransaction(otb,dat,spr,directory.path())) return 1;
     CreatureStore creatures;
     creatures.loadForDir(profile);
     if (!require(creatures.saveCreature({}, false, QStringLiteral("Rat"), false, 1, 0, 0, 0, 0, 0)
                      && creatures.saveCreature({}, false, QStringLiteral("Alice"), true, 1, 0, 0, 0, 0, 0),
                  "Could not create initial creature definitions")) return 1;
+    if (!testNpcBrushArea(otb, dat, spr, creatures)) return 1;
     OtbmReader map;
     if (!require(map.newMap(64, 64, 860, 2, 22)
                      && map.placeItem(1, 1, 7, 1000, 0, false, true)

@@ -326,7 +326,8 @@ Every push to `main` runs the **Windows stable release** workflow, which builds,
 tests and uploads the archives to the `1.0` GitHub release, then uploads
 `update-manifest.json` last. Installed copies only see an update if the
 `project(... VERSION ...)` in `CMakeLists.txt` is higher than the published
-manifest version.
+manifest version, so the workflow stops before building when it is not. Raise it
+in every change that goes to `main`.
 
 ## Updating the built-in RME material data
 

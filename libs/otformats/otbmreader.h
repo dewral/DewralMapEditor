@@ -380,6 +380,7 @@ public:
     int width() const { return m_width; }
     int height() const { return m_height; }
     int otbmVersion() const { return static_cast<int>(m_otbmVersion); }
+    bool isCanaryFormat() const { return m_otbmVersion >= static_cast<uint32_t>(OtbmVersion::V5); }
     int otbItemsMajorVersion() const { return static_cast<int>(m_otbItemsMajor); }
     int otbItemsMinorVersion() const { return static_cast<int>(m_otbItemsMinor); }
     QString description() const { return m_description; }
@@ -387,6 +388,8 @@ public:
     QString houseFile() const { return m_houseFile; }
     int npcSpawnRadiusAt(int x,int y,int z) const { return m_canary.npcSpawnRadius.value(posKey3d(x,y,z)); }
     bool setNpcSpawnAt(int x,int y,int z,int radius);
+    /** Tells whether an NPC area covers the tile. Canary keeps these areas apart from monster spawns. */
+    bool inNpcSpawnArea(int x, int y, int z) const;
     QVector<OtbmSpawnAlternative> monsterChoicesAt(int x,int y,int z) const { return m_canary.monsterChoices.value(posKey3d(x,y,z)); }
     bool setMonsterChoicesAt(int x,int y,int z,const QVector<OtbmSpawnAlternative> &choices);
     QString npcFile() const { return m_canary.npcFile; }
@@ -628,7 +631,6 @@ private:
     bool loadHousesXml(const QString &mapPath);
     bool buildHousesXml(const QString &mapPath, QString &targetPath, QByteArray &data);
 
-    bool isCanaryFormat() const { return m_otbmVersion >= static_cast<uint32_t>(OtbmVersion::V5); }
     bool allSidecarsLoaded() const;
     bool loadNpcXml(const QString &mapPath);
     bool buildNpcXml(const QString &mapPath, QString &targetPath, QByteArray &data);

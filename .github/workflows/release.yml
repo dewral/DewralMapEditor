@@ -24,6 +24,22 @@ jobs:
         with:
           fetch-depth: 1
 
+      - name: Require a new version number
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $publishedAssets = gh release view 1.0 --repo $env:GITHUB_REPOSITORY --json assets --jq '.assets[].name'
+          if ($publishedAssets -contains "update-manifest.json") {
+            $manifest = Join-Path $env:RUNNER_TEMP "published-manifest.json"
+            gh release download 1.0 --repo $env:GITHUB_REPOSITORY --pattern update-manifest.json --output $manifest --clobber
+            if ($LASTEXITCODE -ne 0) { throw "Downloading the published manifest failed." }
+            cmake "-DSOURCE_ROOT=$env:GITHUB_WORKSPACE" "-DPUBLISHED_MANIFEST=$manifest" -P cmake/CheckReleaseVersion.cmake
+            if ($LASTEXITCODE -ne 0) { throw "This version number is already published." }
+          }
+          # A missing release is a valid first publication, not a failure of this step.
+          exit 0
+
       - name: Install Qt 6.10.2
         uses: jurplel/install-qt-action@v4
         with:

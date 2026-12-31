@@ -56,6 +56,28 @@ if(NOT unchanged_manifest STREQUAL manifest)
     message(FATAL_ERROR "Invalid metadata must not overwrite a valid manifest")
 endif()
 
+# A release must raise the version, or installed copies ignore it.
+foreach(published IN ITEMS "1.2.2:accepted" "1.2.3:rejected" "1.2.10:rejected" "1.10.0:rejected")
+    string(REGEX MATCH "^([^:]+):(.+)$" _ "${published}")
+    set(published_version "${CMAKE_MATCH_1}")
+    set(expected "${CMAKE_MATCH_2}")
+    file(WRITE "${TEST_ROOT}/project/CMakeLists.txt" "project(DewralMapEditor VERSION 1.2.3 LANGUAGES C CXX)\n")
+    file(WRITE "${TEST_ROOT}/project/published.json" "{\"version\": \"${published_version}\"}")
+    execute_process(COMMAND "${CMAKE_COMMAND}"
+        "-DSOURCE_ROOT=${TEST_ROOT}/project"
+        "-DPUBLISHED_MANIFEST=${TEST_ROOT}/project/published.json"
+        -P "${SOURCE_ROOT}/cmake/CheckReleaseVersion.cmake"
+        RESULT_VARIABLE version_result OUTPUT_QUIET ERROR_QUIET)
+    if(version_result EQUAL 0)
+        set(actual "accepted")
+    else()
+        set(actual "rejected")
+    endif()
+    if(NOT actual STREQUAL expected)
+        message(FATAL_ERROR "Version 1.2.3 after ${published_version} was ${actual}")
+    endif()
+endforeach()
+
 # A development deployment can contain profiler preferences and diagnostic EXEs.
 set(deployment "${TEST_ROOT}/deployment")
 file(MAKE_DIRECTORY "${deployment}/profile-settings" "${deployment}/data/860")

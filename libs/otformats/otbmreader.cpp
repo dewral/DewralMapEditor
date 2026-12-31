@@ -3944,8 +3944,8 @@ QVariantMap OtbmReader::importFile(const QString &path, int offsetX, int offsetY
             else if (collisionMode != 2) m_canary.npcSpawnRadius.remove(key);
         }
         ++importedTiles;
-        m_width = std::max<uint16_t>(m_width, static_cast<uint16_t>(x));
-        m_height = std::max<uint16_t>(m_height, static_cast<uint16_t>(y));
+        m_width = static_cast<uint16_t>(std::clamp<int>(x + 1, m_width, 65535));
+        m_height = static_cast<uint16_t>(std::clamp<int>(y + 1, m_height, 65535));
     }
     endUndoGroup();
 

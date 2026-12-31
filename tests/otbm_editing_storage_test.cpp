@@ -268,6 +268,28 @@ bool testImport(const QString &path)
     return true;
 }
 
+/** Coordinates start at 0, so the map must be one larger than the last imported position. */
+bool testImportEnlargesMap(const QString &path)
+{
+    OtbmReader source;
+    if (!source.newMap(512, 512, 1098, 3, 57) || !source.addItem(299, 270, 7, 2000) || !source.saveFile(path))
+        return false;
+
+    OtbmReader destination;
+    if (!destination.newMap(256, 256, 1098, 3, 57)
+        || !destination.importFile(path, 0, 0, 0, false, false, 2).value(QStringLiteral("success")).toBool())
+        return false;
+    if (!require(destination.width() == 300 && destination.height() == 271,
+            "The imported tiles lie outside the enlarged map"))
+        return false;
+    if (!destination.importFile(path, 65535 - 299, 0, 0, false, false, 2)
+             .value(QStringLiteral("success"))
+             .toBool())
+        return false;
+    return require(destination.width() == 65535 && destination.height() == 271,
+        "The largest map size overflowed after an import");
+}
+
 /** Merging keeps the items of both maps but only the imported ground. */
 bool testImportReplacesGround(const QString &path)
 {
@@ -476,6 +498,7 @@ int main(int argc, char **argv)
     if (!testBackupPathCollisions()) return EXIT_FAILURE;
     if (!testCoordinateBounds()) return EXIT_FAILURE;
     if (!testUndoRedo()) return EXIT_FAILURE;
+    if (!testImportEnlargesMap(directory.filePath(QStringLiteral("large-source.otbm")))) return EXIT_FAILURE;
     if (!testImportReplacesGround(directory.filePath(QStringLiteral("ground-source.otbm"))))
         return EXIT_FAILURE;
     if (!testImport(directory.filePath(QStringLiteral("import-source.otbm"))))

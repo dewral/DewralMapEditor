@@ -407,6 +407,7 @@ int main(int argc, char **argv)
     if (!require(creatures.saveCreature({}, false, QStringLiteral("Rat"), false, 1, 0, 0, 0, 0, 0)
                      && creatures.saveCreature({}, false, QStringLiteral("Alice"), true, 1, 0, 0, 0, 0, 0),
                  "Could not create initial creature definitions")) return 1;
+    if (!testNpcBrushArea(otb, dat, spr, creatures)) return 1;
     OtbmReader map;
     if (!require(map.newMap(64, 64, 860, 2, 22)
                      && map.placeItem(1, 1, 7, 1000, 0, false, true)

@@ -2528,6 +2528,18 @@ bool OtbmReader::setNpcSpawnAt(int x,int y,int z,int radius)
     return true;
 }
 
+bool OtbmReader::inNpcSpawnArea(int x, int y, int z) const
+{
+    for (auto area = m_canary.npcSpawnRadius.cbegin(); area != m_canary.npcSpawnRadius.cend(); ++area) {
+        const int centerX = int(area.key() & 0xFFFFFF);
+        const int centerY = int((area.key() >> 24) & 0xFFFFFF);
+        const int centerZ = int(area.key() >> 48);
+        if (centerZ == z && std::abs(centerX - x) <= area.value() && std::abs(centerY - y) <= area.value())
+            return true;
+    }
+    return false;
+}
+
 bool OtbmReader::setSpawnAt(int x, int y, int z, int radius)
 {
     if (radius <= 0) return clearSpawnAt(x, y, z);

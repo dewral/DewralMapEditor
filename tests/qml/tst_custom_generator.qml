@@ -213,7 +213,7 @@ Item {
             name.text = "Edited profile";
             compare(dialog.profile.name, "Edited profile");
             dialog.adopt(dialog.freshProfile());
-            tryCompare(name, "text", "Midhem — jaskinia");
+            tryCompare(name, "text", "Midhem dungeon");
             tryCompare(width, "value", 70);
             tryCompare(kind, "currentIndex", 0);
         }

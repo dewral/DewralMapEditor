@@ -12,7 +12,7 @@ Wczytaj DAT, SPR i OTB odpowiadające swoim grafikom. Generator używa **server 
 z OTB**, a nie numerów sprite’ów. DME sprawdza typ podłogi i blokowanie ruchu
 w danych aktualnego klienta przed każdym uruchomieniem.
 
-## Pierwszy profil „Midhem — jaskinia”
+## Pierwszy profil „Midhem dungeon”
 
 1. Wpisz nazwę profilu. W ustawieniach wybierz **Cave**.
 2. Wyszukaj item po nazwie lub ID. Zaznacz go i użyj **+ Add** przy kategorii,

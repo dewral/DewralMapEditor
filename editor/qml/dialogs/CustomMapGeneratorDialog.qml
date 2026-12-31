@@ -83,7 +83,7 @@ DmeDialog {
     function freshProfile() {
         return Object.assign({
             version: 1,
-            name: "Midhem — jaskinia",
+            name: "Midhem dungeon",
             kind: "dungeon",
             clientKey: clientKey,
             width: 70,

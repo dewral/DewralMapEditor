@@ -42,6 +42,19 @@ const wchar_t *kCredentialTarget = L"DewralMapEditor:AISpriteStudio";
 const wchar_t *kGeminiCredentialTarget = L"DewralMapEditor:Gemini";
 #endif
 
+/** Tells whether a failed submission may still have reached the server and started a paid job. */
+bool mayHaveBeenAccepted(const QNetworkReply *reply)
+{
+    const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+    if (status > 0) return status >= 500;
+    switch (reply->error()) {
+    case QNetworkReply::ConnectionRefusedError:
+    case QNetworkReply::HostNotFoundError:
+    case QNetworkReply::SslHandshakeFailedError: return false;
+    default: return true;
+    }
+}
+
 QString readStoredSecret(
 #ifdef Q_OS_WIN
     const wchar_t *target,
@@ -591,6 +604,7 @@ void AiSpriteStudio::submit(Job &job)
             return;
         }
         if (status == 429) handleRetryAfter(reply);
+        job->maybeAccepted |= mayHaveBeenAccepted(reply);
         const bool retry = status == 429 || status >= 500 || status == 0;
         if (retry && job->attempts < kMaxSubmitAttempts) {
             job->state = JobState::Waiting;
@@ -727,7 +741,8 @@ void AiSpriteStudio::cancel(const QString &localId)
     if (!job) return;
     if (job->state == JobState::Waiting) {
         job->state = JobState::Cancelled;
-        job->message = QStringLiteral("Cancelled before sending.");
+        job->message = job->maybeAccepted ? QStringLiteral("May still be charged.")
+                                          : QStringLiteral("Cancelled before sending.");
         emit jobsChanged();
         return;
     }

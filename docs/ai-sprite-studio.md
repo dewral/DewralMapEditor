@@ -46,7 +46,10 @@ hid that item. Nothing is sent until you press **Generate**.
 - **Polling and limits.** Jobs are polled every 3 seconds and submissions are
   limited to 10 per minute, as the API documentation asks. A 429 response pauses
   the queue for `Retry-After` seconds. Queued jobs can be cancelled (refunded);
-  running jobs cannot.
+  running jobs cannot. A job cancelled between submission attempts has no ID yet,
+  so it cannot be cancelled on the server. If an earlier attempt may have reached
+  the server (a lost connection or a 5xx answer), the card says "May still be
+  charged." instead of "Cancelled before sending."
 - **Results are never lost.** Jobs keep running when the dialog closes. Every
   finished PNG and a JSON line per job (prompt, model, credits, job ID) are kept
   in the `ai-sprites` folder under the application data folder.

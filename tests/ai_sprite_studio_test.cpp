@@ -20,6 +20,8 @@ public:
     QByteArray imageStatus = "200 OK";
     /** Response of status requests when it is not "200 OK". */
     QByteArray pollStatus = "200 OK";
+    /** Response of submissions: "202 Accepted" starts a job, empty drops the connection after the request. */
+    QByteArray submitStatus = "202 Accepted";
     /** Holds back the first submission until the second was answered, so the replies arrive swapped. */
     bool swapSubmissionReplies = false;
     int imageRequests = 0;
@@ -66,7 +68,11 @@ private:
             body = R"({"creditsRemaining":100})";
         } else if (method == QLatin1String("POST") && path.endsWith(QLatin1String("/generations"))) {
             idempotencyKeys.append(idempotency);
-            status = "202 Accepted";
+            if (submitStatus.isEmpty()) {
+                socket->abort();
+                return;
+            }
+            status = submitStatus;
             body = QStringLiteral(
                 R"({"jobId":"job-%1","status":"queued","creditsDeducted":20,"creditsRemaining":%2})")
                        .arg(++submissions)
@@ -281,6 +287,43 @@ private slots:
                                          : api.imageRequests,
             expectedRequests);
         QCOMPARE(studio.generate(QStringLiteral("seaweed"), QStringLiteral("oblique-objects"), 1), QString());
+        qunsetenv("AISPRITESTUDIO_API_URL");
+    }
+
+    void cancelTellsWhetherTheJobMayBeCharged_data()
+    {
+        QTest::addColumn<QByteArray>("submitStatus");
+        QTest::addColumn<bool>("listening");
+        QTest::addColumn<QString>("expectedMessage");
+        const QString mayBeCharged = QStringLiteral("May still be charged.");
+        const QString neverSent = QStringLiteral("Cancelled before sending.");
+        QTest::newRow("connection lost") << QByteArray() << true << mayBeCharged;
+        QTest::newRow("server error") << QByteArray("503 Service Unavailable") << true << mayBeCharged;
+        QTest::newRow("too many requests") << QByteArray("429 Too Many Requests") << true << neverSent;
+        QTest::newRow("server not reachable") << QByteArray() << false << neverSent;
+    }
+
+    void cancelTellsWhetherTheJobMayBeCharged()
+    {
+        QFETCH(QByteArray, submitStatus);
+        QFETCH(bool, listening);
+        QFETCH(QString, expectedMessage);
+        FakeApi api;
+        api.submitStatus = submitStatus;
+        qputenv("AISPRITESTUDIO_API_URL", api.url().toUtf8());
+        qputenv("AISPRITESTUDIO_API_KEY", "test-key");
+        if (!listening) api.server.close();
+        AiSpriteStudio studio;
+        const auto job = [&studio] { return studio.jobs().first().toMap(); };
+        connect(&studio, &AiSpriteStudio::jobsChanged, &studio, [&studio, job] {
+            const QVariantMap current = job();
+            if (current.value("state") == QStringLiteral("waiting")
+                && !current.value("message").toString().isEmpty())
+                studio.cancel(current.value("id").toString());
+        });
+        QCOMPARE(studio.generate(QStringLiteral("seaweed"), QStringLiteral("oblique-objects"), 1), QString());
+        QTRY_COMPARE_WITH_TIMEOUT(job().value("state").toString(), QStringLiteral("cancelled"), 15000);
+        QCOMPARE(job().value("message").toString(), expectedMessage);
         qunsetenv("AISPRITESTUDIO_API_URL");
     }
 

@@ -1119,3 +1119,10 @@ qt_add_shaders(DewralMapEditor map_shaders
     HLSL 50
     MSL 12
     FILES editor/map/shaders/map.vert editor/map/shaders/map.frag)
+
+if(BUILD_TESTING)
+    # Test programs are EXCLUDE_FROM_ALL; the release workflow builds them all through this target.
+    get_property(_dme_test_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
+    list(FILTER _dme_test_targets INCLUDE REGEX "_test$")
+    add_custom_target(dme_tests DEPENDS ${_dme_test_targets})
+endif()

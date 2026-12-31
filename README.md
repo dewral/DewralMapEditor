@@ -316,9 +316,10 @@ across Qt minor versions. See [QRhi rendering](docs/qrhi-rendering.md).
 ### Tests
 
 Most test targets in `CMakeLists.txt` are `EXCLUDE_FROM_ALL`; build the target
-you need before running `ctest`. Some need client files or a desktop session.
-The list that CI builds and runs is in
-[.github/workflows/release.yml](.github/workflows/release.yml).
+you need before running `ctest`, or all of them with `dme_tests`. Some need
+client files or a desktop session. CI builds them all and skips only the ones
+listed in [.github/workflows/release.yml](.github/workflows/release.yml), which
+need OpenGL 3.3 or a larger desktop than the build machine has.
 
 ### Release workflow
 

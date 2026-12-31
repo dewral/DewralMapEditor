@@ -63,6 +63,7 @@ jobs:
         shell: pwsh
         env:
           SCCACHE_GHA_ENABLED: "true"
+          QT_FORCE_STDERR_LOGGING: "1"
         run: |
           cmake -S . -B build/github-actions `
             -G Ninja `
@@ -76,12 +77,14 @@ jobs:
           }
 
           cmake --build build/github-actions `
-            --target package_all updater_runtime_test doodad_image_test ground_brush_export_test wall_brush_export_test brush_png_archive_test obd_export_test dat_legacy_740_test otbm_rme_compatibility_test otbm_legacy_subtypes_test otbm_numbered_zones_test ui_colorize_test tibia_ui_qml_test weather_particles_test tilemapgen_assets_test --parallel
+            --target package_all dme_tests --parallel
           if ($LASTEXITCODE -ne 0) {
             throw "Release packaging failed with exit code $LASTEXITCODE."
           }
 
-          ctest --test-dir build/github-actions -R '^(release_manifest|dme_startup|application_shutdown_(startup|editor|native|hidden)|save_feedback_qml|container_dialog_qml|search_results_sidebar|dme_updater_startup|updater_runtime|doodad_image|ground_brush_export|wall_brush_export|brush_png_archive|obd_export|dat_legacy_740|otbm_rme_compatibility|otbm_numbered_zones|ui_colorize|tibia_ui_qml|search_results_qml|weather_particles|tilemapgen_assets)$' --output-on-failure
+          $needOpenGL33 = "map_rhi_opengl|map_goto_render"
+          $needLargerDesktop = "dme_window_scaled|classic_panels_qml|advanced_brush_qml"
+          ctest --test-dir build/github-actions -E "^($needOpenGL33|$needLargerDesktop)$" --parallel 4 --timeout 120 --output-on-failure
           $validationExitCode = $LASTEXITCODE
           if ($validationExitCode -ne 0) {
             $qmlLog = "build/github-actions/tibia-ui-test.log"

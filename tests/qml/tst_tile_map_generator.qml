@@ -260,6 +260,28 @@ Item {
             compare(field("tileMapFloor").currentName, "wooden floor");
             compare(field("tileMapFloor").model[0].name, "grass");
         }
+        function test_materialRefreshKeepsDecoration() {
+            const choices = Object.assign({}, Backend.tileMapGen.materialChoices);
+            const setDecorations = names => {
+                Backend.tileMapGen.materialChoices = Object.assign({}, choices, {decorations: names});
+                Backend.brushStore.brushesChanged();
+            };
+            const chosen = () => Array.from(dialog.generationOptions().palette.decorations);
+            const decoration = field("tileMapDecoration");
+            setDecorations(["Bushes", "Stones"]);
+            compare(chosen(), []);
+            decoration.currentIndex = 2;
+            compare(chosen(), ["Stones"]);
+            setDecorations(["Bushes", "Flowers", "Stones"]);
+            compare(chosen(), ["Stones"]);
+            compare(decoration.model, ["None", "Bushes", "Flowers", "Stones"]);
+            setDecorations(["Bushes"]);
+            compare(chosen(), ["Stones"]);
+            decoration.currentIndex = 0;
+            setDecorations(["Bushes", "Trees"]);
+            compare(chosen(), []);
+            compare(decoration.model, ["None", "Bushes", "Trees"]);
+        }
         function test_weightedMonstersLimitAndRemove() {
             for (let i = 0; i < 6; ++i) dialog.addMonster();
             compare(dialog.monsters.length, 5);

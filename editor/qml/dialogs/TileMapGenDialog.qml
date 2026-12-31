@@ -121,6 +121,7 @@ DmeDialog {
     function refreshMaterials() {
         const selected = [floorBrush.currentName, backgroundBrush.currentName, secondaryBrush.currentName, waterBrush.currentName, lavaBrush.currentName, outdoorBrush.currentName, streetBrush.currentName, interiorBrush.currentName, cellarBrush.currentName];
         const selectedWall = wallBrush.currentName;
+        const selectedDecoration = decoration.currentIndex > 0 ? decoration.currentText : "";
         materials = Backend.tileMapGen.generationMaterials();
         const combos = [floorBrush, backgroundBrush, secondaryBrush, waterBrush, lavaBrush, outdoorBrush, streetBrush, interiorBrush, cellarBrush];
         const labels = ["", "Void", "None", "None", "None", "Same as walking floor", "Same as walking floor", "Same as walking floor", "Same as walking floor"];
@@ -140,6 +141,8 @@ DmeDialog {
             }
         ].concat(Array.from(materials.wallChoices || []));
         selectGround(wallBrush, selectedWall);
+        decoration.model = ["None"].concat(Array.from(materials.decorations));
+        selectChoice(decoration, selectedDecoration);
     }
     function monsterChoices(index) {
         const selected = monsters[index] ? monsters[index].name : "";
@@ -930,7 +933,8 @@ DmeDialog {
                     }
                     Choice {
                         id: decoration
-                        model: ["None"].concat(Array.from(dialog.materials.decorations))
+                        objectName: "tileMapDecoration"
+                        model: ["None"]
                     }
                 }
                 GridLayout {
